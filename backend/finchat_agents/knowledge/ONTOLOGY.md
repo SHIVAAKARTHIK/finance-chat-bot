@@ -172,10 +172,10 @@ flowchart LR
 
 ### cash summary
 
-Ready-made cash figures per company, such as current cash, one figure per row. It has no date.
+Ready-made cash figures per company, one figure per row. It has no date and can differ from actual cash in the ledger.
 
 Held in `gold.mc_kpi`.
-Also called: cash position, cash balance, treasury summary, actual cash, cash on hand.
+Also called: cash position, cash balance, treasury summary, cash on hand.
 
 ### liquid asset
 
@@ -350,6 +350,7 @@ Also called: disposals, asset sales, scrapped assets, retirement.
 flowchart LR
   income_statement["income statement"]
   balance_sheet["balance sheet"]
+  actual_cash["actual cash"]
   business_summary["business summary figures"]
   subsidiary_totals["subsidiary ledger totals"]
   journal_entry["general ledger entry"]
@@ -388,9 +389,21 @@ Also called: statement of financial position.
 | Measure | total assets | Asset side. | `SUM(CASE WHEN BS_LEVEL_1 = 'Asset' AND RE_BUCKET <> 'PY' THEN BS_AMOUNT END)` |
 | Measure | total liabilities | Liabilities. | `SUM(CASE WHEN BS_LEVEL_1 = 'Liability' AND RE_BUCKET <> 'PY' THEN BS_AMOUNT END)` |
 | Measure | total equity | Equity, counting retained earnings once. | `SUM(CASE WHEN BS_LEVEL_1 = 'Equity' AND RE_BUCKET <> 'PY' THEN BS_AMOUNT END)` |
-| Measure | cash and equivalents | Cash accounts of the balance sheet. | `SUM(CASE WHEN BS_LEVEL_2 = 'Cash Equivalents' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)` |
+| Measure | cash and equivalents | The whole Cash Equivalents category, wider than actual cash. Add accounting dates up to the date asked for. | `SUM(CASE WHEN BS_LEVEL_2 = 'Cash Equivalents' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)` |
 | Field | balance sheet level | Statement hierarchy. | `BS_LEVEL_1`, `BS_LEVEL_2`, `BS_LEVEL_3` |
 | Field | accounting date | Date of the figures. | `ACCOUNTING_DATE`, `FISCAL_YEAR`, `FISCAL_MONTH` |
+
+### actual cash
+
+Cash in the bank cash accounts of each company. The figures are the entries of each accounting date, so a balance as of a date adds every date on or before it, never that date alone; with no date, add all dates and say the last one. Amounts are in each company's own currency: no total across companies unless they share one. The ready-made cash summary has no date and can differ: use it only when that summary is asked for.
+
+Held in `gold.vw_balance_sheet`.
+Also called: bank cash, cash in bank accounts.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| State | bank cash accounts | Accounts that hold actual cash (account numbers starting 109). | `MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS'` |
+| Measure | actual cash balance | Balance of the bank cash accounts. Keep accounting dates on or before the date asked for, and group by company. | `SUM(CASE WHEN MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)` within one company |
 
 ### business summary figures
 

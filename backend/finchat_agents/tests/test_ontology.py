@@ -116,6 +116,7 @@ async def test_agents_and_the_fast_path_receive_the_concepts(kb):
     ("Show the cash reconciliation breaks", "cash_reconciliation"),
     ("How many Fynapse journals were posted?", "subledger_journal_line"),
     ("What is net income by fiscal year?", "income_statement"),
+    ("What was the actual cash of each company at the end of last month?", "actual_cash"),
     ("Show total assets and total equity on the balance sheet", "balance_sheet"),
     ("How many account reconciliations are open?", "reconciliation"),
     ("What is the net book value of fixed assets?", "fixed_asset"),
@@ -124,6 +125,17 @@ def test_a_question_in_each_area_gets_its_concept_first(kb, question, concept_id
     tables = kb.candidate_tables(question, ["*"], k=3)
     chosen = kb.concepts_for(question, ["*"], tables)
     assert chosen and chosen[0][0].id == concept_id, (tables, [c.id for c, _ in chosen])
+
+
+def test_actual_cash_adds_entries_up_to_a_date_and_needs_ledger_access(kb):
+    question = "Show actual cash by company as of a date"
+    tables = kb.candidate_tables(question, ["*"], k=3)
+    text = kb.concept_context(kb.concepts_for(question, ["*"], tables))
+    assert "on or before it, never that date alone" in text and "MAIN_ACCOUNT LIKE '109%'" in text
+    assert "actual_cash" not in [c.id for c, _ in kb.concepts_for(question, ["cash"], kb.candidate_tables(question, ["cash"]))]
+    assert "on or before" in kb.notes_for(["cash"]) and "on or before" in kb.notes_for(["gl"])
+    example = next(e for e in kb.examples if e.id == "actual_cash_by_company_as_of_date")
+    assert "ACCOUNTING_DATE <= DATE" in example.sql and "ACCOUNTING_DATE = " not in example.sql
 
 
 def test_a_shorter_term_inside_a_longer_one_does_not_bring_another_area(kb):

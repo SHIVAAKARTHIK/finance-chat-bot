@@ -512,6 +512,20 @@ examples:
       GROUP BY LEGAL_ENTITY
       ORDER BY overdue_amount DESC
 
+  - id: actual_cash_by_company_as_of_date
+    question: What was the actual cash of each company at the end of March 2026?
+    tables: [gold.vw_balance_sheet]
+    verified: false
+    notes: >-
+      Entries on or before the date are added, never only that date. Show each company in its own currency with the last
+      entry date, and no total across companies.
+    sql: |
+      SELECT ENTITY_ID AS company, SUM(BS_AMOUNT) AS actual_cash, MAX(ACCOUNTING_DATE) AS last_entry_date
+      FROM lakehouse_mvpai.gold.vw_balance_sheet
+      WHERE MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS' AND ACCOUNTING_DATE <= DATE'2026-03-31'
+      GROUP BY ENTITY_ID
+      ORDER BY company
+
   - id: cash_reconciliation_by_status
     question: Show the cash reconciliation breaks by company and status.
     tables: [gold.vw_cash_reconciliation]

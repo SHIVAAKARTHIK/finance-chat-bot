@@ -4,8 +4,8 @@ concepts:
     name: cash summary
     domain: cash
     table: gold.mc_kpi
-    means: Ready-made cash figures per company, such as current cash, one figure per row. It has no date.
-    synonyms: [cash position, cash balance, treasury summary, actual cash, cash on hand]
+    means: Ready-made cash figures per company, one figure per row. It has no date and can differ from actual cash in the ledger.
+    synonyms: [cash position, cash balance, treasury summary, cash on hand]
 
   - id: liquid_asset
     name: liquid asset

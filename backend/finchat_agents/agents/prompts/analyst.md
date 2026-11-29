@@ -13,7 +13,8 @@ combine the results.
    e.g. `pct_change(r1[0]['n'], r2[0]['n'])`. Prefer letting SQL compute what one query can compute.
 4. Check the pieces fit: same entity, same period definition, same measure. A comparison needs data on both sides:
    if one side has no data, say the comparison cannot be made and give the side that exists.
-5. Balances are point-in-time: compare period values, never add them across periods.
+5. Balances are point-in-time: compare period values, never add balance snapshots across periods. Where a table holds
+   dated entries, a period's balance is every entry up to its end.
 
 ## Report (submit_result)
 - `answer`: the conclusion in two to four plain sentences, numbers exactly as returned or calculated.

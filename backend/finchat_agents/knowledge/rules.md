@@ -22,11 +22,19 @@ These rules apply to every query. Table pages add table-specific notes.
 - Counts, amounts, lists of companies or periods and empty tables change with every load: read them from the data. Never state them from a page, note or example.
 - If no period is given: balances (point-in-time) use the latest period with data and say "as of <period>";
   activity (counts, amounts of transactions) covers all available data and says so.
-- If the requested period or entity has no rows, say so and list what does exist. Never fall back silently.
+- A balance "as of" a date is the position at the end of that day, so a day without rows is not "no data". Where a table
+  holds dated entries (the table or area notes say so), add every entry on or before the date; where it holds
+  snapshots, take each company's latest snapshot on or before the date. Never keep only the rows of that one date. Say
+  the last date the figure includes.
+- If the requested period or entity has no rows, say so and list what does exist. Never fall back silently. A balance
+  as of a date follows the rule above.
 - Comparing periods needs data for both. If one is missing, say the comparison cannot be made.
 
 ## Measures
-- Balances are point-in-time: add across accounts within ONE period; never across periods.
+- Balances are point-in-time: add across accounts within ONE period; never add balance snapshots across periods. Adding
+  dated entries up to a date is how a balance is built from them.
+- Amounts held in each company's own currency are added across companies only when the data shows they share one
+  currency. Otherwise show one row per company with no grand total, and name a currency only when the data confirms it.
 - "How many X" counts rows at the table's grain unless the question says distinct something.
 - Percentages: compute in SQL with `100.0 * part / NULLIF(total, 0)` and round to one decimal in the answer.
 - Use the named metrics on the table pages instead of improvising definitions.

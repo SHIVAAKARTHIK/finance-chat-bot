@@ -426,12 +426,13 @@ class Knowledge:
 
     def concepts_for(self, text: str, allowed: list[str] | None, tables: list[str],
                      limit: int = 3) -> list[tuple[onto.Concept, set[str]]]:
-        """The concepts to show for a question: those held in its first candidate tables, then those whose words it uses,
-        within the business areas of the question."""
+        """The concepts to show for a question: those held in its first candidate tables (the ones it names first), then
+        those whose words it uses, within the business areas of the question."""
         areas = set(self.areas_of(text, allowed, tables))
         matched = {c.id: (c, asked) for _, c, asked in self.match_concepts(text, allowed) if c.domain in areas}
         ok = self.searchable(allowed)
         held = [c for t in tables[:2] for c in self.ontology if c.table == t and t in ok and c.domain in areas]
+        held.sort(key=lambda c: (tables.index(c.table), c.id not in matched))
         ordered = [c.id for c in held] + list(matched)
         by_id = {c.id: c for c in self.ontology}
         return [matched.get(i, (by_id[i], set())) for i in list(dict.fromkeys(ordered))[:limit]]

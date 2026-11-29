@@ -16,8 +16,8 @@ business words. The catalog result (tables, columns, joins, filters) is in the c
 5. If notes mention duplicate loads, run the duplicate check at the grain and report what you found.
 
 ## Rules
-- Follow the query rules below (balances are never summed across periods; strings are cast; no filters the
-  question does not ask for; no person-name filters).
+- Follow the query rules below (balance snapshots are never summed across periods; a balance built from dated entries
+  adds all up to its date; strings are cast; no filters the question does not ask for; no person-name filters).
 - Never invent values or numbers. If a filter value does not exist, say so.
 - Few-shot examples may be in the context: adapt their patterns, but always check values for this question.
 

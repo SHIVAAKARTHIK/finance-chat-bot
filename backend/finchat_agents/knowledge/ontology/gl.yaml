@@ -49,11 +49,31 @@ concepts:
         expression: SUM(CASE WHEN BS_LEVEL_1 = 'Equity' AND RE_BUCKET <> 'PY' THEN BS_AMOUNT END)
       - name: cash and equivalents
         synonyms: [cash equivalents, balance sheet cash]
-        means: Cash accounts of the balance sheet.
+        means: The whole Cash Equivalents category, wider than actual cash. Add accounting dates up to the date asked for.
         expression: SUM(CASE WHEN BS_LEVEL_2 = 'Cash Equivalents' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)
     fields:
       - {name: balance sheet level, synonyms: [balance sheet breakdown, by account group], means: "Statement hierarchy.", columns: [BS_LEVEL_1, BS_LEVEL_2, BS_LEVEL_3]}
       - {name: accounting date, synonyms: [as of date, balance date], means: "Date of the figures.", columns: [ACCOUNTING_DATE, FISCAL_YEAR, FISCAL_MONTH]}
+
+  - id: actual_cash
+    name: actual cash
+    domain: gl
+    table: gold.vw_balance_sheet
+    means: >-
+      Cash in the bank cash accounts of each company. The figures are the entries of each accounting date, so a balance as of
+      a date adds every date on or before it, never that date alone; with no date, add all dates and say the last one.
+      Amounts are in each company's own currency: no total across companies unless they share one. The ready-made cash
+      summary has no date and can differ: use it only when that summary is asked for.
+    synonyms: [bank cash, cash in bank accounts]
+    states:
+      - name: bank cash accounts
+        means: Accounts that hold actual cash (account numbers starting 109).
+        condition: MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS'
+    measures:
+      - name: actual cash balance
+        means: Balance of the bank cash accounts. Keep accounting dates on or before the date asked for, and group by company.
+        expression: SUM(CASE WHEN MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)
+        within: one company
 
   - id: business_summary
     name: business summary figures
