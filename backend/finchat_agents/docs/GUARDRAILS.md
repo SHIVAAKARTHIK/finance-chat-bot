@@ -27,7 +27,7 @@ model judges it; Prompt = an instruction to the model (weakest).
 | D1 | Read-only: one `SELECT` / `WITH` statement | App | Code | `tools/sql_guard.py` |
 | D2 | Approved catalog tables only | App | Code | `tools/sql_guard.py` |
 | D3 | Role may use only its business areas | App | Code | `access/rbac.py`, `tools/sql_guard.py` |
-| D4 | Personal-data columns masked; no filtering or grouping on them | App | Code | `tools/sql_guard.py`, `tools/run_sql.py` |
+| D4 | Personal-data columns masked (a plain count of them is shown); no filtering or grouping on them | App | Code | `tools/sql_guard.py`, `tools/run_sql.py` |
 | D5 | Contact details, keys and storage paths removed from results (`content_safety`) | Company | Code | `tools/run_sql.py` |
 | D6 | Row, time, step and query limits per question | App | Code | `runtime/tools.py`, `tools/run_sql.py` |
 | D7 | Data is never an instruction | App | Prompt | `agents/prompts/data_rule.md` |
@@ -52,6 +52,7 @@ model judges it; Prompt = an instruction to the model (weakest).
 | A1 | Verified login required; users see only their own conversations and files | App | Code | `api/router.py`, `api/service.py`, `api/files.py` |
 | A2 | Request rate limit (10 per minute) | Company backend | Code | backend `slowapi` decorator |
 | A3 | Model calls, tool calls and every guardrail decision logged (see Audit log) | App | Code | `tracing/`, `guardrails/audit.py` |
+| A4 | Questions per user in any 24 hours (**off until `DAILY_QUESTION_LIMIT` is set**) | App | Code | `api/daily_limit.py`, `api/service.py` |
 
 ## Audit log
 
@@ -85,7 +86,8 @@ ORDER BY m.created_at DESC, e.step_order;
 
 Add `AND get_json_object(e.output_payload, '$.decision') = 'block'` for refusals only.
 
-Requests with no chat message (missing login, file download, another user's conversation) are written to the application
+Requests with no chat message (missing login, file download, another user's conversation, the daily question limit) are
+written to the application
 log, logger `finchat_agents.audit` (`guardrail decision=... check=... rule=... user=... reason=...`). Keeping that log
 is a platform setting. The request rate limit is the backend's and is not logged here.
 
@@ -114,6 +116,7 @@ Chat history reads and writes are not listed individually.
 | `GUARDRAILS_DIR` | guardrails | Folder with `guardrail.yaml`, `packs/` (added by hand), `overrides/`, notes |
 | `BEDROCK_GUARDRAIL_ID`, `BEDROCK_GUARDRAIL_VERSION` | empty | Turn on I10 and O7 |
 | `ALLOW_REQUEST_IDENTITY` | false | true weakens A1: local testing only |
+| `DAILY_QUESTION_LIMIT` | 0 | A number above 0 turns on A4. It is read-only on the chat history; if that cannot be read, only the questions seen by this app server since it started are counted |
 
 ## Testing
 
@@ -122,13 +125,11 @@ Chat history reads and writes are not listed individually.
 
 ## Not covered
 
-- Per-user daily question limit.
 - Pack rules for the summary card writer (its data is cleaned by D5).
 - Checking statements other than numbers against the data.
 - Personal names in free text (only flagged columns are masked).
 - Bedrock masking is applied to answers; on questions it only blocks.
 - Alerts on repeated blocked requests, and a chat retention rule.
-- The `/v3` clear-context route can return internal error text.
 
 ## Pending approval
 

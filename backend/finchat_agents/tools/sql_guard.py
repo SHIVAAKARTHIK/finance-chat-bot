@@ -220,8 +220,18 @@ def _schema(pages: list[TablePage]) -> dict:
     return schema
 
 
+def _is_plain_count(col: exp.Column) -> bool:
+    """COUNT(col), COUNT(DISTINCT col) or approx_count_distinct(col): only the column itself is counted. A count of
+    something built from the column (a CASE, a comparison) is not plain: it could tell something about one person."""
+    node = col.parent
+    if isinstance(node, exp.Distinct):
+        node = node.parent
+    return isinstance(node, (exp.Count, exp.ApproxDistinct))
+
+
 def pii_masks(root: exp.Query, pages: list[TablePage]) -> set[str]:
-    """Output columns that carry personal data. Refuses filtering, grouping, sorting or joining on PII columns."""
+    """Output columns that carry personal data. Refuses filtering, grouping, sorting or joining on PII columns.
+    A plain count of a PII column is a number, not personal data, so it is shown."""
     pii = {(p.meta.fqn.lower(), c.name.lower()) for p in pages for c in p.columns if c.pii}
     if not pii:
         return set()
@@ -236,16 +246,22 @@ def pii_masks(root: exp.Query, pages: list[TablePage]) -> set[str]:
     try:
         schema = _schema(pages)
         q = qualify(root.copy(), schema=schema, dialect=DIALECT, validate_qualify_columns=False)
+        counted: list[exp.Column] = []  # directly on a table column, so the value itself goes no further
         for scope in traverse_scope(q):
             for col in scope.columns:
                 src = scope.sources.get(col.table)
                 if isinstance(src, exp.Table) and (_table_name(src), col.name.lower()) in pii:
+                    if _is_plain_count(col):
+                        counted.append(col)
+                        continue
                     anc = col.find_ancestor(exp.Where, exp.Group, exp.Order, exp.Having, exp.Join, exp.Window, exp.Select)
                     if not isinstance(anc, exp.Select):
                         raise GuardError(
                             f"Column {col.name.upper()} holds personal data; your role may not filter, group, sort or join "
                             "by it. Remove it from WHERE / GROUP BY / ORDER BY / JOIN, or answer by team or role instead."
                         )
+        for col in counted:
+            col.replace(exp.Literal.number(1))  # for tracing where personal values end up
         masked: set[str] = set()
         for name in q.named_selects:
             node = lineage(name, q, schema=schema, dialect=DIALECT)

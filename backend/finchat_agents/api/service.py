@@ -1,5 +1,5 @@
 """ChatService: identity -> role, conversation context (summary + recent turns + topics, chosen by tokens), answer,
-background persistence, rolling summaries, clear context, the optional question limit, and user-memory hints."""
+background persistence, rolling summaries, clear context, the optional question limits, and user-memory hints."""
 from __future__ import annotations
 
 import asyncio
@@ -25,6 +25,7 @@ from ..tracing.sinks import TraceSink
 from ..tools.resolve import prewarm_lookups
 from ..tracing.tracer import Tracer
 from ..runtime.tools import RunContext
+from .daily_limit import DailyLimit, daily_limit_text
 
 log = logging.getLogger(__name__)
 
@@ -91,6 +92,7 @@ class ChatService:
         self.question_limit = settings.conversation_question_limit  # 0 = no limit
         self.summary_threshold = settings.summary_token_threshold
         self.history_budget = settings.history_token_budget
+        self.daily_limit = DailyLimit(settings.daily_question_limit, store, timeout_s=context_timeout_s)
         self._memory_cache: dict[str, tuple[float, UserMemory | None]] = {}
 
     # ------------------------------------------------------------ context
@@ -189,6 +191,16 @@ class ChatService:
             # before anything else: the title, the stored question, the traces and the models get the redacted text
             message, removed = redact_question(message)
         user = self.access.user_access(identity.user_id, identity.groups)
+        message_id = str(uuid.uuid4())
+        if self.daily_limit.limit > 0 and user.has_access:  # a user without access is refused anyway
+            allowed = await self.daily_limit.accept(identity.user_id, message_id)
+            log_request("daily_limit", "allow" if allowed else "block", "questions_per_day",
+                        f"limit of {self.daily_limit.limit} questions in 24 hours", identity.user_id)
+            if not allowed:  # nothing is stored or sent to a model, so a refused question does not count
+                env = AnswerEnvelope(conversation_id=conversation_id or str(uuid.uuid4()), message_id=message_id,
+                                     status="declined", answer=daily_limit_text(self.daily_limit.limit))
+                env.debug.mode = "declined"
+                return env
         context_started, t0 = utcnow(), time.monotonic()
         # The conversation reads and the user-memory read are independent: run them together.
         if user.has_access:
@@ -202,7 +214,6 @@ class ChatService:
         loaded.context.user_hint = memory_hint(mem)
 
         conv_id = loaded.conversation_id
-        message_id = str(uuid.uuid4())
         turn_index = loaded.turn_count + 1
         created_at = utcnow()
         sinks: list[TraceSink] = list(extra_sinks or [])

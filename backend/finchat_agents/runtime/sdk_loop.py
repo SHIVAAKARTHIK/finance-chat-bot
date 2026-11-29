@@ -5,8 +5,9 @@ guardrails inside the tools, the SQL-call budget, the run deadline, the step lim
 as before. What differs from our own loop:
 - the SDK runs the tool calls of one reply one after another (our loop runs safe ones in parallel);
 - our history cache point is not set on the conversation (the system prompt and tool definitions are still cached);
-- retries are the SDK's (2 attempts) instead of runtime/retry.py, and a budget stop returns the deterministic partial
-  answer (no extra model call to write it).
+- a budget stop returns the deterministic partial answer (no extra model call to write it).
+Retries follow the same rules as our loop (runtime/retry.py): the SDK's own retries are off, and after a failed request
+a new runner continues from the conversation so far, so no tool runs twice.
 A large conversation is trimmed and an oversized request is not sent, with the same rules as our loop (size_guard.py).
 Only Claude providers expose `sdk_client()`; other models, and any provider without it, use `run_loop`.
 """
@@ -22,6 +23,7 @@ from ..llm.types import LLMError, LLMResult, Message, ModelHandle, ToolCall, Too
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
 from .loop import LoopResult, ToolCallRecord, _fallback_partial, execute_tool, trim_if_large
+from .retry import retry_delay
 from .size_guard import estimate_tokens
 from .tools import RunContext, Tool
 
@@ -64,7 +66,7 @@ async def run_loop_sdk(
     max_tokens: int = 4096,
     temperature: float = 0.0,
     finish_tool: ToolSpec | None = None,
-    retry_attempts: int = 4,  # accepted for interface parity; the SDK client retries on its own
+    retry_attempts: int = 4,
     retry_base_delay: float = 1.0,
     initial: LLMResult | None = None,
 ) -> LoopResult:
@@ -166,20 +168,22 @@ async def run_loop_sdk(
     entries = [(t.spec, run_tool) for t in tools] + ([(finish_tool, _never)] if finish_tool is not None else [])
     # the last tool definition carries the cache point, which caches all tool definitions
     sdk_tools = [_SdkTool(spec, run, i == len(entries) - 1) for i, (spec, run) in enumerate(entries)]
-    params: dict[str, Any] = {"model": llm.model, "max_tokens": max_tokens, "messages": messages_to_anthropic(messages),
-                              "max_iterations": max_steps - step}
+    params: dict[str, Any] = {"model": llm.model, "max_tokens": max_tokens}
     if system:
         params["system"] = [{"type": "text", "text": system, "cache_control": _CACHE}]
     if sdk_tools:
         params["tools"] = sdk_tools
     if getattr(llm.provider, "send_temperature", False):
         params["extra_body"] = {"temperature": temperature}
-    client = llm.provider.sdk_client().with_options(max_retries=2)  # type: ignore[attr-defined]
+    client = llm.provider.sdk_client().with_options(max_retries=0)  # type: ignore[attr-defined]
+    failures = timeouts = 0  # of the request being tried now
 
     async def drive() -> LoopResult | None:
-        nonlocal step
-        runner = client.beta.messages.tool_runner(**params)
+        nonlocal step, failures, timeouts
+        runner = client.beta.messages.tool_runner(**params, messages=messages_to_anthropic(messages),
+                                                  max_iterations=max_steps - step)
         async for message in runner:
+            failures = timeouts = 0
             started = state["last_activity"]
             step += 1
             result = parse_anthropic_response(message)
@@ -205,16 +209,24 @@ async def run_loop_sdk(
                 return await partial("too_large")
         return None
 
-    remaining = ctx.deadline - clock()
-    try:
-        outcome = await asyncio.wait_for(drive(), timeout=max(remaining, 0.001))
-    except (TimeoutError, asyncio.TimeoutError):
-        return await partial("max_seconds")
-    except Exception as exc:  # noqa: BLE001 - an SDK or API error ends the run with a partial answer
-        err = exc if isinstance(exc, LLMError) else map_anthropic_error(exc)
-        await ctx.tracer.emit("llm_call", agent=agent, step=step + 1, name=llm.model, status="error",
-                              payload={"error": preview(str(err), 500), "engine": "anthropic_sdk"})
-        return await partial("model_error")
+    while True:
+        remaining = ctx.deadline - clock()
+        try:
+            outcome = await asyncio.wait_for(drive(), timeout=max(remaining, 0.001))
+            break
+        except (TimeoutError, asyncio.TimeoutError):
+            return await partial("max_seconds")
+        except Exception as exc:  # noqa: BLE001 - an SDK or API error is retried or ends the run with a partial answer
+            err = exc if isinstance(exc, LLMError) else map_anthropic_error(exc)
+            await ctx.tracer.emit("llm_call", agent=agent, step=step + 1, name=llm.model, status="error",
+                                  payload={"error": preview(str(err), 500), "engine": "anthropic_sdk"})
+            failures += 1
+            timeouts += err.timed_out
+            delay = retry_delay(err, failures, timeouts, attempts=retry_attempts, base_delay=retry_base_delay,
+                                deadline=ctx.deadline, clock=clock)
+            if delay is None:
+                return await partial("model_error")
+            await asyncio.sleep(delay)
     if outcome is not None:
         return outcome
     return await partial("max_steps")  # the runner stopped at max_iterations with tool calls still pending

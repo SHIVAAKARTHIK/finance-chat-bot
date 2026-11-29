@@ -14,7 +14,7 @@ Whether this is what happens to the slow questions on the laptop is not confirme
 | Unfinished questions | Plain reply with the reason, findings of completed steps, up to 3 results, and an "incomplete" note |
 | Nothing found | Fixed reply asking for a narrower question; no extra model call |
 | Writer failure | The findings are shown instead of an internal "Partial answer" text |
-| Retries (own loop) | A model call that timed out is tried at most twice (before: four times); other retries unchanged |
+| Retries (both engines) | A model call that timed out is tried at most twice; other retryable errors up to four times |
 | Large conversations | Above `REQUEST_TRIM_TOKENS`: old lookup results removed, long old errors shortened |
 | Oversized requests | Above `REQUEST_MAX_TOKENS` the request is not sent; the user is told |
 | Large tool results | Cut at whole rows, with notes kept (before: cut mid-text, which could drop rows and warnings) |
@@ -37,7 +37,6 @@ Full suite with fakes: 526 passed, 30 skipped (live tests). Nothing was run on B
 
 ## Not covered
 - This does not make a hard question faster in a normal run; trimming only helps conversations above 70,000 tokens.
-- The Anthropic SDK engine keeps the SDK's own retries (a timed-out call can be tried three times, within the time limit).
 - A single slow model call is still allowed `LLM_TIMEOUT_SECONDS` (120 s).
 
 ## Assumptions

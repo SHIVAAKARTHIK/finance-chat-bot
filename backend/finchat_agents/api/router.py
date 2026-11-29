@@ -104,8 +104,9 @@ def create_router(service: ChatService, identity: IdentityProvider = body_identi
             return await service.clear_context(conversation_id, who)
         except PermissionError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except Exception as exc:  # noqa: BLE001 - e.g. the context_start_turn column is missing
-            raise HTTPException(status_code=503, detail=str(exc)[:500]) from exc
+        except Exception as exc:  # noqa: BLE001 - e.g. the context_start_turn column is missing (logged with the fix)
+            log.error("clear context failed: %s", exc)
+            raise HTTPException(status_code=503, detail="The context could not be cleared right now.") from exc
 
     @router.post("/chat/stream")
     async def chat_stream(req: ChatRequest, request: Request, auth: Identity | None = Depends(identity)) -> StreamingResponse:
