@@ -261,7 +261,8 @@ def test_factory_hands_the_keys_to_both_models():
 # ---------------------------------------------------------------- real SDK method, mock network (no AWS calls)
 
 async def test_claude_call_goes_through_the_real_sdk_create_with_a_mock_network():
-    """Fake clients cannot catch a keyword the real `messages.create` rejects (temperature once did). This uses the real
+    """Fake clients cannot catch a keyword the real `messages.create` rejects (a `temperature` keyword once did, so it is
+    sent in the request body). This uses the real
     AsyncAnthropicBedrock with fake keys and an in-process HTTP transport."""
     try:  # the anthropic SDK 2.x uses the httpx2 package; older ones use httpx
         import httpx2 as httpx
@@ -290,7 +291,7 @@ async def test_claude_call_goes_through_the_real_sdk_create_with_a_mock_network(
     provider = ClaudeBedrockProvider("us-east-1", credentials=creds, client=real)
     r = await provider.complete("sys", [Message.user("hi")], [ADD], "us.anthropic.claude-sonnet-4-5-20250929-v1:0", 256, 0.2)
     assert r.text == "OK" and r.usage.input_tokens == 3
-    assert "temperature" not in seen["body"] and seen["body"]["max_tokens"] == 256
+    assert seen["body"]["temperature"] == 0.2 and seen["body"]["max_tokens"] == 256
     assert seen["body"]["tools"][-1]["cache_control"] == {"type": "ephemeral"}
     assert seen["auth"].startswith("AWS4-HMAC-SHA256")  # signed with the explicit keys
 
@@ -347,6 +348,24 @@ async def test_claude_request_carries_the_history_cache_point(monkeypatch):
     assert seen["system"][0]["cache_control"] == {"type": "ephemeral"} and seen["tools"][-1]["cache_control"] == {"type": "ephemeral"}
 
 
+async def test_claude_temperature_is_sent_in_the_body_and_can_be_switched_off():
+    msgs = _FakeAnthropicMessages()
+    await ClaudeBedrockProvider("us-east-1", client=NS(messages=msgs)).complete("s", [Message.user("hi")], [], "m", 64, 0.2)
+    assert msgs.kwargs["extra_body"] == {"temperature": 0.2} and "temperature" not in msgs.kwargs
+    off = ClaudeBedrockProvider("us-east-1", client=NS(messages=msgs), send_temperature=False)
+    await off.complete("s", [Message.user("hi")], [], "m", 64, 0.0)
+    assert "extra_body" not in msgs.kwargs and "temperature" not in msgs.kwargs
+
+
+def test_temperature_setting_reaches_both_claude_providers():
+    from finchat_agents.config import Settings
+    from finchat_agents.llm.factory import sql_model
+
+    assert sql_model(Settings(_env_file=None, aws_region="us-east-1")).provider.send_temperature is True
+    for extra in ({"aws_region": "us-east-1"}, {"claude_provider": "anthropic_api", "anthropic_api_key": "sk-test-not-real"}):
+        assert sql_model(Settings(_env_file=None, claude_send_temperature=False, **extra)).provider.send_temperature is False
+
+
 # ---------------------------------------------------------------- Claude through the Anthropic API key (option)
 
 def test_factory_selects_bedrock_by_default_and_the_api_key_provider_on_request():
@@ -388,4 +407,4 @@ async def test_api_key_provider_goes_through_the_real_sdk_with_the_key_in_the_he
     r = await ClaudeApiProvider("sk-test-not-real", client=real).complete("sys", [Message.user("hi")], [ADD], "claude-sonnet-4-5", 64, 0.0)
     assert r.text == "OK", seen
     assert seen["key"] == "sk-test-not-real" and seen["body"]["tools"][-1]["cache_control"] == {"type": "ephemeral"}
-    assert "temperature" not in seen["body"]
+    assert seen["body"]["temperature"] == 0.0

@@ -1,0 +1,112 @@
+# Business concepts of account reconciliation, from the approved reference. Definitions only, no data values.
+concepts:
+  - id: reconciliation
+    name: account reconciliation
+    domain: recon
+    table: silver.adra_account_facts
+    means: The reconciliation of one account for one company and one period.
+    synonyms: [reconciliation, recon, reconciled account]
+    relations:
+      - {to: recon_account, means: is for an account, join: account_fact_to_account}
+      - {to: recon_period, means: belongs to a period, join: account_fact_to_period}
+      - to: recon_company
+        means: belongs to a company
+        join: account_fact_to_legal_entity
+        note: Join only when a company is named or grouped by; some rows have no company record
+    states:
+      - name: finalized
+        synonyms: [finalised, closed, completed, closed reconciliation]
+        means: Closed for the period. Independent of the workflow status.
+        condition: lower(trim(IS_FINALIZED)) = 'true'
+      - name: pending closure
+        synonyms: [unfinished, open reconciliation, pending reconciliation, not finalized, not closed, remaining]
+        means: Open, not yet finalized.
+        condition: lower(trim(IS_FINALIZED)) = 'false'
+      - name: outstanding reconciliation
+        synonyms: [outstanding, not approved, unapproved]
+        means: Status other than Approved. Not the same as open; it can include finalized accounts.
+        condition: lower(trim(ACCOUNT_STATUS)) <> 'approved'
+    measures:
+      - name: number of reconciliations
+        synonyms: [how many reconciliations, reconciliation count]
+        means: Rows, one per account per company per period.
+        expression: COUNT(*)
+      - name: unreconciled difference
+        synonyms: [unidentified balance, unexplained difference, unidentified difference, unreconciled balance]
+        means: Total or largest unexplained amount, as absolute values.
+        expression: SUM(TRY_CAST(UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2)))
+        within: one period
+      - name: net unreconciled difference
+        synonyms: [net unidentified balance, signed unidentified balance]
+        means: Unexplained amounts with their signs, so they offset each other.
+        expression: SUM(TRY_CAST(UNIDENTIFIED_BALANCE AS DECIMAL(38,2)))
+        within: one period
+      - name: balance
+        synonyms: [account balance, gl balance]
+        means: Account balance in company currency at the period end.
+        expression: SUM(TRY_CAST(BALANCE AS DECIMAL(38,2)))
+        within: one period
+    fields:
+      - {name: reconciliation status, synonyms: [status, workflow status, account status, recon status], means: "The workflow step; independent of finalized.", columns: [ACCOUNT_STATUS]}
+      - {name: who approved, synonyms: [approved by, approver], means: "Who approved and when. Not approved while the date is empty. APPROVER_NAME is only the assigned person.", columns: [APPROVED_BY_NAME, APPROVED_DATE, APPROVER_NAME]}
+      - {name: who prepared, synonyms: [prepared by, preparer], means: "Who prepared and when. PREPARER_NAME is only the assigned person.", columns: [PREPARED_BY_NAME, PREPARED_DATE, PREPARER_NAME]}
+      - {name: who reviewed, synonyms: [reviewed by, reviewer], means: "Who reviewed and when. REVIEWER_NAME is only the assigned person.", columns: [REVIEWED_BY_NAME, REVIEWED_DATE, REVIEWER_NAME]}
+      - {name: supporting documents, synonyms: [documents, evidence, attachments], means: "Number of documents; empty counts as zero.", columns: [NO_OF_DOCUMENTS]}
+      - {name: rejections, synonyms: [rejects, rejected], means: "Times rejected; empty counts as zero.", columns: [NO_OF_REJECTS]}
+
+  - id: reconciling_item
+    name: reconciling item
+    domain: recon
+    table: silver.adra_transaction_facts
+    means: A transaction that makes up or explains an account's balance in a reconciliation.
+    synonyms: [reconciling transaction, reconciliation transaction, open item, reconciling items]
+    relations:
+      - {to: reconciliation, means: explains a reconciliation, join: transaction_fact_to_account_fact}
+      - {to: recon_account, means: is for an account, join: transaction_fact_to_account}
+      - {to: recon_period, means: belongs to a period, join: transaction_fact_to_period}
+      - to: recon_company
+        means: belongs to a company
+        join: transaction_fact_to_legal_entity
+        note: Join only when a company is named or grouped by
+    measures:
+      - name: reconciling item amount
+        synonyms: [transaction amount, item amount]
+        means: Signed amount of the items.
+        expression: SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))
+        within: one period
+      - name: oldest item age
+        synonyms: [oldest item, oldest transaction, ageing in days]
+        means: Age in days of the oldest item.
+        expression: MAX(TRY_CAST(AGE_DAYS AS INT))
+    fields:
+      - {name: transaction type, synonyms: [ledger or subledger], means: "Where the item comes from; not its status.", columns: [TRANSACTION_TYPE]}
+      - {name: transaction status, synonyms: [item status, required adjustment, timing difference], means: "What still has to happen with the item.", columns: [TRANSACTION_STATUS]}
+      - {name: age group, synonyms: [ageing, aging, ageing bucket], means: "Age bucket of the item.", columns: [AGE_GROUP, AGE_DAYS]}
+      - {name: booking date, synonyms: [booked on], means: "The column name is spelled with three letters O.", columns: [BOOOKING_DATE]}
+
+  - id: recon_account
+    name: reconciliation account
+    domain: recon
+    table: silver.adra_account_dimensions
+    means: A balance sheet account that is reconciled. Account numbers repeat across companies and periods.
+    synonyms: [account number, account name, account class, key account]
+    fields:
+      - {name: account class, synonyms: [asset liability or equity], means: "Asset, liability or equity.", columns: [ACCOUNT_CLASS]}
+      - {name: risk rating, synonyms: [risk type, high risk, risk level], means: "Risk level of the account.", columns: [RISK_TYPE]}
+      - {name: reconciliation type, synonyms: [bank or basic], means: "How the account is reconciled.", columns: [RECONCILIATION_TYPE]}
+
+  - id: recon_company
+    name: reconciliation company
+    domain: recon
+    table: silver.adra_legal_entity_dimensions
+    means: A company (legal entity) that has reconciliations. Its code and name turn a named company into keys.
+    synonyms: [company, legal entity, entity]
+
+  - id: recon_period
+    name: reconciliation period
+    domain: recon
+    table: silver.adra_period_dimensions
+    means: An accounting period of a company. The latest period is the one with the greatest end date that has rows.
+    synonyms: [period, accounting period, month end]
+    fields:
+      - {name: period dates, synonyms: [period end, period start], means: "Cast to timestamp before comparing.", columns: [PERIOD_NAME, PERIOD_START, PERIOD_END]}

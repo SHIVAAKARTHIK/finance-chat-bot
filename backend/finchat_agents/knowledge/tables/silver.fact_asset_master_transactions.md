@@ -26,9 +26,9 @@ synonyms:
 - asset movements
 known_issues:
 - code: duplicates
-  note: The source is loaded twice. HASH_KEY cannot detect the duplicate loads; check for repeated business rows (ENTITY_ID,
-    ASSET_ID, TRANSACTION_TYPE, BOOK_TYPE, POSTING_DATE, AMOUNT) before summing, warn the user, and deduplicate only if the
-    answer says so.
+  note: The source has been loaded more than once before. HASH_KEY cannot detect the duplicate loads; check for repeated business
+    rows (ENTITY_ID, ASSET_ID, TRANSACTION_TYPE, BOOK_TYPE, POSTING_DATE, AMOUNT) before summing, warn the user, and deduplicate
+    only if the answer says so.
 reviewed: true
 proposed_fields: []
 ---

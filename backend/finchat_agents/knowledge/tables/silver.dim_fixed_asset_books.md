@@ -29,9 +29,9 @@ synonyms:
 - asset count
 known_issues:
 - code: duplicates
-  note: 'The source is loaded twice (about twice the expected rows). Before counting or summing, check duplicates at the grain:
-    SELECT DATA_AREA_ID, FIXED_ASSET_NUMBER, BOOK_ID, COUNT(*) ... GROUP BY 1,2,3 HAVING COUNT(*) > 1. If duplicates exist,
-    warn the user, and deduplicate on the grain only if the answer says so.'
+  note: 'The source has been loaded more than once before. Before counting or summing, check duplicates at the grain: SELECT
+    DATA_AREA_ID, FIXED_ASSET_NUMBER, BOOK_ID, COUNT(*) ... GROUP BY 1,2,3 HAVING COUNT(*) > 1. If duplicates exist, warn
+    the user, and deduplicate on the grain only if the answer says so.'
 reviewed: true
 proposed_fields: []
 ---

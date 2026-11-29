@@ -8,6 +8,7 @@ from ..llm.types import LLMError, LLMResult, Message, ModelHandle, ToolSpec
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
 from .retry import call_with_retry
+from .size_guard import RequestTooLarge, estimate_tokens
 from .tools import RunContext
 
 
@@ -25,8 +26,15 @@ async def traced_complete(
     retry_attempts: int = 4,
     retry_base_delay: float = 1.0,
 ) -> LLMResult:
-    """Raises LLMError (provider failure after retries) or TimeoutError (run deadline reached)."""
+    """Raises LLMError (provider failure after retries, or RequestTooLarge) or TimeoutError (run deadline reached)."""
     started = utcnow()
+    limit = ctx.budget.max_request_tokens
+    size = estimate_tokens(system, messages, tools) if limit > 0 else 0
+    if size > limit > 0:
+        refusal = RequestTooLarge(size, limit)
+        await ctx.tracer.emit("tool_call", agent=agent, step=step, name="size_guard", status="error", started_at=started,
+                              ended_at=utcnow(), payload={"input": llm.model, "output": f"not sent: {refusal}"})
+        raise refusal
     remaining = ctx.deadline - ctx.clock()
     try:
         result = await asyncio.wait_for(

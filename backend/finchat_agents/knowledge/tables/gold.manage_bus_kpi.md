@@ -19,7 +19,11 @@ synonyms: []
 built_from: []
 known_issues: []
 proposed_fields: []
-reviewed: false
+reviewed:
+- totals_need
+totals_need:
+- KPI
+- POSTING_SCHEMA
 ---
 
 # manage_bus_kpi

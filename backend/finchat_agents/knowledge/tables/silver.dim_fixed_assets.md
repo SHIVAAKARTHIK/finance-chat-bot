@@ -27,8 +27,8 @@ synonyms:
 - assets
 known_issues:
 - code: duplicates
-  note: The source is loaded twice. Check duplicates at the grain (DATA_AREA_ID, FIXED_ASSET_NUMBER) before counting; warn
-    the user and deduplicate only if the answer says so.
+  note: The source has been loaded more than once before. Check duplicates at the grain (DATA_AREA_ID, FIXED_ASSET_NUMBER)
+    before counting; warn the user and deduplicate only if the answer says so.
 reviewed: true
 proposed_fields: []
 ---

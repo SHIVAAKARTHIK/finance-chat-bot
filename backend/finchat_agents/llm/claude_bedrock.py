@@ -77,9 +77,11 @@ def map_anthropic_error(exc: Exception) -> LLMError:
 
     if isinstance(exc, anthropic.APIStatusError):
         status = exc.status_code
-        return LLMError(str(exc)[:500], retryable=status in (408, 429) or status >= 500, status=status, provider="claude")
+        return LLMError(str(exc)[:500], retryable=status in (408, 429) or status >= 500, status=status, provider="claude",
+                        timed_out=status == 408)
     if isinstance(exc, anthropic.APIConnectionError):  # includes APITimeoutError
-        return LLMError(str(exc)[:500], retryable=True, provider="claude")
+        return LLMError(str(exc)[:500], retryable=True, provider="claude",
+                        timed_out=isinstance(exc, anthropic.APITimeoutError))
     return LLMError(f"{type(exc).__name__}: {str(exc)[:500]}", retryable=False, provider="claude")
 
 
@@ -87,7 +89,8 @@ class ClaudeBedrockProvider:
     name = "claude-bedrock"
 
     def __init__(self, region: str | None, *, profile: str | None = None, credentials: Any = None,
-                 timeout: float = 120.0, client: Any = None):
+                 timeout: float = 120.0, client: Any = None, send_temperature: bool = True):
+        self.send_temperature = send_temperature
         self._region = region
         self._profile = profile
         self._credentials = credentials  # AwsCredentials or None; explicit keys win over the profile
@@ -121,8 +124,6 @@ class ClaudeBedrockProvider:
         max_tokens: int,
         temperature: float,
     ) -> LLMResult:
-        # `temperature` is accepted by the interface but NOT sent: anthropic 2.x `messages.create` has no such parameter
-        # (it raised TypeError on a real call). Claude then runs with the model's default sampling.
         kwargs: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
@@ -132,6 +133,9 @@ class ClaudeBedrockProvider:
             kwargs["system"] = [{"type": "text", "text": system, "cache_control": _CACHE}]
         if tools:
             kwargs["tools"] = tools_to_anthropic(tools)
+        if self.send_temperature:
+            # anthropic 2.x `messages.create` has no `temperature` parameter, so it goes in the request body
+            kwargs["extra_body"] = {"temperature": temperature}
         try:
             resp = await self._get_client().messages.create(**kwargs)
         except Exception as exc:  # mapped to LLMError so the runtime can decide on retry

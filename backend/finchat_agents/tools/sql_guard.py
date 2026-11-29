@@ -1,7 +1,8 @@
 """SQL guardrails, applied in code before anything reaches Databricks (SPEC section 4).
 
 Order: one read-only SELECT/WITH statement -> every table fully qualified and in the catalog (and not broken)
--> every table in a domain the role allows -> personal-data checks -> LIMIT added / capped.
+-> every table in a domain the role allows -> columns that must not be summed and joins that drop rows (declared on the
+table pages) -> personal-data checks -> LIMIT added / capped.
 Each refusal is a plain message the agent can act on.
 """
 from __future__ import annotations
@@ -42,6 +43,7 @@ class GuardedQuery:
     tables: list[TablePage]
     masked_columns: set[str] = field(default_factory=set)  # output column names (lowercase) to mask
     limit_added: bool = False
+    notes: list[str] = field(default_factory=list)  # shown with the result
 
 
 def _table_name(t: exp.Table) -> str:
@@ -94,7 +96,11 @@ def check_tables(root: exp.Query, kb: Knowledge) -> list[TablePage]:
             continue
         if page.meta.superseded_by:
             targets = ", ".join(kb.tables[t].meta.fqn for t in page.meta.superseded_by if t in kb.tables)
-            problems.append(f"Table {page.meta.fqn} is a copy; the source of truth is {targets}. Query that instead.")
+            issue = next((i for i in page.meta.known_issues if i.code == "unreliable"), None)
+            if issue is not None:
+                problems.append(f"Table {page.meta.fqn} is not reliable: {issue.note} Query {targets} instead and say why.")
+            else:
+                problems.append(f"Table {page.meta.fqn} is a copy; the source of truth is {targets}. Query that instead.")
             continue
         if page.meta.status == "broken":
             problems.append(f"Table {page.meta.fqn} cannot be queried right now (it is marked broken: {page.meta.broken_error or 'see REVIEW.md'}).")
@@ -116,6 +122,94 @@ def check_access(pages: list[TablePage], access: UserAccess | None) -> None:
         raise GuardError(
             "Access denied: your role does not include " + ", ".join(parts) + ". Tell the user this data is outside their access."
         )
+
+
+def check_sums(root: exp.Query, pages: list[TablePage]) -> None:
+    """Refuse SUM / AVG over a column its table page lists in `no_sum_columns` (the value repeats across rows)."""
+    blocked = {c.lower(): p for p in pages for c in p.meta.no_sum_columns}
+    if not blocked:
+        return
+    aliases = {t.alias_or_name.lower(): _table_name(t) for t in root.find_all(exp.Table) if t.db}
+    for agg in root.find_all(exp.Sum, exp.Avg):
+        for col in agg.find_all(exp.Column):
+            page = blocked.get(col.name.lower())
+            if page is None:
+                continue
+            source = aliases.get(col.table.lower())
+            if source is None or source == page.meta.fqn.lower():
+                raise GuardError(
+                    f"Do not sum or average {col.name.upper()} of {page.meta.fqn}: the value repeats across rows, so the "
+                    "total is too high. Use the source named in the table's notes."
+                )
+
+
+def check_totals(root: exp.Query, pages: list[TablePage]) -> None:
+    """A table page can name columns (`totals_need`) that a total must filter or group by, because adding every row mixes
+    different measures or counts the same amount twice."""
+    if next(root.find_all(exp.Sum, exp.Avg), None) is None:
+        return
+    used = {c.name.lower() for c in root.find_all(exp.Column)}
+    for page in pages:
+        missing = [c for c in page.meta.totals_need if c.lower() not in used]
+        if missing:
+            raise GuardError(
+                f"A total from {page.meta.fqn} must filter or group by {', '.join(missing)}: adding all rows gives a wrong "
+                "figure. See the table's notes."
+            )
+
+
+def _uses_columns(select: exp.Select, alias: str, page: TablePage, others: set[str]) -> bool:
+    """True when the query reads a column of this table somewhere other than in the join conditions that attach it."""
+    attaching: set[int] = set()
+    for join in select.args.get("joins") or []:
+        on = join.args.get("on")
+        if on is not None and any(c.table.lower() == alias for c in on.find_all(exp.Column)):
+            attaching.update(id(n) for n in on.walk())
+    own = {c.name.lower() for c in page.columns}
+    for e in select.expressions:
+        if isinstance(e, exp.Star):
+            return True
+    for col in select.find_all(exp.Column):
+        if id(col) in attaching:
+            continue
+        qualifier = col.table.lower()
+        if qualifier == alias or (not qualifier and col.name.lower() in own and col.name.lower() not in others):
+            return True
+    return False
+
+
+def check_joins(root: exp.Query, pages: list[TablePage]) -> list[str]:
+    """A join to a lookup table with missing rows (a `dim` page with the known issue `orphans`) can drop data.
+
+    Refused when none of that table's columns are used, because the join then only removes rows. Otherwise allowed, with a
+    note that rows without a match are not in the result.
+    """
+    incomplete = {p.meta.fqn.lower(): p for p in pages if p.meta.type == "dim" and p.meta.has_issue("orphans")}
+    if not incomplete:
+        return []
+    notes: list[str] = []
+    for select in root.find_all(exp.Select):
+        joins = [j for j in select.args.get("joins") or [] if (j.kind or "").upper() not in ("CROSS", "SEMI", "ANTI")]
+        if not joins:
+            continue
+        source = select.args.get("from_") or select.args.get("from")
+        dropping: list[exp.Table] = []
+        if source is not None and isinstance(source.this, exp.Table):
+            if any((j.side or "").upper() in ("", "LEFT") for j in joins):
+                dropping.append(source.this)  # starting from the lookup table keeps only rows it knows
+        dropping += [j.this for j in joins if (j.side or "").upper() in ("", "RIGHT") and isinstance(j.this, exp.Table)]
+        for table in dropping:
+            page = incomplete.get(_table_name(table))
+            if page is None:
+                continue
+            others = {c.name.lower() for p in pages if p is not page for c in p.columns}
+            if not _uses_columns(select, table.alias_or_name.lower(), page, others):
+                raise GuardError(
+                    f"Remove the join to {page.meta.fqn}: none of its columns are used, and this join silently drops rows "
+                    "that have no matching row in it."
+                )
+            notes.append(f"Rows with no matching row in {page.meta.fqn} are not in this result; say so if it matters.")
+    return list(dict.fromkeys(notes))
 
 
 def _schema(pages: list[TablePage]) -> dict:
@@ -189,6 +283,10 @@ def guard_sql(sql: str, kb: Knowledge, access: UserAccess | None, row_limit: int
     root = parse_single_select(sql)
     pages = check_tables(root, kb)
     check_access(pages, access)
+    check_sums(root, pages)
+    check_totals(root, pages)
+    notes = check_joins(root, pages)
     masked = set() if access is not None and access.pii_allowed else pii_masks(root, pages)
     limited, added = apply_limit(root, row_limit)
-    return GuardedQuery(sql=limited.sql(dialect=DIALECT), tables=pages, masked_columns=masked, limit_added=added)
+    return GuardedQuery(sql=limited.sql(dialect=DIALECT), tables=pages, masked_columns=masked, limit_added=added,
+                        notes=notes)

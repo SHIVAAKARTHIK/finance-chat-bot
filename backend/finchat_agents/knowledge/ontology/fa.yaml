@@ -1,0 +1,148 @@
+# Business concepts of fixed assets, from the approved reference. Definitions only, no data values.
+concepts:
+  - id: fixed_asset
+    name: fixed asset
+    domain: fa
+    table: gold.fa_asset_register
+    means: A current fixed asset (its asset book is open). The register is the source for counts, cost and book value.
+    synonyms: [asset, asset register, current asset register]
+    relations:
+      - {to: asset_book, means: has asset books, note: The register is built from the books}
+    measures:
+      - name: asset count
+        synonyms: [number of assets, how many assets, count of fixed assets]
+        means: Current assets, one row each.
+        expression: COUNT(*)
+      - name: invested capital
+        synonyms: [acquisition value, cost of assets, asset cost, total cost]
+        means: Acquisition cost of current assets. Cost is not book value.
+        expression: SUM(COST)
+      - name: NBV
+        synonyms: [net book value, book value]
+        means: Cost less accumulated depreciation.
+        expression: SUM(NBV)
+      - name: accumulated depreciation
+        synonyms: [cumulative depreciation]
+        means: Depreciation to date, stored negative and shown as a positive amount.
+        expression: -SUM(CUMULATIVE_DEPRECIATION)
+    fields:
+      - {name: asset category, synonyms: [asset class, asset group, category], means: "The fixed asset group.", columns: [CATEGORY]}
+      - {name: asset location, synonyms: [location], means: "Where the asset is.", columns: [LOCATION]}
+      - {name: useful life, synonyms: [service life, remaining life], means: "Text columns; cast before calculating.", columns: [USEFUL_LIFE, REMAINING_LIFE]}
+
+  - id: asset_book
+    name: asset book
+    domain: fa
+    table: silver.dim_fixed_asset_books
+    means: One valuation book of one asset, with its status. Use it when disposed, pending or all assets are asked about.
+    synonyms: [asset books, valuation book]
+    relations:
+      - {to: asset_record, means: values an asset, join: asset_book_to_asset}
+      - {to: asset_transaction, means: has transactions, join: asset_book_to_asset_transaction, note: With more than one book per asset filter to one book}
+    states:
+      - name: capitalized
+        synonyms: [capitalised, active assets, in the books as open]
+        means: Current, active assets.
+        condition: STATUS = 'Open'
+      - name: not financially activated
+        synonyms: [not activated, no acquisition, not yet acquired]
+        means: Set up but not yet acquired.
+        condition: STATUS = 'NoAcquisition'
+      - name: inactive assets
+        synonyms: [retired assets, disposed assets]
+        means: Sold, scrapped or closed.
+        condition: STATUS IN ('Sold', 'Scrapped', 'Closed')
+    measures:
+      - name: acquisition price in the books
+        synonyms: [acquisition price, cost of all assets]
+        means: Acquisition cost for any status, after the duplicate check.
+        expression: SUM(TRY_CAST(ACQUISITION_PRICE AS DECIMAL(38,2)))
+    fields:
+      - {name: asset status, synonyms: [book status], means: "The status of the asset in the book.", columns: [STATUS]}
+      - {name: acquisition date, synonyms: [acquired on], means: "When the asset was acquired.", columns: [ACQUISITION_DATE]}
+
+  - id: asset_record
+    name: asset master record
+    domain: fa
+    table: silver.dim_fixed_assets
+    means: The descriptive record of one asset (name, type, group, location).
+    synonyms: [asset details, asset name, asset master]
+    fields:
+      - {name: asset description, synonyms: [asset name, asset type], means: "Name and type of the asset.", columns: [ASSET_NAME, ASSET_TYPE, FIXED_ASSET_GROUP_ID]}
+
+  - id: asset_transaction
+    name: asset transaction
+    domain: fa
+    table: silver.fact_asset_master_transactions
+    means: A transaction on an asset (acquisition, depreciation, disposal and others).
+    synonyms: [asset transactions, fixed asset transaction, asset movements]
+    relations:
+      - {to: asset_record, means: is for an asset, join: asset_transaction_to_asset}
+    measures:
+      - name: asset transaction amount
+        synonyms: [transaction amount by type]
+        means: Amount of the chosen transaction types. Over all types and open assets only it is the book value.
+        expression: SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))
+    fields:
+      - {name: asset transaction type, synonyms: [movement type], means: "'Net book value' rows record disposals, not current value.", columns: [TRANSACTION_TYPE]}
+      - {name: asset posting date, synonyms: [posted on], means: "The date for period filters.", columns: [POSTING_DATE]}
+
+  - id: asset_journal
+    name: asset journal line
+    domain: fa
+    table: silver.fact_asset_journal
+    means: A fixed asset journal line with its approval and posting status.
+    synonyms: [asset journal, fixed asset journal]
+    relations:
+      - {to: asset_record, means: books against an asset, note: "Join on REPLACE(ACCOUNT_DISPLAY_VALUE, '\\\\', '') = FIXED_ASSET_NUMBER in the same company"}
+    states:
+      - name: posted journal lines
+        synonyms: [posted depreciation, posted lines]
+        means: Posted to the ledger.
+        condition: IS_POSTED = 'Yes'
+      - name: unposted journal lines
+        synonyms: [not posted, draft journal lines]
+        means: Not yet posted.
+        condition: IS_POSTED = 'No'
+    fields:
+      - {name: approval status, synonyms: [workflow approval], means: "Where the line is in approval.", columns: [WORKFLOW_APPROVAL_STATUS]}
+
+  - id: depreciation_month
+    name: monthly depreciation
+    domain: fa
+    table: gold.fa_monthly_depreciation_trend
+    means: Depreciation per company and month, including draft and unapproved journal lines.
+    synonyms: [depreciation trend, depreciation per month]
+    measures:
+      - name: depreciation amount
+        synonyms: [depreciation, depreciation expense]
+        means: Depreciation from the journal; say that unposted lines are included.
+        expression: SUM(DEPRECIATION)
+    fields:
+      - {name: depreciation month, synonyms: [by month], means: "Month as yyyy-MM text.", columns: [TRANSACTION_YEAR_MONTH]}
+
+  - id: disposal
+    name: asset disposal
+    domain: fa
+    table: gold.disposal_workbench
+    means: The sale or scrapping of an asset, with its workflow status.
+    synonyms: [disposals, asset sales, scrapped assets, retirement]
+    relations:
+      - {to: fixed_asset, means: removes an asset, note: Disposed assets are no longer in the register}
+    states:
+      - name: completed disposals
+        synonyms: [disposal completed]
+        means: Disposals that are finished.
+        condition: STATUS = 'Completed'
+    measures:
+      - name: disposed asset count
+        synonyms: [number of disposals, how many disposals, how many assets disposed]
+        means: Distinct assets.
+        expression: COUNT(DISTINCT ASSET_ID)
+      - name: sale value
+        synonyms: [disposal proceeds]
+        means: Proceeds from disposals.
+        expression: SUM(SALE_VALUE)
+    fields:
+      - {name: disposal type, synonyms: [sale or scrap], means: "Sale or scrap.", columns: [DISPOSAL_TYPE]}
+      - {name: disposal date, synonyms: [request date], means: "The date for period filters.", columns: [REQUEST_DATE]}

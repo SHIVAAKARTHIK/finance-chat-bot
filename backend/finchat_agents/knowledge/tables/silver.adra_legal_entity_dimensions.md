@@ -28,7 +28,8 @@ known_issues:
 - code: all_string_columns
   note: Every column is stored as STRING. Compare text with trim() and lower().
 - code: orphans
-  note: Fact rows with LEGAL_ENTITY_KEY 9819 have no row here.
+  note: Some account rows have no row here, so company filters and inner joins leave them out. Join only to filter or label
+    by company, and say if rows are left out.
 reviewed: true
 proposed_fields: []
 ---

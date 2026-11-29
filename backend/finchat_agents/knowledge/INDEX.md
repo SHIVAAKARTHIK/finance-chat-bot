@@ -5,16 +5,16 @@ Generated from the table pages by `python -m finchat_agents.knowledge.loader --w
 | Table | Domain | Layer | Type | Status | Grain | Purpose |
 |---|---|---|---|---|---|---|
 | `gold.anomaly_audit` | - | gold | table | active | one row per HASH_KEY (one flagged or evaluated source transaction) | Flags anomalies in insurance and expense transactions for data-quality review. |
-| `gold.capitalization_workbench` | fa | gold | view | active | one row per ASSET_ID (one asset awaiting capitalization) | Shows fixed assets ready to be capitalized in the fixed-asset workflow. |
-| `gold.depreciation_workbench` | fa | gold | view | active | one row per JOURNAL_ID + ASSET_ID (one asset in a depreciation journal) | Shows fixed-asset depreciation journal lines and their posting status. |
+| `gold.capitalization_workbench` | fa | gold | view | active | one row per ASSET_ID (one asset awaiting capitalization) | Assets waiting to be capitalized (books not yet acquired), with their journal lines. |
+| `gold.depreciation_workbench` | fa | gold | view | active | one row per JOURNAL_ID + ASSET_ID (one asset in a depreciation journal) | Depreciation journal lines by asset with workflow status. For statuses and counts, not amounts. |
 | `gold.dim_coa` | gl | gold | table | active | one row per account and STAT/MGA basis | Chart of accounts with statutory/MGA basis and reporting hierarchy. |
 | `gold.dim_coa_logistics` | gl | gold | table | active | one row per logistics account | Logistics chart of accounts with financial-statement classifications. |
-| `gold.disposal_workbench` | fa | gold | view | active | one row per ASSET_ID (one asset disposal) | Shows fixed assets with scheduled or completed disposal activity. |
-| `gold.fa_asset_register` | fa | gold | view | active | one row per ASSET_ID (one fixed asset) | Fixed-asset register showing cost; net book value; age and depreciation status. |
-| `gold.fa_capitalized_value_trend` | fa | gold | view | active | one row per FIXED_ASSET_NUMBER (one asset acquisition) | Shows capitalized acquisition value by fixed asset. |
-| `gold.fa_disposal_trends` | fa | gold | table | active | one row per MONTH (one monthly disposal count) | Monthly count of fixed-asset disposals. |
-| `gold.fa_kpi` | fa | gold | view | active | one row per section and KPI | Summarizes fixed-asset lifecycle; capitalization and depreciation workflow KPIs. |
-| `gold.fa_monthly_depreciation_trend` | fa | gold | view | active | one row per transaction month | Shows monthly depreciation transaction totals. |
+| `gold.disposal_workbench` | fa | gold | view | active | one row per ASSET_ID (one asset disposal) | Disposal journal lines (sale and scrap) with workflow status, sale value and gain or loss. Use for disposal lists and counts. |
+| `gold.fa_asset_register` | fa | gold | view | active | one row per open fixed asset (ASSET_ID) | Fixed-asset register of open assets: cost, net book value (book value), accumulated depreciation, category, location and company. Use for asset counts, cost, NBV and accumulated depreciation. |
+| `gold.fa_capitalized_value_trend` | fa | gold | view | active | one row per open asset book | Acquisition price and date of assets that are open today, for a capitalized value trend. |
+| `gold.fa_disposal_trends` | fa | gold | table | superseded by gold.disposal_workbench | one row per MONTH (one monthly disposal count) | Monthly disposal counts of unknown logic. Not used for answers. |
+| `gold.fa_kpi` | fa | gold | view | active | one row per section and KPI | Fixed-asset summary tiles per company: lifecycle totals and capitalization, depreciation and disposal workflow amounts and counts. |
+| `gold.fa_monthly_depreciation_trend` | fa | gold | view | active | one row per company and month | Monthly depreciation per company from the asset journal. |
 | `gold.fact_ap_invoices` | ap | gold | view | active | one row per invoice source record | Combines vendor invoices from invoice headers and journals with due dates; status and amounts. |
 | `gold.fact_journal_entry_subledger_summary_balance` | subledger | gold | view | active | one row per account; entity; posting period and business dimension combination | Monthly MTD/QTD/YTD/LTD balance summary of Fynapse subledger journal activity by account and finance dimensions. |
 | `gold.fact_trail_balance_extractions` | gl | gold | view | active | one row per company and trial-balance description | Consolidated trial-balance amounts by company and balance description. |

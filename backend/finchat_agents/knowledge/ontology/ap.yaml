@@ -1,0 +1,112 @@
+# Business concepts of accounts payable and procurement, from the approved references. Definitions only, no data values.
+concepts:
+  - id: supplier_invoice
+    name: supplier invoice
+    domain: ap
+    table: gold.fact_ap_invoices
+    means: A supplier invoice from header-based or journal-based entry, with its payment status.
+    synonyms: [accounts payable, payables, vendor invoice, ap invoice, invoices payable]
+    states:
+      - name: outstanding invoices
+        synonyms: [unpaid invoices, outstanding payables, open payables, outstanding ap]
+        means: Not paid.
+        condition: STATUS <> 'Paid'
+      - name: paid invoices
+        synonyms: [invoices paid]
+        means: Paid.
+        condition: STATUS = 'Paid'
+      - name: invoices pending approval
+        synonyms: [pending approval invoices, awaiting approval]
+        means: Waiting for approval.
+        condition: STATUS = 'Pending Approval'
+      - name: invoices ready for payment
+        synonyms: [ready for payment]
+        means: Approved and posted, with an open vendor transaction.
+        condition: STATUS = 'Ready For Payment'
+    measures:
+      - name: payable amount
+        synonyms: [invoice amount, ap amount, outstanding amount, amount payable]
+        means: Invoice amount. It is a net line amount for header invoices and a credit amount for journal invoices.
+        expression: SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))
+      - name: number of supplier invoices
+        synonyms: [invoice count, how many invoices]
+        means: One row per invoice source record.
+        expression: COUNT(*)
+    fields:
+      - {name: supplier, synonyms: [vendor name, by vendor, by supplier], means: "The supplier's name.", columns: [SUPPLIER]}
+      - {name: invoice ageing, synonyms: [ap aging, ap ageing, aging bucket], means: "Days since the invoice date, not days overdue.", columns: [AGE, INVOICE_DATE]}
+      - {name: invoice due date, synonyms: [due date, payment due], means: "Text timestamp: cast the first ten characters to a date.", columns: [DUE_DATE]}
+      - {name: invoice status, synonyms: [payment status], means: "Assigned by the view from approval, posting and open transactions.", columns: [STATUS, SOURCE_TYPE]}
+      - {name: invoice category, synonyms: [spend category on invoices], means: "Filled for header invoices only.", columns: [CATEGORY]}
+
+  - id: invoice_journal
+    name: vendor invoice journal
+    domain: ap
+    table: silver.fact_vendor_invoice_journal_headers
+    means: A batch of journal-based vendor invoices with its approval and posting status.
+    synonyms: [invoice journal, invoice batch]
+    relations:
+      - {to: invoice_journal_line, means: contains invoice lines, join: invoice_journal_line_to_header}
+    states:
+      - name: posted invoice journals
+        synonyms: [posted vendor journals]
+        means: Posted to the ledger.
+        condition: IS_POSTED = 'Yes'
+      - name: rejected invoice journals
+        synonyms: [rejected invoices]
+        means: Rejected in the approval workflow.
+        condition: WORKFLOW_APPROVAL_STATUS = 'Rejected'
+    fields:
+      - {name: invoice workflow status, synonyms: [workflow approval status], means: "Where the batch is in approval.", columns: [WORKFLOW_APPROVAL_STATUS]}
+
+  - id: invoice_journal_line
+    name: vendor invoice journal line
+    domain: ap
+    table: silver.fact_vendor_invoice_journal_lines
+    means: One line of a vendor invoice journal.
+    synonyms: [invoice journal line]
+
+  - id: purchase_order
+    name: purchase order
+    domain: ap
+    table: silver.fact_purchase_order_headers
+    means: An order placed with a vendor. Its order status and its approval status are different things.
+    synonyms: [purchase orders, procurement order]
+    relations:
+      - {to: purchase_order_line, means: has order lines, join: purchase_order_line_to_header, note: "Count orders as distinct company and order number"}
+    states:
+      - name: open purchase orders
+        synonyms: [outstanding purchase orders, open pos, outstanding pos]
+        means: Not yet invoiced.
+        condition: PURCHASE_ORDER_STATUS = 'Backorder'
+      - name: invoiced purchase orders
+        synonyms: [completed purchase orders, completed pos]
+        means: Invoiced.
+        condition: PURCHASE_ORDER_STATUS = 'Invoiced'
+      - name: approved purchase orders
+        synonyms: [approved pos]
+        means: Approval status Approved. Confirmed is a separate approval status; say which was counted.
+        condition: DOCUMENT_APPROVAL_STATUS = 'Approved'
+    measures:
+      - name: number of purchase orders
+        synonyms: [purchase order count, po count, how many purchase orders]
+        means: Distinct orders per company.
+        expression: COUNT(DISTINCT struct(DATA_AREA_ID, PURCHASE_ORDER_NUMBER))
+    fields:
+      - {name: order vendor, synonyms: [po vendor], means: "Vendor account on the order.", columns: [ORDER_VENDOR_ACCOUNT_NUMBER]}
+      - {name: delivery dates, synonyms: [requested delivery, confirmed delivery], means: "Text timestamps: cast before comparing.", columns: [REQUESTED_DELIVERY_DATE, CONFIRMED_DELIVERY_DATE]}
+
+  - id: purchase_order_line
+    name: purchase order line
+    domain: ap
+    table: silver.fact_purchase_order_lines
+    means: One line of a purchase order. The line amount is the order value; the purchase price is per unit.
+    synonyms: [order line, po line]
+    measures:
+      - name: purchase order value
+        synonyms: [po value, po spend, procurement spend, order value]
+        means: Total line value.
+        expression: SUM(TRY_CAST(LINE_AMOUNT AS DECIMAL(38,2)))
+    fields:
+      - {name: procurement category, synonyms: [purchase category, spend by category], means: "Use this rather than item numbers.", columns: [PROCUREMENT_PRODUCT_CATEGORY_NAME]}
+      - {name: fixed asset purchase, synonyms: [purchases for fixed assets], means: "Lines with an asset number buy fixed assets.", columns: [FIXED_ASSET_NUMBER, FIXED_ASSET_GROUP_ID, IS_NEW_FIXED_ASSET]}

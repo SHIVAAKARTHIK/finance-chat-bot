@@ -52,6 +52,14 @@ joins:
     cardinality: many_to_one
     status: approved
 
+  - id: transaction_fact_to_account_fact
+    from: silver.adra_transaction_facts
+    to: silver.adra_account_facts
+    keys: [[ACCOUNT_KEY, ACCOUNT_KEY], [ENGAGEMENT_KEY, ENGAGEMENT_KEY], [LEGAL_ENTITY_KEY, LEGAL_ENTITY_KEY], [PERIOD_KEY, PERIOD_KEY]]
+    cardinality: many_to_one
+    status: approved
+    note: Use all four keys; without the period an account matches every period.
+
   # ---------------------------------------------------------------- fixed assets (fa)
   - id: asset_book_to_asset
     from: silver.dim_fixed_asset_books
@@ -68,6 +76,35 @@ joins:
     cardinality: many_to_one
     status: approved
     note: Both tables have duplicate loads; check duplicates before trusting sums after the join.
+
+  - id: asset_book_to_asset_transaction
+    from: silver.dim_fixed_asset_books
+    to: silver.fact_asset_master_transactions
+    keys: [[DATA_AREA_ID, ENTITY_ID], [FIXED_ASSET_NUMBER, ASSET_ID]]
+    cardinality: many_to_many
+    status: approved
+    note: One asset has many transactions; with more than one book per asset, filter to one book or transactions repeat.
+
+  - id: purchase_order_line_to_header
+    from: silver.fact_purchase_order_lines
+    to: silver.fact_purchase_order_headers
+    keys: [[DATA_AREA_ID, DATA_AREA_ID], [PURCHASE_ORDER_NUMBER, PURCHASE_ORDER_NUMBER]]
+    cardinality: many_to_one
+    status: approved
+
+  - id: invoice_journal_line_to_header
+    from: silver.fact_vendor_invoice_journal_lines
+    to: silver.fact_vendor_invoice_journal_headers
+    keys: [[DATA_AREA_ID, DATA_AREA_ID], [JOURNAL_BATCH_NUMBER, JOURNAL_BATCH_NUMBER]]
+    cardinality: many_to_one
+    status: approved
+
+  - id: open_receivable_to_customer
+    from: silver.fact_cust_trans_opens
+    to: silver.fact_cust_table_bi_entities
+    keys: [[DATA_AREA_ID, DATA_AREA_ID], [ACCOUNT_NUM, ACCOUNT_NUM]]
+    cardinality: many_to_one
+    status: approved
 
   - id: asset_books_by_data_area_only
     from: silver.dim_fixed_asset_books

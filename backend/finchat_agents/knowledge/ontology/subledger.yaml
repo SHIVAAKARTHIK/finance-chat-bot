@@ -1,0 +1,61 @@
+# Business concepts of the Fynapse subledger, from the approved references. Definitions only, no data values.
+concepts:
+  - id: subledger_journal_line
+    name: subledger journal line
+    domain: subledger
+    table: silver.fact_fynapse_slr_journals
+    means: One line of a Fynapse subledger journal.
+    synonyms: [fynapse journal, fynapse journals, subledger journal, fynapse]
+    measures:
+      - name: journal lines
+        synonyms: [lines, subledger lines, fynapse lines, how many lines]
+        means: Number of lines.
+        expression: COUNT(*)
+      - name: number of journals
+        synonyms: [journal count, how many journals, distinct journals]
+        means: Distinct journals.
+        expression: COUNT(DISTINCT JOURNAL_ID)
+      - name: net amount
+        synonyms: [net, net reporting amount, balanced]
+        means: Signed total in reporting currency. A balanced subledger nets to almost zero.
+        expression: SUM(REPORTING_AMOUNT)
+      - name: gross amount
+        synonyms: [gross, gross reporting amount, absolute amount]
+        means: Total of absolute reporting amounts.
+        expression: SUM(ABS(REPORTING_AMOUNT))
+      - name: functional amount
+        synonyms: [functional currency amount]
+        means: Total in functional (local) currency.
+        expression: SUM(FUNCTIONAL_AMOUNT)
+    fields:
+      - {name: fynapse entity, synonyms: [parent entity, subledger entity], means: "The company column. Stored codes can change.", columns: [PARENT_ENTITY]}
+      - {name: business event, synonyms: [business events], means: "What caused the line.", columns: [BUSINESS_EVENT]}
+      - {name: source system, synonyms: [source systems], means: "The system that sent the line.", columns: [SOURCE_SYSTEM]}
+      - {name: journal type, synonyms: [journal types], means: "Type of journal.", columns: [JOURNAL_TYPE]}
+      - {name: subledger posting date, synonyms: [core date], means: "The date for period filters.", columns: [CORE_DATE]}
+      - {name: transaction currency, synonyms: [by currency], means: "Transaction amounts add up only within one currency.", columns: [TRANSACTION_CURRENCY, TRANSACTION_AMOUNT]}
+
+  - id: subledger_matching
+    name: subledger to ledger matching
+    domain: subledger
+    table: gold.vw_slr_gl_reconciliation
+    means: Whether each company, account and date of the subledger matches the general ledger.
+    synonyms: [slr gl reconciliation, subledger reconciliation, subledger matching]
+    states:
+      - name: accounts missing in the subledger
+        synonyms: [missing in slr accounts]
+        means: Ledger entries without a subledger entry.
+        condition: matching_status = 'MISSING IN SLR'
+      - name: matched accounts
+        synonyms: [accounts that match]
+        means: Subledger and ledger match.
+        condition: matching_status = 'MATCH'
+    measures:
+      - name: subledger line count compared
+        synonyms: [slr line count]
+        means: Subledger lines in the comparison.
+        expression: SUM(slr_line_count)
+      - name: ledger line count compared
+        synonyms: [gl line count]
+        means: Ledger lines in the comparison.
+        expression: SUM(gl_line_count)

@@ -43,6 +43,70 @@ examples:
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25' AND trim(a.ACCOUNT_NUMBER) = '103300'
 
+  - id: adra_open_by_period_all
+    question: How many account reconciliations are there, and how many are still open?
+    tables: [silver.adra_account_facts, silver.adra_period_dimensions]
+    verified: false
+    notes: No company is named, so the company table is not joined (joining it would drop rows). Report the total and per period.
+    sql: |
+      SELECT trim(p.PERIOD_NAME) AS period_name,
+             COUNT(*) AS reconciliations,
+             SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END) AS not_finalized
+      FROM lakehouse_mvpai.silver.adra_account_facts f
+      LEFT JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+        ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+      GROUP BY trim(p.PERIOD_NAME)
+      ORDER BY MAX(TRY_CAST(p.PERIOD_END AS TIMESTAMP)) DESC
+
+  - id: adra_open_by_company_latest
+    question: Which companies still have open reconciliations in the latest period?
+    tables: [silver.adra_account_facts, silver.adra_period_dimensions, silver.adra_legal_entity_dimensions]
+    verified: false
+    notes: The latest period is computed from the data. LEFT JOIN keeps accounts that have no company record.
+    sql: |
+      WITH latest AS (
+        SELECT MAX(TRY_CAST(p.PERIOD_END AS TIMESTAMP)) AS period_end
+        FROM lakehouse_mvpai.silver.adra_account_facts f
+        JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+          ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+      )
+      SELECT trim(p.PERIOD_NAME) AS period_name,
+             COALESCE(trim(le.ENTITY_CODE), 'no company record') AS company,
+             COUNT(*) AS open_reconciliations
+      FROM lakehouse_mvpai.silver.adra_account_facts f
+      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+        ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+      LEFT JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+        ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
+      WHERE TRY_CAST(p.PERIOD_END AS TIMESTAMP) = (SELECT period_end FROM latest)
+        AND lower(trim(f.IS_FINALIZED)) = 'false'
+      GROUP BY trim(p.PERIOD_NAME), COALESCE(trim(le.ENTITY_CODE), 'no company record')
+      ORDER BY open_reconciliations DESC
+
+  - id: adra_outstanding_by_status_latest
+    question: How many outstanding reconciliations are there in the latest period, by status?
+    tables: [silver.adra_account_facts, silver.adra_period_dimensions]
+    verified: false
+    notes: Outstanding means not Approved; finalized is shown beside it because the two are independent.
+    sql: |
+      WITH latest AS (
+        SELECT MAX(TRY_CAST(p.PERIOD_END AS TIMESTAMP)) AS period_end
+        FROM lakehouse_mvpai.silver.adra_account_facts f
+        JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+          ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+      )
+      SELECT trim(p.PERIOD_NAME) AS period_name,
+             trim(f.ACCOUNT_STATUS) AS account_status,
+             lower(trim(f.IS_FINALIZED)) AS finalized,
+             COUNT(*) AS reconciliations
+      FROM lakehouse_mvpai.silver.adra_account_facts f
+      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+        ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+      WHERE TRY_CAST(p.PERIOD_END AS TIMESTAMP) = (SELECT period_end FROM latest)
+        AND lower(trim(f.ACCOUNT_STATUS)) <> 'approved'
+      GROUP BY trim(p.PERIOD_NAME), trim(f.ACCOUNT_STATUS), lower(trim(f.IS_FINALIZED))
+      ORDER BY reconciliations DESC
+
   - id: adra_pending_closure_count
     question: How many Northwind accounts are pending closure for Feb 2025?
     tables: [silver.adra_account_facts, silver.adra_legal_entity_dimensions, silver.adra_period_dimensions]
@@ -394,6 +458,132 @@ examples:
       ORDER BY PERIOD
 
   # ================================================================ Fixed assets (fa): pattern only
+  - id: ap_outstanding_by_company
+    question: How much is outstanding in accounts payable for each company?
+    tables: [gold.fact_ap_invoices]
+    verified: false
+    notes: Outstanding leaves out paid invoices. AMOUNT is text.
+    sql: |
+      SELECT LEGAL_ENTITY AS company, COUNT(*) AS invoices, SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2))) AS outstanding_amount
+      FROM lakehouse_mvpai.gold.fact_ap_invoices
+      WHERE STATUS <> 'Paid'
+      GROUP BY LEGAL_ENTITY
+      ORDER BY outstanding_amount DESC
+
+  - id: ap_ageing
+    question: Show the ageing of unpaid supplier invoices.
+    tables: [gold.fact_ap_invoices]
+    verified: false
+    notes: Age counts from the invoice date. Placeholder dates are kept in their own bucket.
+    sql: |
+      SELECT CASE WHEN INVOICE_DATE <= DATE '1900-01-01' THEN 'no invoice date'
+                  WHEN AGE <= 30 THEN '0-30 days' WHEN AGE <= 60 THEN '31-60 days' WHEN AGE <= 90 THEN '61-90 days'
+                  ELSE 'over 90 days' END AS age_bucket,
+             COUNT(*) AS invoices, SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2))) AS amount
+      FROM lakehouse_mvpai.gold.fact_ap_invoices
+      WHERE STATUS <> 'Paid'
+      GROUP BY 1
+      ORDER BY MIN(AGE)
+
+  - id: po_open_value_by_company
+    question: What is the value of open purchase orders per company?
+    tables: [silver.fact_purchase_order_headers, silver.fact_purchase_order_lines]
+    verified: false
+    notes: Orders are counted once even with several lines. The join keeps the company in the key.
+    sql: |
+      SELECT h.DATA_AREA_ID AS company,
+             COUNT(DISTINCT struct(h.DATA_AREA_ID, h.PURCHASE_ORDER_NUMBER)) AS open_orders,
+             SUM(TRY_CAST(l.LINE_AMOUNT AS DECIMAL(38,2))) AS open_value
+      FROM lakehouse_mvpai.silver.fact_purchase_order_headers h
+      JOIN lakehouse_mvpai.silver.fact_purchase_order_lines l
+        ON l.DATA_AREA_ID = h.DATA_AREA_ID AND l.PURCHASE_ORDER_NUMBER = h.PURCHASE_ORDER_NUMBER
+      WHERE h.PURCHASE_ORDER_STATUS = 'Backorder'
+      GROUP BY h.DATA_AREA_ID
+      ORDER BY open_value DESC
+
+  - id: ar_overdue_by_company
+    question: What is the total of overdue receivables per company?
+    tables: [gold.managed_coll_overdue]
+    verified: false
+    notes: Overdue is worked out from today's date; say how many items the figure is based on.
+    sql: |
+      SELECT LEGAL_ENTITY AS company, COUNT(*) AS items, SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2))) AS overdue_amount
+      FROM lakehouse_mvpai.gold.managed_coll_overdue
+      GROUP BY LEGAL_ENTITY
+      ORDER BY overdue_amount DESC
+
+  - id: cash_reconciliation_by_status
+    question: Show the cash reconciliation breaks by company and status.
+    tables: [gold.vw_cash_reconciliation]
+    verified: false
+    notes: Show statuses separately; ledger activity without a subledger counterpart is not a break.
+    sql: |
+      SELECT ENTITY AS company, RECON_STATUS, COUNT(*) AS lines, SUM(SLR_VS_GL_VARIANCE) AS variance
+      FROM lakehouse_mvpai.gold.vw_cash_reconciliation
+      WHERE RECON_STATUS <> 'Matched'
+      GROUP BY ENTITY, RECON_STATUS
+      ORDER BY ABS(SUM(SLR_VS_GL_VARIANCE)) DESC
+
+  - id: gl_result_by_year
+    question: What are revenue, expenses and net income by company and fiscal year?
+    tables: [gold.vw_income_statement]
+    verified: false
+    notes: Shown by fiscal year because no period was named.
+    sql: |
+      SELECT LEGAL_ENTITY_CODE AS company, FISCAL_YEAR,
+             SUM(CASE WHEN IS_SECTION = 'Revenue' THEN PL_AMOUNT ELSE 0 END) AS revenue,
+             SUM(CASE WHEN IS_SECTION = 'Expenses' THEN PL_AMOUNT ELSE 0 END) AS expenses,
+             SUM(PL_AMOUNT) AS net_income
+      FROM lakehouse_mvpai.gold.vw_income_statement
+      GROUP BY LEGAL_ENTITY_CODE, FISCAL_YEAR
+      ORDER BY company, FISCAL_YEAR
+
+  - id: fa_book_value_by_category
+    question: What is the total book value of fixed assets for company 100 by asset class?
+    tables: [gold.fa_asset_register]
+    verified: false
+    notes: Book value is NBV, not acquisition cost. The register already holds only open assets.
+    sql: |
+      SELECT CATEGORY AS asset_class, SUM(NBV) AS book_value, SUM(COST) AS cost,
+             -SUM(CUMULATIVE_DEPRECIATION) AS accumulated_depreciation, COUNT(*) AS assets
+      FROM lakehouse_mvpai.gold.fa_asset_register
+      WHERE trim(LEGAL_ENTITY) = '100'
+      GROUP BY CATEGORY
+      ORDER BY book_value DESC
+
+  - id: fa_asset_count_by_category
+    question: How many fixed assets does each company have in each asset class?
+    tables: [gold.fa_asset_register]
+    verified: false
+    notes: Current assets only; use the silver asset books when disposed or all assets are asked for.
+    sql: |
+      SELECT LEGAL_ENTITY AS company, CATEGORY AS asset_class, COUNT(*) AS assets
+      FROM lakehouse_mvpai.gold.fa_asset_register
+      GROUP BY LEGAL_ENTITY, CATEGORY
+      ORDER BY company, assets DESC
+
+  - id: fa_monthly_depreciation
+    question: What is the depreciation per month for fixed assets?
+    tables: [gold.fa_monthly_depreciation_trend]
+    verified: false
+    notes: Includes draft and unapproved journal lines; say so.
+    sql: |
+      SELECT TRANSACTION_YEAR_MONTH AS month, LEGAL_ENTITY AS company, SUM(DEPRECIATION) AS depreciation
+      FROM lakehouse_mvpai.gold.fa_monthly_depreciation_trend
+      GROUP BY TRANSACTION_YEAR_MONTH, LEGAL_ENTITY
+      ORDER BY month
+
+  - id: fa_disposals_by_month
+    question: How many fixed assets were disposed of each month?
+    tables: [gold.disposal_workbench]
+    verified: false
+    notes: Count distinct assets; the workflow status shows which disposals are completed.
+    sql: |
+      SELECT date_format(REQUEST_DATE, 'yyyy-MM') AS month, STATUS, COUNT(DISTINCT ASSET_ID) AS assets
+      FROM lakehouse_mvpai.gold.disposal_workbench
+      GROUP BY date_format(REQUEST_DATE, 'yyyy-MM'), STATUS
+      ORDER BY month
+
   - id: fa_assets_by_status_with_duplicate_check
     question: How many fixed assets are there in each status?
     tables: [silver.dim_fixed_asset_books]

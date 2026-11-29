@@ -1,0 +1,77 @@
+# Business concepts of accounts receivable, from the approved reference. Definitions only, no data values.
+concepts:
+  - id: open_receivable
+    name: open customer transaction
+    domain: ar
+    table: silver.fact_cust_trans_opens
+    means: A customer amount that is still open. All open items are the receivables; overdue ones are a part of them.
+    synonyms: [accounts receivable, open receivables, receivables]
+    relations:
+      - {to: customer, means: is owed by a customer, join: open_receivable_to_customer}
+    states:
+      - name: past due receivables
+        synonyms: [past due, past the due date]
+        means: Due date before today.
+        condition: TRY_CAST(SUBSTRING(DUE_DATE, 1, 10) AS DATE) < CURRENT_DATE()
+      - name: receivables due within seven days
+        synonyms: [due in the next week]
+        means: Due in one to seven days. Items due today are neither overdue nor due soon.
+        condition: DATEDIFF(TRY_CAST(SUBSTRING(DUE_DATE, 1, 10) AS DATE), CURRENT_DATE()) BETWEEN 1 AND 7
+    measures:
+      - name: open receivable amount
+        synonyms: [total receivables, open amount, receivable balance]
+        means: All open customer amounts.
+        expression: SUM(TRY_CAST(AMOUNT_CUR AS DECIMAL(38,2)))
+
+  - id: overdue_receivable
+    name: overdue receivable
+    domain: ar
+    table: gold.managed_coll_overdue
+    means: An open receivable past its due date, as the collections view lists it. It changes daily.
+    synonyms: [overdue receivables, overdue customer invoices, collections]
+    measures:
+      - name: overdue amount
+        synonyms: [total overdue, overdue value]
+        means: Amount past due.
+        expression: SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))
+      - name: overdue invoice count
+        synonyms: [number of overdue invoices, how many overdue]
+        means: Overdue items.
+        expression: COUNT(*)
+    fields:
+      - {name: overdue ageing, synonyms: [receivables aging, receivables ageing, days overdue], means: "Text such as days overdue; extract the number before calculating.", columns: [AGING, DUE_DATE]}
+      - {name: collection action, synonyms: [reminder], means: "The collection step.", columns: [ACTION]}
+      - {name: overdue customer, synonyms: [by customer], means: "Customer name; can be empty when the account has no name record.", columns: [CUSTOMER, REFERENCE]}
+
+  - id: due_soon_receivable
+    name: receivable due soon
+    domain: ar
+    table: gold.managed_coll_due_soon_accounts
+    means: An open receivable due in one to seven days.
+    synonyms: [due soon, due soon accounts, upcoming payments]
+    measures:
+      - name: due soon amount
+        synonyms: [amount due soon]
+        means: Amount falling due soon.
+        expression: SUM(TRY_CAST(Amount AS DECIMAL(38,2)))
+
+  - id: early_payment_discount
+    name: early payment discount
+    domain: ar
+    table: gold.managed_coll_early_payment_discounts
+    means: A receivable that can take a discount for paying early.
+    synonyms: [early payment discounts, cash discount opportunity]
+    measures:
+      - name: discount opportunity count
+        synonyms: [number of discount opportunities]
+        means: Items that can take a discount.
+        expression: COUNT(*)
+
+  - id: customer
+    name: customer
+    domain: ar
+    table: silver.fact_cust_table_bi_entities
+    means: A customer account and its name.
+    synonyms: [client, customer account]
+    fields:
+      - {name: customer name, synonyms: [client name], means: "The party name for an account.", columns: [PARTY, ACCOUNT_NUM]}

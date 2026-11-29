@@ -36,7 +36,10 @@ built_from:
 - dim_ledger_bi_entities
 known_issues: []
 proposed_fields: []
-reviewed: false
+reviewed:
+- totals_need
+totals_need:
+- RE_BUCKET
 ---
 
 # vw_balance_sheet

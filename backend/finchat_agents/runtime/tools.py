@@ -16,10 +16,13 @@ class Budget(BaseModel):
     max_steps: int = 15
     max_seconds: float = 300.0
     max_sql_calls: int = 10
+    trim_request_tokens: int = 70_000  # see runtime/size_guard.py; 0 = no limit
+    max_request_tokens: int = 120_000
 
     @classmethod
     def from_settings(cls, s: Settings) -> "Budget":
-        return cls(max_steps=s.agent_max_steps, max_seconds=s.agent_max_seconds, max_sql_calls=s.agent_max_sql_calls)
+        return cls(max_steps=s.agent_max_steps, max_seconds=s.agent_max_seconds, max_sql_calls=s.agent_max_sql_calls,
+                   trim_request_tokens=s.request_trim_tokens, max_request_tokens=s.request_max_tokens)
 
 
 @dataclass

@@ -50,6 +50,7 @@ class AgentResult(BaseModel):
     answer: str
     data: dict[str, Any] | None = None  # structured output from the finish tool (when the agent has a schema)
     stop_reason: str
+    fallback: bool = False  # the partial answer text was built in code (see LoopResult.fallback)
     steps: int
     llm_calls: int
     usage: Usage = Field(default_factory=Usage)
@@ -149,6 +150,7 @@ class Agent:
             answer=answer,
             data=data,
             stop_reason=loop_result.stop_reason,
+            fallback=loop_result.fallback,
             steps=loop_result.steps,
             llm_calls=loop_result.llm_calls,
             usage=loop_result.usage,

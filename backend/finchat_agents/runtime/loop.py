@@ -1,9 +1,10 @@
 """The ReAct loop: model call -> tool calls (parallel when safe) -> append results -> repeat.
 
 Stops on a final answer (no tool calls), on the optional finish tool, or on a budget:
-max steps (model calls), the run deadline (seconds), or a model error. A budget stop always returns a
-partial answer that says what is missing; never an empty one. The SQL-call budget is enforced per tool call:
-an over-budget SQL tool call gets an error result telling the model to answer with what it has.
+max steps (model calls), the run deadline (seconds), a request too large to send, or a model error. A budget stop
+always returns a partial answer that says what is missing; never an empty one. The SQL-call budget is enforced per
+tool call: an over-budget SQL tool call gets an error result telling the model to answer with what it has.
+Before each model call, old content that is safe to lose is trimmed from a large conversation (size_guard.py).
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ from ..tracing.events import utcnow
 from ..tracing.tracer import preview
 from .llm_call import traced_complete
 from ..tracing.databricks import called_by
+from .size_guard import RequestTooLarge, trim_messages
 from .tools import GuardrailRefusal, RunContext, Tool, ToolContext, ToolError
 
 log = logging.getLogger(__name__)
@@ -36,13 +38,14 @@ log = logging.getLogger(__name__)
 TOOL_OUTPUT_CHARS = 20_000  # cap on what one tool result adds to the model context
 FINAL_SUMMARY_MIN_SECONDS = 10.0  # time needed to ask the model for a partial answer after a step-budget stop
 
-StopReason = Literal["final", "finish_tool", "max_steps", "max_seconds", "model_error", "empty"]
+StopReason = Literal["final", "finish_tool", "max_steps", "max_seconds", "model_error", "empty", "too_large"]
 
 _REASON_TEXT = {
     "max_steps": "the step limit was reached",
     "max_seconds": "the time limit was reached",
     "model_error": "the language model could not be reached",
     "empty": "the model returned no answer",
+    "too_large": "the request became too large to send to the model",
 }
 
 
@@ -64,6 +67,7 @@ class LoopResult(BaseModel):
     text: str
     data: dict[str, Any] | None = None  # input of the finish tool, when used
     stop_reason: StopReason
+    fallback: bool = False  # True when a partial text was built in code, because the model could not be asked for one
     steps: int
     llm_calls: int
     usage: Usage = Field(default_factory=Usage)
@@ -71,7 +75,29 @@ class LoopResult(BaseModel):
     messages: list[Message] = Field(default_factory=list)
 
 
+def _fit_list(value: dict[str, Any], key: str, limit: int) -> str:
+    """The result with only as many whole entries of `value[key]` as fit, saying so. Notes and counts stay."""
+    items = value[key]
+    total = value.get("row_count", len(items)) if key == "rows" else len(items)
+
+    def cut(n: int) -> str:
+        out = {**value, key: items[:n]}
+        if key == "rows":
+            out["rows_shown"] = n
+        out["cut"] = (f"Only the first {n} of {total} {key} fit here. Do not treat them as the complete result; "
+                      "aggregate or filter in the query to see the rest.")
+        return json.dumps(out, default=str, ensure_ascii=False)
+
+    low, high = 0, len(items) - 1
+    while low < high:
+        mid = (low + high + 1) // 2
+        low, high = (mid, high) if len(cut(mid)) <= limit else (low, mid - 1)
+    text = cut(low)
+    return text if len(text) <= limit else ""
+
+
 def serialize_output(value: Any, limit: int = TOOL_OUTPUT_CHARS) -> str:
+    """A tool result as text for the model. A large table is cut at whole rows, never in the middle of one."""
     if hasattr(value, "for_model"):
         value = value.for_model()
     if isinstance(value, str):
@@ -80,9 +106,15 @@ def serialize_output(value: Any, limit: int = TOOL_OUTPUT_CHARS) -> str:
         text = value.model_dump_json()
     else:
         text = json.dumps(value, default=str, ensure_ascii=False)
-    if len(text) > limit:
-        text = text[:limit] + f"\n... [output truncated, {len(text) - limit} more characters]"
-    return text
+    if len(text) <= limit:
+        return text
+    if isinstance(value, dict):
+        for key in ("rows", "values"):
+            if isinstance(value.get(key), list) and value[key]:
+                fitted = _fit_list(value, key, limit)
+                if fitted:
+                    return fitted
+    return text[:limit] + f"\n... [output truncated, {len(text) - limit} more characters]"
 
 
 def _fallback_partial(reason: str, messages: list[Message], records: list[ToolCallRecord]) -> str:
@@ -152,6 +184,17 @@ async def execute_tool(call: ToolCall, step_no: int, *, tool_map: dict[str, Tool
     return record
 
 
+async def trim_if_large(llm: ModelHandle, system: str, messages: list[Message], specs: list[ToolSpec], ctx: RunContext,
+                        agent: str, step: int) -> bool:
+    """Trim a large conversation in place before it is sent, and record what was removed."""
+    started = utcnow()
+    trimmed = trim_messages(system, messages, specs, ctx.budget.trim_request_tokens)
+    if trimmed:
+        await ctx.tracer.emit("tool_call", agent=agent, step=step, name="size_guard", started_at=started, ended_at=utcnow(),
+                              payload={"input": llm.model, "output": trimmed.describe()})
+    return bool(trimmed)
+
+
 async def run_loop(
     *,
     llm: ModelHandle,
@@ -194,10 +237,11 @@ async def run_loop(
         usage = usage + result.usage
         return result
 
-    def done(status: str, text: str, reason: StopReason, data: dict[str, Any] | None = None) -> LoopResult:
+    def done(status: str, text: str, reason: StopReason, data: dict[str, Any] | None = None,
+             fallback: bool = False) -> LoopResult:
         return LoopResult(
             status=status,  # type: ignore[arg-type]
-            text=text, data=data, stop_reason=reason, steps=step, llm_calls=llm_calls,
+            text=text, data=data, stop_reason=reason, steps=step, llm_calls=llm_calls, fallback=fallback,
             usage=usage, tool_calls=records, messages=messages,
         )
 
@@ -221,9 +265,9 @@ async def run_loop(
                 text = result.text
             except (LLMError, TimeoutError, asyncio.TimeoutError):
                 text = ""
-        if not text:
-            text = _fallback_partial(reason, messages, records)
-        return done("partial", text, reason)
+        if text:
+            return done("partial", text, reason)
+        return done("partial", _fallback_partial(reason, messages, records), reason, fallback=True)
 
     async def run_one(call: ToolCall, step_no: int) -> ToolCallRecord:
         return await execute_tool(call, step_no, tool_map=tool_map, ctx=ctx, agent=agent)
@@ -245,10 +289,14 @@ async def run_loop(
         if ctx.deadline - clock() <= 0:
             return await partial("max_seconds")
         step += 1
+        if pending_initial is None:
+            await trim_if_large(llm, system, messages, specs, ctx, agent, step)
         try:
             result = await call_model(messages, step)
         except (TimeoutError, asyncio.TimeoutError):
             return await partial("max_seconds")
+        except RequestTooLarge:
+            return await partial("too_large")
         except LLMError:
             return await partial("model_error")
         messages.append(result.to_message())

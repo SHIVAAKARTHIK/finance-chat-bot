@@ -5,7 +5,8 @@ layer: gold
 domain: fa
 type: view
 status: active
-purpose: Shows fixed assets with scheduled or completed disposal activity.
+purpose: Disposal journal lines (sale and scrap) with workflow status, sale value and gain or loss. Use for disposal lists
+  and counts.
 grain: one row per ASSET_ID (one asset disposal)
 primary_key:
 - ASSET_ID
@@ -13,7 +14,12 @@ entity_column: LEGAL_ENTITY
 period_columns:
 - REQUEST_DATE
 pii_columns: []
-synonyms: []
+synonyms:
+- disposals
+- disposed assets
+- retirements
+- asset sales
+- scrapped assets
 built_from:
 - dim_fixed_assets
 - dim_fixed_asset_books
@@ -23,7 +29,9 @@ known_issues: []
 proposed_fields:
 - grain
 - primary_key
-reviewed: false
+reviewed:
+- purpose
+- synonyms
 ---
 
 # disposal_workbench
@@ -35,12 +43,12 @@ reviewed: false
 | `ASSET_ID` | string |  |  | `ASSET_ID` |
 | `CATEGORY` | string |  |  | `CATEGORY` |
 | `ASSET_DESCRIPTION` | string |  |  | `ASSET_DESCRIPTION` |
-| `DISPOSAL_TYPE` | string |  |  | `DISPOSAL_TYPE` |
-| `BOOK_VALUE` | decimal |  |  | `BOOK_VALUE` |
-| `SALE_VALUE` | decimal |  |  | `SALE_VALUE` |
-| `GAIN_LOSS` | decimal |  |  | `GAIN_LOSS` |
-| `REQUEST_DATE` | date |  |  | `REQUEST_DATE` |
-| `STATUS` | string |  |  | `STATUS` |
+| `DISPOSAL_TYPE` | string | Sale or scrap. |  | `DISPOSAL_TYPE` |
+| `BOOK_VALUE` | decimal | Indicative: can be overstated with several journal lines. |  | `BOOK_VALUE` |
+| `SALE_VALUE` | decimal | Journal credit plus debit; empty if either is empty. |  | `SALE_VALUE` |
+| `GAIN_LOSS` | decimal | Indicative: can be overstated with several journal lines. |  | `GAIN_LOSS` |
+| `REQUEST_DATE` | date | Journal transaction date. |  | `REQUEST_DATE` |
+| `STATUS` | string | Scheduled, Pending Approval, Not Posted or Completed. |  | `STATUS` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `JOURNAL_ID` | string |  |  | `JOURNAL_ID` |
 
@@ -124,3 +132,7 @@ reviewed: false
 - `100-000217`
 - `100-000214`
 - `100-000218`
+
+## Notes
+
+- Count disposals as distinct ASSET_ID.

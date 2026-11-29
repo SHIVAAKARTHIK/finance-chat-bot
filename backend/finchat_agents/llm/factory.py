@@ -13,10 +13,11 @@ def sql_model(settings: Settings) -> ModelHandle:
     if settings.claude_provider == "anthropic_api":
         if not settings.anthropic_api_key:
             raise RuntimeError("CLAUDE_PROVIDER=anthropic_api needs ANTHROPIC_API_KEY in the environment")
-        api = ClaudeApiProvider(settings.anthropic_api_key.get_secret_value(), timeout=settings.llm_timeout_seconds)
+        api = ClaudeApiProvider(settings.anthropic_api_key.get_secret_value(), timeout=settings.llm_timeout_seconds,
+                                send_temperature=settings.claude_send_temperature)
         return ModelHandle(provider=api, model=settings.anthropic_model_sql)
     provider = ClaudeBedrockProvider(settings.aws_region, profile=settings.aws_profile, credentials=settings.aws_credentials(),
-                                    timeout=settings.llm_timeout_seconds)
+                                    timeout=settings.llm_timeout_seconds, send_temperature=settings.claude_send_temperature)
     return ModelHandle(provider=provider, model=settings.bedrock_model_sql)
 
 

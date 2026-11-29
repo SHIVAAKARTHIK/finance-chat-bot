@@ -169,6 +169,45 @@ GROUP BY step_name
 ORDER BY total_seconds DESC;
 ```
 
+### Unfinished questions and trimmed requests
+
+`unfinished` rows say why a question was stopped: `max_seconds` (time limit), `max_steps` (step limit), `model_error`,
+`too_large` (request above the size limit) or `empty`.
+
+```sql
+SELECT m.created_at, m.question_text,
+       get_json_object(e.input_payload, '$.input')   AS reason,
+       get_json_object(e.output_payload, '$.output') AS detail
+FROM lakehouse_mvpai.aiops.finance_chat_message_events e
+JOIN lakehouse_mvpai.aiops.finance_chat_messages m ON m.message_id = e.message_id
+WHERE e.step_name = 'unfinished' AND e.created_at >= current_timestamp() - INTERVAL 7 DAYS
+ORDER BY m.created_at DESC;
+```
+
+`size_guard` rows show a large conversation being trimmed (`ok`) or a request that was not sent (`failed`):
+
+```sql
+SELECT started_at, message_id, status,
+       get_json_object(input_payload, '$.agent')   AS agent,
+       get_json_object(output_payload, '$.output') AS what_happened
+FROM lakehouse_mvpai.aiops.finance_chat_message_events
+WHERE step_name = 'size_guard' AND created_at >= current_timestamp() - INTERVAL 7 DAYS
+ORDER BY started_at DESC;
+```
+
+Largest requests per agent (cached tokens count too), to see how close they come to the limits:
+
+```sql
+SELECT step_name AS agent, COUNT(*) AS calls,
+       MAX(input_tokens + COALESCE(cache_read_tokens, 0))                      AS largest_request,
+       percentile_approx(input_tokens + COALESCE(cache_read_tokens, 0), 0.9)   AS large_9_in_10,
+       MAX(duration_ms) / 1000                                                 AS slowest_seconds
+FROM lakehouse_mvpai.aiops.finance_chat_message_events
+WHERE model_name IS NOT NULL AND created_at >= current_timestamp() - INTERVAL 7 DAYS
+GROUP BY step_name
+ORDER BY largest_request DESC;
+```
+
 ## 8. Errors
 
 ```sql

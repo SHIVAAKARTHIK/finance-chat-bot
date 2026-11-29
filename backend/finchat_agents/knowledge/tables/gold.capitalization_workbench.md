@@ -5,7 +5,7 @@ layer: gold
 domain: fa
 type: view
 status: active
-purpose: Shows fixed assets ready to be capitalized in the fixed-asset workflow.
+purpose: Assets waiting to be capitalized (books not yet acquired), with their journal lines.
 grain: one row per ASSET_ID (one asset awaiting capitalization)
 primary_key:
 - ASSET_ID
@@ -13,7 +13,9 @@ entity_column: LEGAL_ENTITY
 period_columns:
 - CAPITALIZATION_DATE
 pii_columns: []
-synonyms: []
+synonyms:
+- ready to capitalize
+- capitalization pipeline
 built_from:
 - dim_fixed_assets
 - dim_fixed_asset_books
@@ -23,7 +25,12 @@ known_issues: []
 proposed_fields:
 - grain
 - primary_key
-reviewed: false
+reviewed:
+- no_sum_columns
+- purpose
+- synonyms
+no_sum_columns:
+- AMOUNT
 ---
 
 # capitalization_workbench
@@ -35,8 +42,8 @@ reviewed: false
 | `JOURNAL_ID` | string |  |  | `JOURNAL_ID` |
 | `ASSET_ID` | string |  |  | `ASSET_ID` |
 | `ASSET_DESCRIPTION` | string |  |  | `ASSET_DESCRIPTION` |
-| `AMOUNT` | decimal |  |  | `AMOUNT` |
-| `STATUS` | string |  |  | `STATUS` |
+| `AMOUNT` | decimal | Acquisition price, repeated on every journal line of the asset. |  | `AMOUNT` |
+| `STATUS` | string | Always 'Ready to Capitalize'. |  | `STATUS` |
 | `CAPITALIZATION_DATE` | date |  |  | `CAPITALIZATION_DATE` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 
@@ -57,3 +64,8 @@ reviewed: false
 
 **CAPITALIZATION_DATE**
 - `2026-10-16 00:00:00`
+
+## Notes
+
+- Count distinct ASSET_ID and take each amount once.
+- Other capitalization stages are not in this view: use fa_kpi or fact_asset_journal.

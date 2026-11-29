@@ -44,8 +44,8 @@ known_issues:
 - code: all_string_columns
   note: Every column is stored as STRING. Cast numbers and dates; compare text with trim() and lower().
 - code: orphans
-  note: Rows with LEGAL_ENTITY_KEY 9819 have no matching legal entity dimension row; an inner join to adra_legal_entity_dimensions
-    drops them.
+  note: Some rows have a LEGAL_ENTITY_KEY with no row in adra_legal_entity_dimensions; an inner join to that table drops them.
+    Join it only to filter or label by company.
 reviewed: true
 proposed_fields: []
 ---

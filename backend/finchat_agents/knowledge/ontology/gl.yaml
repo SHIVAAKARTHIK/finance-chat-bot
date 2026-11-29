@@ -1,0 +1,125 @@
+# Business concepts of the general ledger and financial statements, from the approved references. No data values.
+concepts:
+  - id: income_statement
+    name: income statement
+    domain: gl
+    table: gold.vw_income_statement
+    means: Profit and loss at journal line level. The source for revenue, expenses and net income.
+    synonyms: [profit and loss, p&l, pnl]
+    measures:
+      - name: revenue
+        synonyms: [total revenue, turnover]
+        means: Revenue lines.
+        expression: SUM(CASE WHEN IS_SECTION = 'Revenue' THEN PL_AMOUNT ELSE 0 END)
+      - name: expenses
+        synonyms: [total expenses, operating costs]
+        means: Expense lines, stored negative.
+        expression: SUM(CASE WHEN IS_SECTION = 'Expenses' THEN PL_AMOUNT ELSE 0 END)
+      - name: net income
+        synonyms: [net profit, profit, net result]
+        means: All lines with their signs. Never use REPORT_AMOUNT, which is always positive.
+        expression: SUM(PL_AMOUNT)
+      - name: pre tax income
+        synonyms: [pretax income, profit before tax]
+        means: Revenue and expenses, without income taxes.
+        expression: SUM(CASE WHEN IS_SECTION IN ('Revenue', 'Expenses') THEN PL_AMOUNT ELSE 0 END)
+    fields:
+      - {name: statement line, synonyms: [revenue line, expense line, by line item], means: "Income statement line.", columns: [IS_SECTION, IS_LINE]}
+      - {name: fiscal period, synonyms: [fiscal year, fiscal quarter, fiscal month], means: "Period columns of the statement.", columns: [FISCAL_YEAR, FISCAL_YEAR_QUARTER, FISCAL_YEAR_MONTH]}
+      - {name: statement company, synonyms: [company name], means: "Company code and name.", columns: [LEGAL_ENTITY_CODE, LEGAL_ENTITY_NAME]}
+
+  - id: balance_sheet
+    name: balance sheet
+    domain: gl
+    table: gold.vw_balance_sheet
+    means: Assets, liabilities and equity by company, account and accounting date.
+    synonyms: [statement of financial position]
+    measures:
+      - name: total assets
+        synonyms: [assets on the balance sheet]
+        means: Asset side.
+        expression: SUM(CASE WHEN BS_LEVEL_1 = 'Asset' AND RE_BUCKET <> 'PY' THEN BS_AMOUNT END)
+      - name: total liabilities
+        synonyms: [liabilities]
+        means: Liabilities.
+        expression: SUM(CASE WHEN BS_LEVEL_1 = 'Liability' AND RE_BUCKET <> 'PY' THEN BS_AMOUNT END)
+      - name: total equity
+        synonyms: [equity, shareholders equity]
+        means: Equity, counting retained earnings once.
+        expression: SUM(CASE WHEN BS_LEVEL_1 = 'Equity' AND RE_BUCKET <> 'PY' THEN BS_AMOUNT END)
+      - name: cash and equivalents
+        synonyms: [cash equivalents, balance sheet cash]
+        means: Cash accounts of the balance sheet.
+        expression: SUM(CASE WHEN BS_LEVEL_2 = 'Cash Equivalents' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)
+    fields:
+      - {name: balance sheet level, synonyms: [balance sheet breakdown, by account group], means: "Statement hierarchy.", columns: [BS_LEVEL_1, BS_LEVEL_2, BS_LEVEL_3]}
+      - {name: accounting date, synonyms: [as of date, balance date], means: "Date of the figures.", columns: [ACCOUNTING_DATE, FISCAL_YEAR, FISCAL_MONTH]}
+
+  - id: business_summary
+    name: business summary figures
+    domain: gl
+    table: gold.manage_bus_kpi
+    means: Ready-made summary figures per company and posting schema, one figure per row. Margins are already percentages.
+    synonyms: [dashboard figures, summary figures, ebitda, working capital, gross margin, operating margin]
+
+  - id: subsidiary_totals
+    name: subsidiary ledger totals
+    domain: gl
+    table: gold.vw_subsidiary_ledgers
+    means: All-time totals per company. The period name shown does not limit the figures.
+    synonyms: [subsidiary ledger, subsidiary ledgers]
+    fields:
+      - {name: subsidiary ledger amounts, synonyms: [totals by subsidiary], means: "Revenue is stored negative, so profit is minus the sum of revenue and expenses.", columns: [TOTAL_ASSET, TOTAL_LIABILITIES, TOTAL_EQUITY, TOTAL_REVENUE, TOTAL_EXPENSES]}
+
+  - id: journal_entry
+    name: general ledger entry
+    domain: gl
+    table: gold.vw_fact_kpmg_general_journals_entries
+    means: One accounting line of a general ledger journal.
+    synonyms: [journal entry, journal entries, gl entry, ledger transactions]
+    relations:
+      - {to: main_account, means: is booked to an account, note: "MAIN_ACCOUNT matches MAIN_ACCOUNT_ID within one chart of accounts"}
+    measures:
+      - name: ledger entry amount
+        synonyms: [journal amount, account activity]
+        means: Amount in accounting currency with its sign.
+        expression: SUM(TRY_CAST(ACCOUNTING_CURRENCY_AMOUNT AS DECIMAL(38,2)))
+      - name: number of ledger entries
+        synonyms: [entry count, how many journal entries]
+        means: Number of lines.
+        expression: COUNT(*)
+
+  - id: main_account
+    name: main account
+    domain: gl
+    table: silver.dim_main_accounts
+    means: An account of the chart of accounts.
+    synonyms: [chart of accounts, gl account]
+    fields:
+      - {name: account description, synonyms: [account type, account category], means: "Name, type and category of the account.", columns: [MAIN_ACCOUNT_ID, NAME, MAIN_ACCOUNT_TYPE, MAIN_ACCOUNT_CATEGORY]}
+
+  - id: trial_balance
+    name: trial balance
+    domain: gl
+    table: silver.fact_trail_balance_extractions
+    means: Opening balance, movements and closing balance by company and account.
+    synonyms: [trial balances]
+    measures:
+      - name: closing balance
+        synonyms: [trial balance total]
+        means: Closing balances; type values are case sensitive.
+        expression: SUM(TRY_CAST(CLOSING_BALANCE AS DECIMAL(38,2)))
+    fields:
+      - {name: trial balance account type, synonyms: [balance by type], means: "Account classification.", columns: [TYPE, GL_ACCOUNT, COMPANY]}
+
+  - id: investment_holding
+    name: investment holding
+    domain: gl
+    table: gold.mc_investment_portfolio
+    means: An investment held by a company.
+    synonyms: [investment portfolio, investments, holdings]
+    measures:
+      - name: investment value
+        synonyms: [portfolio value, value of investments]
+        means: Value of holdings; check for repeated rows first.
+        expression: SUM(VALUE)

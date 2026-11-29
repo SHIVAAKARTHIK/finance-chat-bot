@@ -1,7 +1,7 @@
 """Load and validate the knowledge layer: table pages, joins, glossary, rules, examples; build the search index.
 
     python -m finchat_agents.knowledge.loader            # validate and print a summary
-    python -m finchat_agents.knowledge.loader --write-index   # also rewrite knowledge/INDEX.md
+    python -m finchat_agents.knowledge.loader --write-index   # also rewrite knowledge/INDEX.md and ONTOLOGY.md
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from sqlglot import exp
 
 from ..config import PACKAGE_DIR
+from . import ontology as onto
 from .models import Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, TablePage
 from .page import PageFormatError, parse_columns, parse_page, parse_values
 from .search import BM25Index, tokenize
@@ -68,6 +69,40 @@ def _load_page(path: Path) -> TablePage:
     return TablePage(meta=meta, columns=columns, body=body.strip(), path=str(path))
 
 
+def _words(text: str) -> list[str]:
+    """Lowercase words with simple plurals removed, for matching glossary names."""
+    out = []
+    for w in re.findall(r"[a-z0-9&]+", text.lower()):
+        if len(w) > 3 and w.endswith("ies"):
+            w = w[:-3] + "y"
+        elif len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+            w = w[:-1]
+        out.append(w)
+    return out
+
+
+def _gap(at: set[int]) -> int:
+    """Other words between the matched ones (0 = an exact phrase)."""
+    return max(at) - min(at) + 1 - len(at)
+
+
+def _find_name(words: list[str], name: list[str]) -> set[int]:
+    """Positions in `words` where all words of `name` occur close together (any order, at most two others between)."""
+    if not name:
+        return set()
+    span = len(name) if len(name) == 1 else len(name) + 2
+    for start in range(len(words)):
+        at: set[int] = set()
+        for part in name:
+            hit = next((i for i in range(start, min(start + span, len(words))) if words[i] == part and i not in at), None)
+            if hit is None:
+                break
+            at.add(hit)
+        else:
+            return at
+    return set()
+
+
 _GLOSS_FIELD = re.compile(r"^(Aliases|Tables|Status):\s*(.*)$", re.I)
 
 
@@ -99,13 +134,17 @@ class Knowledge:
         rules: str,
         examples: list[Example],
         domains: dict[str, str],
+        domain_notes: dict[str, str] | None = None,
+        concepts: list[onto.Concept] | None = None,
     ):
         self.tables = tables
         self.joins = joins
+        self.ontology = concepts or []
         self.glossary = glossary
         self.rules = rules
         self.examples = examples
         self.domains = domains
+        self.domain_notes = domain_notes or {}  # business area -> rules shown only for questions about that area
         self._by_name = {}
         for tid, page in tables.items():
             for key in (tid, page.meta.fqn, page.meta.name):
@@ -155,7 +194,13 @@ class Knowledge:
             except ValidationError as exc:
                 problems.append(f"examples.yaml {e.get('id')}: {exc}")
 
-        kb = cls(tables, joins, glossary, rules, examples, load_domains(rbac_file))
+        notes = {p.stem: p.read_text(encoding="utf-8").strip() for p in sorted((root / "domains").glob("*.md"))}
+
+        concepts, concept_problems = onto.load_concepts(root / "ontology")
+        problems += concept_problems
+        glossary += onto.glossary_entries(concepts)  # a term is defined once, in the ontology or the glossary
+
+        kb = cls(tables, joins, glossary, rules, examples, load_domains(rbac_file), notes, concepts)
         errors, warnings = kb.validate()
         kb.warnings = warnings
         problems += errors
@@ -184,7 +229,8 @@ class Knowledge:
                 continue
             if not m.purpose or not m.grain:
                 (errors if m.reviewed is True else warnings).append(f"{tid}: purpose and grain are required")
-            refs = {"primary_key": m.primary_key, "period_columns": m.period_columns, "pii_columns": m.pii_columns}
+            refs = {"primary_key": m.primary_key, "period_columns": m.period_columns, "pii_columns": m.pii_columns,
+                    "no_sum_columns": m.no_sum_columns, "totals_need": m.totals_need}
             if m.entity_column:
                 refs["entity_column"] = [m.entity_column]
             for field, cols in refs.items():
@@ -231,6 +277,16 @@ class Knowledge:
             for t in g.tables:
                 if t not in self.tables:
                     errors.append(f"glossary.md '{g.term}': table '{t}' has no page")
+        errors += onto.validate(self.ontology, self)
+        defined: dict[str, str] = {}
+        for g in self.glossary:
+            key = " ".join(_words(g.term))
+            if key in defined:
+                errors.append(f"'{g.term}' is defined twice ({defined[key]} and {g.concept or 'glossary.md'}): keep one")
+            defined[key] = g.concept or "glossary.md"
+        for domain in self.domain_notes:
+            if self.domains and domain not in self.domains:
+                errors.append(f"domains/{domain}.md: '{domain}' is not a domain in the access file")
         return errors, warnings
 
     # ------------------------------------------------------------ lookup
@@ -287,17 +343,108 @@ class Knowledge:
                 queue.append(nxt)
         return None
 
-    def glossary_lookup(self, text: str) -> list[GlossaryEntry]:
-        """Entries whose term or alias appears in `text` (whole words, case-insensitive)."""
-        low = f" {re.sub(r'[^a-z0-9&]+', ' ', text.lower())} "
-        out = []
-        for g in self.glossary:
+    def glossary_lookup(self, text: str, domains: list[str] | None = None) -> list[GlossaryEntry]:
+        """Entries whose term or alias is used in `text`.
+
+        Singular and plural are the same, and the words of a longer name may come in any order with up to two other words
+        among them ("reconciliations are open" uses "open reconciliation"). A match is dropped when a longer name covers
+        the same words. `domains` keeps only entries with a table in those business areas (entries without tables always
+        count). Longer matches come first.
+        """
+        return [g for _, g in self._glossary_matches(text, domains)]
+
+    def _glossary_matches(self, text: str, domains: list[str] | None = None) -> list[tuple[int, GlossaryEntry]]:
+        """(number of words matched, entry), longest first; shorter matches on the same words dropped."""
+        words = _words(text)
+        found: list[tuple[set[int], int, GlossaryEntry]] = []
+        for order, g in enumerate(self.glossary):
+            if domains is not None and g.tables and not any(
+                    self.tables[t].meta.domain in domains for t in g.tables if t in self.tables):
+                continue
+            best: set[int] = set()
             for name in g.names:
-                norm = re.sub(r"[^a-z0-9&]+", " ", name.lower()).strip()
-                if norm and f" {norm} " in low:
-                    out.append(g)
-                    break
-        return out
+                at = _find_name(words, _words(name))
+                if len(at) > len(best):
+                    best = at
+            if best:
+                found.append((best, order, g))
+        kept = [m for m in found if not any(len(o[0]) > len(m[0]) and m[0] <= o[0] for o in found)]
+        return [(len(at), g) for at, _, g in sorted(kept, key=lambda m: (-len(m[0]), _gap(m[0]), m[1]))]
+
+    # ------------------------------------------------------------ business areas
+
+    def candidate_tables(self, text: str, allowed: list[str] | None = None, k: int = 5) -> list[str]:
+        """Tables for a question: first those named by a definition or a business concept of two words or more that the
+        question uses (such a term is more specific than single word overlap), then the search results. Only tables in
+        `allowed` areas."""
+        ok = self.searchable(allowed)
+        # only things that can be asked about: a lookup table ("legal entity") must not pull its area in
+        concepts = [c.table for n, c, _ in self.match_concepts(text, allowed)
+                    if n > 1 and c.table in ok and self._askable(c)]
+        # a term pulls its table in only when a concept of the same business area is not already named
+        terms = [g.tables[0] for n, g in self._glossary_matches(text)
+                 if n > 1 and g.tables and g.tables[0] in ok and (not g.concept or self.tables[g.tables[0]].meta.type != "dim")]
+        named = concepts + terms
+        searched = [h.table for h in self.search_tables(text, k=k, domains=allowed)]
+        return list(dict.fromkeys(list(dict.fromkeys(named))[:2] + searched))[:k]
+
+    def _askable(self, concept: onto.Concept) -> bool:
+        return bool(concept.states or concept.measures) or self.tables[concept.table].meta.type != "dim"
+
+    # ------------------------------------------------------------ ontology
+
+    def match_concepts(self, text: str, allowed: list[str] | None = None) -> list[tuple[int, onto.Concept, set[str]]]:
+        """(words matched, concept, names of its states / measures / fields used), best match first."""
+        words = _words(text)
+        allow_all = allowed is None or "*" in allowed
+        found = []
+        for order, c in enumerate(self.ontology):
+            if not allow_all and c.domain not in allowed:  # type: ignore[operator]
+                continue
+            asked: set[str] = set()
+            best: set[int] = set()
+            for names, term in [(c.names, None), *((t.names, t) for t in c.terms)]:
+                for at in (_find_name(words, _words(n)) for n in names):
+                    if not at:
+                        continue
+                    if term is not None:
+                        asked.add(term.name)
+                    if (len(at), -_gap(at)) > (len(best), -_gap(best) if best else 0):
+                        best = at
+            if best:
+                found.append((-len(best), _gap(best), -len(asked), order, c, asked, best))
+        # "cash reconciliation" covers "reconciliation": the shorter match on the same words is dropped
+        kept = [f for f in found if not any(len(o[6]) > len(f[6]) and f[6] <= o[6] for o in found)]
+        return [(-f[0], f[4], f[5]) for f in sorted(kept, key=lambda f: f[:4])]
+
+    def areas_of(self, text: str, allowed: list[str] | None, tables: list[str]) -> list[str]:
+        """The business areas of a question: that of its first candidate table, then those of the concepts it names with
+        two words or more. At most two."""
+        found = [self.tables[tables[0]].meta.domain] if tables else []
+        found += [c.domain for n, c, _ in self.match_concepts(text, allowed) if n > 1 and self._askable(c)]
+        return [d for d in dict.fromkeys(found) if d][:2]
+
+    def concepts_for(self, text: str, allowed: list[str] | None, tables: list[str],
+                     limit: int = 3) -> list[tuple[onto.Concept, set[str]]]:
+        """The concepts to show for a question: those held in its first candidate tables, then those whose words it uses,
+        within the business areas of the question."""
+        areas = set(self.areas_of(text, allowed, tables))
+        matched = {c.id: (c, asked) for _, c, asked in self.match_concepts(text, allowed) if c.domain in areas}
+        ok = self.searchable(allowed)
+        held = [c for t in tables[:2] for c in self.ontology if c.table == t and t in ok and c.domain in areas]
+        ordered = [c.id for c in held] + list(matched)
+        by_id = {c.id: c for c in self.ontology}
+        return [matched.get(i, (by_id[i], set())) for i in list(dict.fromkeys(ordered))[:limit]]
+
+    def concept_context(self, chosen: list[tuple[onto.Concept, set[str]]]) -> str:
+        return "\n\n".join(onto.render(c, self, asked) for c, asked in chosen)
+
+    def domains_for(self, text: str, allowed: list[str] | None = None) -> list[str]:
+        """The business areas a task is about. Only areas in `allowed` (None or '*' = all)."""
+        return self.areas_of(text, allowed, self.candidate_tables(text, allowed))
+
+    def notes_for(self, domains: list[str]) -> str:
+        return "\n\n".join(self.domain_notes[d] for d in dict.fromkeys(domains) if d in self.domain_notes)
 
     def similar_examples(self, question: str, k: int = 3, domains: list[str] | None = None) -> list[Example]:
         allowed = None
@@ -353,12 +500,14 @@ def main() -> None:
     ap.add_argument("--write-index", action="store_true")
     args = ap.parse_args()
     kb = Knowledge.load(args.root)
-    print(f"tables: {len(kb.tables)}, joins: {len(kb.joins)}, glossary: {len(kb.glossary)}, examples: {len(kb.examples)}")
+    print(f"tables: {len(kb.tables)}, joins: {len(kb.joins)}, concepts: {len(kb.ontology)}, glossary: {len(kb.glossary)}, "
+          f"examples: {len(kb.examples)}")
     for w in kb.warnings:
         print(f"warning: {w}")
     if args.write_index:
         (Path(args.root) / "INDEX.md").write_text(kb.index_markdown(), encoding="utf-8")
-        print("INDEX.md written")
+        (Path(args.root) / "ONTOLOGY.md").write_text(onto.markdown(kb.ontology), encoding="utf-8")
+        print("INDEX.md and ONTOLOGY.md written")
 
 
 if __name__ == "__main__":

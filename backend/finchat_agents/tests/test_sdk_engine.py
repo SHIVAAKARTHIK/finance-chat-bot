@@ -67,7 +67,7 @@ async def test_tool_call_then_final_answer_through_the_real_runner(make_ctx):
     second = bodies[1]["messages"][-1]
     assert second["role"] == "user" and second["content"][0]["type"] == "tool_result" and '"sum": 4' in second["content"][0]["content"]
     assert bodies[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert bodies[0]["tools"][-1]["cache_control"] == {"type": "ephemeral"} and "temperature" not in bodies[0]
+    assert bodies[0]["tools"][-1]["cache_control"] == {"type": "ephemeral"} and bodies[0]["temperature"] == 0.0
     assert [m["role"] for m in [Message(role=m.role, content=[]).model_dump() for m in r.messages]] == ["user", "assistant", "user", "assistant"]
 
 

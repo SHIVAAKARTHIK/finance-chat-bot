@@ -33,3 +33,6 @@ Thumbs.db
 guardrails_local/
 backend/finchat_agents/guardrails/packs/
 backend/finchat_agents/guardrails/guardrail*.yaml
+
+# Business domain documentation (private): never commit (public repository)
+domain_local/

@@ -21,7 +21,10 @@ built_from:
 - fact_cash_discounts
 known_issues: []
 proposed_fields: []
-reviewed: false
+reviewed:
+- totals_need
+totals_need:
+- KPI
 ---
 
 # managed_coll_kpi

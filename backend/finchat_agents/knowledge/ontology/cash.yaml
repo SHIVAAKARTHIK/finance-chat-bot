@@ -1,0 +1,82 @@
+# Business concepts of cash and treasury, from the approved references. Definitions only, no data values.
+concepts:
+  - id: cash_summary
+    name: cash summary
+    domain: cash
+    table: gold.mc_kpi
+    means: Ready-made cash figures per company, such as current cash, one figure per row. It has no date.
+    synonyms: [cash position, cash balance, treasury summary, actual cash, cash on hand]
+
+  - id: liquid_asset
+    name: liquid asset
+    domain: cash
+    table: gold.mc_liquidity
+    means: A liquid asset of a company by account.
+    synonyms: [liquidity, liquid assets, short term investments]
+    measures:
+      - name: liquid asset value
+        synonyms: [liquidity value, value of liquid assets]
+        means: Value of liquid assets; check for repeated rows first.
+        expression: SUM(VALUE)
+    fields:
+      - {name: liquid asset category, synonyms: [liquidity breakdown], means: "Type of liquid asset.", columns: [CATEGORY, ASSET]}
+
+  - id: bank_cash
+    name: cash by bank account
+    domain: cash
+    table: gold.mc_actual_cash_balance_by_bank_ac
+    means: Cash balance of each bank account.
+    synonyms: [bank account balance, bank balances, cash per bank]
+    relations:
+      - {to: bank_account, means: is held in a bank account, note: "No approved join"}
+    measures:
+      - name: bank account cash
+        synonyms: [balance per bank account]
+        means: Balance of bank accounts.
+        expression: SUM(TRY_CAST(BALANCE AS DECIMAL(38,2)))
+
+  - id: bank_account
+    name: bank account
+    domain: cash
+    table: silver.dim_bank_account_table_bi_entities
+    means: The master record of a company bank account.
+    synonyms: [bank accounts, bank master data]
+    fields:
+      - {name: bank account details, synonyms: [bank name, account status], means: "Name, currency and status.", columns: [ACCOUNT_ID, NAME, CURRENCY_CODE, BANK_ACCOUNT_STATUS]}
+
+  - id: cash_reconciliation
+    name: cash reconciliation
+    domain: cash
+    table: gold.vw_cash_reconciliation
+    means: Cash in the subledger compared with the general ledger by company, month and cash account.
+    synonyms: [cash recon, subledger cash reconciliation]
+    states:
+      - name: unmatched cash lines
+        synonyms: [cash breaks, unmatched cash items, cash exceptions]
+        means: Every status but Matched. It includes ledger activity with no subledger counterpart, which is not an error.
+        condition: RECON_STATUS <> 'Matched'
+      - name: missing in subledger
+        synonyms: [missing in slr, subledger missing]
+        means: The ledger has the subledger journal but the subledger does not. These are real breaks.
+        condition: RECON_STATUS = 'GL Fynapse only - missing in SLR'
+      - name: matched cash lines
+        synonyms: [reconciled cash]
+        means: Subledger and ledger agree.
+        condition: RECON_STATUS = 'Matched'
+      - name: ledger only activity
+        synonyms: [non fynapse activity, ledger activity without subledger]
+        means: Ledger activity that never has a subledger counterpart. Not a break.
+        condition: RECON_STATUS = 'GL non-Fynapse activity'
+    measures:
+      - name: cash variance
+        synonyms: [subledger variance, slr vs gl variance]
+        means: Subledger amount minus the subledger-originated ledger amount.
+        expression: SUM(SLR_VS_GL_VARIANCE)
+      - name: subledger cash amount
+        synonyms: [slr amount]
+        means: Cash according to the subledger.
+        expression: SUM(SLR_AMOUNT)
+      - name: ledger cash amount
+        synonyms: [gl cash amount]
+        means: Cash according to the ledger, from all journals.
+        expression: SUM(GL_TOTAL_AMOUNT)

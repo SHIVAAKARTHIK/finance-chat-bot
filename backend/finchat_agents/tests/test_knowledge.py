@@ -101,7 +101,7 @@ def test_no_kpi_content(path: Path):
 
 def test_joins_reference_known_tables_and_columns(kb):
     approved = [j for j in kb.joins if j.status == "approved"]
-    assert len(approved) == 9
+    assert len(approved) == 14
     for j in kb.joins:
         for idx, tid in ((0, j.from_), (1, j.to)):
             page = kb.tables[tid]
@@ -281,7 +281,10 @@ def test_invalid_page_is_reported(tmp_path):
 
 
 def test_superseded_copies_point_to_adra_and_are_not_searchable(kb):
-    copies = {t: p for t, p in kb.tables.items() if p.meta.superseded_by}
+    replaced = {t: p for t, p in kb.tables.items() if p.meta.superseded_by}
+    unreliable = {t for t, p in replaced.items() if p.meta.has_issue("unreliable")}
+    assert unreliable == {"gold.fa_disposal_trends"} and not unreliable & kb.searchable()
+    copies = {t: p for t, p in replaced.items() if t not in unreliable}
     assert len(copies) == 11 and all(t.split(".")[1].startswith(("manage_close_", "vw_manage_close_task")) for t in copies)
     assert all(target.split(".")[1].startswith("adra_") for p in copies.values() for target in p.meta.superseded_by)
     assert not set(copies) & kb.searchable()

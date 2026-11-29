@@ -81,7 +81,8 @@ class AnswerWriter:
     async def _write(self, facts: str, ctx: RunContext, feedback: str | None) -> WrittenAnswer:
         result = await self.agent.run(facts, ctx, context=feedback)
         data = result.data or {}
-        answer = str(data.get("answer") or result.answer or "").strip()
+        # a writer that was stopped has no answer of its own: the caller then uses the analyst's text
+        answer = str(data.get("answer") or ("" if result.fallback else result.answer) or "").strip()
         sugg = data.get("suggestions") or []
         return WrittenAnswer(
             answer=answer,

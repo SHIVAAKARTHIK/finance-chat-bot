@@ -19,6 +19,7 @@ These rules apply to every query. Table pages add table-specific notes.
 - When the question names an entity, find its stored code or name first (`resolve_entity` / `get_column_values`)
   and filter on that. Entity values can change; never rely on remembered values.
 - When the question names a period, resolve it to the table's period values (`resolve_period`).
+- Counts, amounts, lists of companies or periods and empty tables change with every load: read them from the data. Never state them from a page, note or example.
 - If no period is given: balances (point-in-time) use the latest period with data and say "as of <period>";
   activity (counts, amounts of transactions) covers all available data and says so.
 - If the requested period or entity has no rows, say so and list what does exist. Never fall back silently.
@@ -44,24 +45,3 @@ These rules apply to every query. Table pages add table-specific notes.
 - Every number in an answer comes from a query result. Never estimate or invent numbers.
 - Ambiguous question: answer the most likely reading first, then offer the alternative.
 - Never show SQL to the user; explain the calculation in business words (filters, grouping, period).
-
-## Domain notes
-### ADRA (recon)
-- Status (ACCOUNT_STATUS) and finalized (IS_FINALIZED) are independent.
-- Entity filter: join adra_legal_entity_dimensions (ENTITY_CODE / ENTITY_NAME). Period filter: join
-  adra_period_dimensions (PERIOD_NAME, labels like 'Feb 25').
-- Open question for the user, do not guess: "pending with <person>" (preparer, approver or assignee?).
-- Close-task questions (task lists, due dates) need the ADRA task tables, which are not modelled yet.
-
-### Fynapse (subledger)
-- Entity = PARENT_ENTITY (values recently changed; check them). Period = FISCAL_YEAR + PERIOD, mapped from CORE_DATE.
-- Lines = COUNT(*); journals = COUNT(DISTINCT JOURNAL_ID); net = SUM(REPORTING_AMOUNT); gross = SUM(ABS(REPORTING_AMOUNT)).
-- Revenue, P&L and trial-balance questions are not answerable from this subledger.
-
-### Source of truth
-- ADRA reconciliations and close tasks: use the `adra_*` tables. The `manage_close_*` tables that copy ADRA data are
-  marked superseded on their pages; they are not searchable and queries against them are refused.
-
-### Fixed assets (fa)
-- Sources are loaded twice: always run the duplicate check first and state what you did.
-- Asset counts and invested capital come from dim_fixed_asset_books; workload by type from fact_asset_master_transactions.

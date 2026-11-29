@@ -27,11 +27,14 @@ from ..guardrails.output_checks.filters import Scrubber
 from ..guardrails.replies import refusal_message
 from ..knowledge.loader import Knowledge
 from ..llm.types import LLMError, Message, ModelHandle
+from ..runtime.agent import AgentResult
 from ..runtime.llm_call import traced_complete
+from ..runtime.size_guard import RequestTooLarge
 from ..runtime.tools import Budget, RunContext
 from ..tools import DataDeps, build_data_tools
 from ..tools.run_sql import RESULTS_KEY
 from ..tracing.databricks import traced_question
+from ..tracing.events import utcnow
 from ..tracing.sinks import TraceSink
 from ..tracing.tracer import Tracer, preview
 from .answer import AnswerWriter, tables_for
@@ -88,6 +91,7 @@ class AnswerDebug(BaseModel):
     classification: str = ""
     standalone_question: str = ""
     latency_ms: float = 0.0
+    stop_reason: str = ""  # set when the analysis was stopped before finishing: max_seconds, max_steps, too_large, ...
     context_ms: float = 0.0  # loading the conversation and user memory, before the agents start (ChatService)
     llm_calls: int = 0
     sql_calls: int = 0
@@ -156,6 +160,42 @@ def format_steps(draft: SupervisorDraft, plan: list[str] | None) -> str:
 
 
 CLARIFY_TEXT = "Your question could refer to more than one topic in this conversation. Which one do you mean?"
+
+# plain replies for a question that could not be finished
+UNFINISHED_TEXT = {
+    "max_seconds": "I ran out of time before finishing this question.",
+    "max_steps": "I reached the step limit before finishing this question.",
+    "model_error": "The language model stopped responding, so I could not finish this question.",
+    "too_large": "This question needs more information than I can process at once, so I could not finish it.",
+    "empty": "I could not produce a complete answer to this question.",
+}
+NARROW_TEXT = "Please try a narrower question, for example one company, one period or one figure at a time."
+INCOMPLETE_NOTICE = "This answer is incomplete. Check it before using any figure."
+RESULTS_SHOWN_WHEN_UNFINISHED = 3
+
+
+def unfinished_draft(reason: str, text: str, ctx: RunContext, findings: list[str]) -> SupervisorDraft:
+    """What to tell the user when the analysis was stopped: why, what was already found, and the data behind it.
+    `text` is the model's own partial answer, empty when it could not be asked for one."""
+    why = UNFINISHED_TEXT.get(reason, UNFINISHED_TEXT["empty"])
+    results = [r for r in ctx.extras.get(RESULTS_KEY, {}).values() if r.row_count][-RESULTS_SHOWN_WHEN_UNFINISHED:]
+    if not (text or findings or results):
+        return SupervisorDraft(status="partial", answer=f"{why} {NARROW_TEXT}", unfinished=reason, write=False)
+    if not text:
+        found = "\n".join(f"- {f}" for f in findings)
+        text = (f"{why} What was found before stopping:\n{found}" if findings
+                else f"{why} Some data was read before stopping, but the analysis of it is not complete. {NARROW_TEXT}")
+    return SupervisorDraft(status="partial", answer=text, result_ids=[r.result_id for r in results],
+                           caveats=[f"{why} {INCOMPLETE_NOTICE}"], unfinished=reason)
+
+
+def draft_from(result: AgentResult, ctx: RunContext) -> SupervisorDraft:
+    """The supervisor's structured result, or an honest account of a run that was stopped."""
+    if result.status != "partial" or result.data:
+        return SupervisorDraft.from_data(result.data, result.answer, result.status == "partial")
+    findings = [preview(r.raw.answer, 600) for r in result.tool_calls
+                if isinstance(r.raw, AgentResult) and r.raw.status == "final" and r.raw.answer]
+    return unfinished_draft(result.stop_reason, "" if result.fallback else result.answer, ctx, findings[-3:])
 
 
 def answer_context(env: AnswerEnvelope, conversation: ConversationContext | None,
@@ -279,8 +319,14 @@ class Orchestrator:
         env.files = [{"name": f["name"], "path": f["url"]} for f in saved]  # download URL, never a server path
         env.debug.local_files = [f["path"] for f in saved]
         env.debug.latency_ms = round((time.monotonic() - t0) * 1000, 1)
+        if env.debug.stop_reason:  # saved with the other steps, so unfinished questions can be found in the logs
+            await tracer.emit("tool_call", agent="orchestrator", name="unfinished", started_at=utcnow(), ended_at=utcnow(),
+                              payload={"input": env.debug.stop_reason,
+                                       "output": f"stopped after {env.debug.latency_ms / 1000:.0f} s, "
+                                                 f"{ctx.counters.llm_calls} model calls, {ctx.counters.sql_calls} queries"})
         await tracer.emit("answer", agent="orchestrator", payload={
             "mode": env.debug.mode, "status": env.status, "classification": env.debug.classification,
+            "stop_reason": env.debug.stop_reason,
             "latency_ms": env.debug.latency_ms, "llm_calls": env.debug.llm_calls, "sql_calls": env.debug.sql_calls,
         })
         return env
@@ -293,17 +339,20 @@ class Orchestrator:
             env.answer = "You do not have access to Finance Chat data yet. Please ask an administrator to assign you a role."
             return
         await log_decision(ctx, "access_check", "allow", "role_access", f"role {user.role.name}")
+        # the analysis stops early enough to leave time for writing the answer from what was found
+        total = ctx.budget.max_seconds
+        work = ctx.child(total - min(self.settings.answer_reserve_seconds, total * 0.25))
         task = supervisor_input(message, conversation)
         sup = self.supervisor
         specs = [t.spec for t in sup.tools] + ([sup.finish_tool] if sup.finish_tool else [])
         routing = asyncio.create_task(traced_complete(
-            self.sql_llm, ctx, agent="supervisor", step=1, system=sup.system_prompt, messages=[Message.user(task)],
+            self.sql_llm, work, agent="supervisor", step=1, system=sup.system_prompt, messages=[Message.user(task)],
             tools=specs, max_tokens=sup.max_tokens))
         try:
             if self.guardrails is not None:
                 # runs alongside the routing call; nothing else (no tool, no data) happens before its verdict
                 try:
-                    verdict = await check_input(message, self.guardrails, self.guard_llm, ctx, self.guard_system)
+                    verdict = await check_input(message, self.guardrails, self.guard_llm, work, self.guard_system)
                 except BaseException:
                     await _discard(routing)
                     raise
@@ -312,9 +361,12 @@ class Orchestrator:
                     _refuse(env, verdict)
                     return
             first = await routing
-        except (LLMError, TimeoutError) as exc:
+        except (LLMError, TimeoutError, asyncio.TimeoutError) as exc:
             env.status, env.debug.mode, env.debug.error = "failed", "failed", f"supervisor: {exc}"
             env.answer = "The assistant is not available right now. Please try again in a moment."
+            if isinstance(exc, RequestTooLarge):
+                env.debug.stop_reason = "too_large"
+                env.answer = "Your message is too long for me to process. Please shorten it and ask again."
             return
         route = parse_route(first, message)
         env.debug.classification, env.debug.standalone_question = route.classification, route.standalone_question
@@ -338,15 +390,19 @@ class Orchestrator:
 
         if route.classification == "general":
             env.debug.mode = "general"
-            result = await self.knowledge_agent.run(question, ctx)
+            result = await self.knowledge_agent.run(question, work)
             env.status = "partial" if result.status == "partial" else "answered"
             env.answer = result.answer
+            if result.status == "partial":
+                env.debug.stop_reason = result.stop_reason
+                if result.fallback:
+                    env.answer = f"{UNFINISHED_TEXT.get(result.stop_reason, UNFINISHED_TEXT['empty'])} Please try again."
             return
 
         draft: SupervisorDraft
         if route.classification == "simple_data":
             hints = [conversation.user_hint] if conversation and conversation.user_hint else []
-            success, attempt = await run_fast_path(question, deps=self.deps, llm=self.sql_llm, ctx=ctx, extra_hints=hints)
+            success, attempt = await run_fast_path(question, deps=self.deps, llm=self.sql_llm, ctx=work, extra_hints=hints)
             env.debug.fast_path = attempt
             if success is not None:
                 env.debug.mode = "fast"
@@ -354,19 +410,23 @@ class Orchestrator:
                                         result_ids=[success.result.result_id])
             else:
                 env.debug.mode = "fast->react"
-                result = await sup.run(question, ctx, context="\n\n".join(
+                result = await sup.run(question, work, context="\n\n".join(
                     c for c in (attempt.as_context(), conversation.as_text() if conversation else "") if c))
-                draft = SupervisorDraft.from_data(result.data, result.answer, result.status == "partial")
+                draft = draft_from(result, ctx)
         else:  # complex and workflow
             env.debug.mode = "react"
             # continue from the classification call: its route call (and any first agent call) runs as step 1
-            result = await sup.run(task, ctx, initial=first)
-            draft = SupervisorDraft.from_data(result.data, result.answer, result.status == "partial")
+            result = await sup.run(task, work, initial=first)
+            draft = draft_from(result, ctx)
 
         await self._finish(question, draft, ctx, env)
 
     async def _finish(self, question: str, draft: SupervisorDraft, ctx: RunContext, env: AnswerEnvelope) -> None:
         env.status = draft.status
+        env.debug.stop_reason = draft.unfinished
+        if not draft.write:  # stopped before anything was found: a fixed reply, with the status of any planned steps
+            env.answer = "\n\n".join(t for t in (draft.answer, format_steps(draft, ctx.extras.get(PLAN_KEY))) if t)
+            return
         if draft.status == "clarification":
             env.options = [a for a in draft.alternatives if a][:5]
         if draft.status == "declined":

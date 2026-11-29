@@ -11,6 +11,7 @@ KnownIssueCode = Literal[
     "all_string_columns",  # every column stored as STRING
     "entity_values_changing",  # entity codes recently changed; check current values
     "empty_column",  # a column is not populated
+    "unreliable",  # values do not reconcile with the source; use the table in `superseded_by`
     "broken",  # object cannot be queried
     "other",
 ]
@@ -51,6 +52,8 @@ class TableMeta(BaseModel):
     period_columns: list[str] = Field(default_factory=list)
     pii_columns: list[str] = Field(default_factory=list)
     synonyms: list[str] = Field(default_factory=list)
+    no_sum_columns: list[str] = Field(default_factory=list)  # repeated on many rows: SUM / AVG is refused
+    totals_need: list[str] = Field(default_factory=list)  # a query that sums or averages must filter or group by these
     built_from: list[str] = Field(default_factory=list)
     # A copy of data that has a source of truth elsewhere: excluded from search, refused by run_sql with "use X instead".
     superseded_by: list[str] = Field(default_factory=list)
@@ -60,7 +63,8 @@ class TableMeta(BaseModel):
     proposed_fields: list[str] = Field(default_factory=list)  # fields whose value is a proposal awaiting review
     reviewed: bool | list[str] = False  # True = every field reviewed; a list = those fields
 
-    @field_validator("primary_key", "period_columns", "pii_columns", "synonyms", "built_from", "superseded_by", mode="before")
+    @field_validator("primary_key", "period_columns", "pii_columns", "synonyms", "built_from", "superseded_by",
+                     "no_sum_columns", "totals_need", mode="before")
     @classmethod
     def _norm_lists(cls, v: Any) -> Any:
         return _as_list(v)
@@ -134,6 +138,7 @@ class GlossaryEntry(BaseModel):
     aliases: list[str] = Field(default_factory=list)
     tables: list[str] = Field(default_factory=list)
     status: Literal["approved", "draft"] = "approved"
+    concept: str = ""  # set when the term comes from the ontology
     text: str = ""
 
     @property

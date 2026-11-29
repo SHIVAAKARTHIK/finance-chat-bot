@@ -7,6 +7,7 @@ as before. What differs from our own loop:
 - our history cache point is not set on the conversation (the system prompt and tool definitions are still cached);
 - retries are the SDK's (2 attempts) instead of runtime/retry.py, and a budget stop returns the deterministic partial
   answer (no extra model call to write it).
+A large conversation is trimmed and an oversized request is not sent, with the same rules as our loop (size_guard.py).
 Only Claude providers expose `sdk_client()`; other models, and any provider without it, use `run_loop`.
 """
 from __future__ import annotations
@@ -20,7 +21,8 @@ from ..llm.claude_bedrock import _CACHE, map_anthropic_error, messages_to_anthro
 from ..llm.types import LLMError, LLMResult, Message, ModelHandle, ToolCall, ToolResultBlock, ToolSpec, Usage
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
-from .loop import LoopResult, ToolCallRecord, _fallback_partial, execute_tool
+from .loop import LoopResult, ToolCallRecord, _fallback_partial, execute_tool, trim_if_large
+from .size_guard import estimate_tokens
 from .tools import RunContext, Tool
 
 
@@ -77,13 +79,26 @@ async def run_loop_sdk(
     ids = itertools.count(1)
     state: dict[str, Any] = {"last": None, "last_activity": utcnow()}
 
-    def done(status: str, text: str, reason: str, data: dict[str, Any] | None = None) -> LoopResult:
+    specs = [t.spec for t in tools] + ([finish_tool] if finish_tool is not None else [])
+
+    def done(status: str, text: str, reason: str, data: dict[str, Any] | None = None, fallback: bool = False) -> LoopResult:
         return LoopResult(status=status, text=text, data=data, stop_reason=reason, steps=step,  # type: ignore[arg-type]
-                          llm_calls=llm_calls, usage=usage, tool_calls=records, messages=messages)
+                          llm_calls=llm_calls, usage=usage, tool_calls=records, messages=messages, fallback=fallback)
+
+    async def too_large() -> bool:
+        """True (and recorded) when the next request would be above the hard limit."""
+        limit = ctx.budget.max_request_tokens
+        size = estimate_tokens(system, messages, specs)
+        if not 0 < limit < size:
+            return False
+        await ctx.tracer.emit("tool_call", agent=agent, step=step + 1, name="size_guard", status="error",
+                              payload={"input": llm.model, "output": f"not sent: request of about {size} tokens is above "
+                                                                     f"the limit of {limit}"})
+        return True
 
     async def partial(reason: str) -> LoopResult:
         await ctx.tracer.emit("budget_stop", agent=agent, step=step, payload={"reason": reason})
-        return done("partial", _fallback_partial(reason, messages, records), reason)
+        return done("partial", _fallback_partial(reason, messages, records), reason, fallback=True)
 
     async def record_call(result: LLMResult, started: Any) -> None:
         nonlocal usage, llm_calls
@@ -110,11 +125,12 @@ async def run_loop_sdk(
             raise SdkToolError(rec.output)
         return rec.output
 
-    def flush_tool_results(upto_step: int) -> None:
+    def flush_tool_results(upto_step: int, calls: list[ToolCall]) -> None:
         mine = [r for r in records if r.step == upto_step]
-        if mine:
-            messages.append(Message(role="user", content=[ToolResultBlock(tool_use_id=r.call_id, content=r.output, is_error=r.is_error)
-                                                          for r in mine]))
+        if mine:  # the runner runs the calls in order: each result belongs to the call at the same position
+            ids_ = [c.id for c in calls] if len(calls) == len(mine) else [r.call_id for r in mine]
+            messages.append(Message(role="user", content=[ToolResultBlock(tool_use_id=i, content=r.output, is_error=r.is_error)
+                                                          for i, r in zip(ids_, mine)]))
 
     def finished(call: ToolCall, result: LLMResult) -> LoopResult:
         data = dict(call.input)
@@ -135,7 +151,7 @@ async def run_loop_sdk(
             rec = await execute_tool(c, step, tool_map=tool_map, ctx=ctx, agent=agent)
             rec = rec.model_copy(update={"call_id": c.id})
             records.append(rec)
-        flush_tool_results(step)
+        flush_tool_results(step, initial.tool_calls)
 
     if step >= max_steps:
         return await partial("max_steps")
@@ -145,6 +161,8 @@ async def run_loop_sdk(
     async def _never(name: str, args: dict[str, Any]) -> str:  # the loop stops before the runner would call the finish tool
         return "ok"
 
+    if await too_large():
+        return await partial("too_large")
     entries = [(t.spec, run_tool) for t in tools] + ([(finish_tool, _never)] if finish_tool is not None else [])
     # the last tool definition carries the cache point, which caches all tool definitions
     sdk_tools = [_SdkTool(spec, run, i == len(entries) - 1) for i, (spec, run) in enumerate(entries)]
@@ -154,6 +172,8 @@ async def run_loop_sdk(
         params["system"] = [{"type": "text", "text": system, "cache_control": _CACHE}]
     if sdk_tools:
         params["tools"] = sdk_tools
+    if getattr(llm.provider, "send_temperature", False):
+        params["extra_body"] = {"temperature": temperature}
     client = llm.provider.sdk_client().with_options(max_retries=2)  # type: ignore[attr-defined]
 
     async def drive() -> LoopResult | None:
@@ -161,8 +181,6 @@ async def run_loop_sdk(
         runner = client.beta.messages.tool_runner(**params)
         async for message in runner:
             started = state["last_activity"]
-            if step:
-                flush_tool_results(step)
             step += 1
             result = parse_anthropic_response(message)
             await record_call(result, started)
@@ -176,7 +194,15 @@ async def run_loop_sdk(
                 await ctx.tracer.emit("tool_call", agent=agent, step=step, name=fin.name,
                                       payload={"call_id": fin.id, "input": preview(json.dumps(fin.input, default=str), 2000)})
                 return finished(fin, result)
-            # the runner runs the tool calls of this reply when the loop asks for the next one
+            # the runner's history does not hold this reply yet; trimming it must happen before the tools run
+            history = messages[:-1]
+            if await trim_if_large(llm, system, history, specs, ctx, agent, step + 1):
+                messages[:-1] = history
+                runner.set_messages_params(lambda p: {**p, "messages": messages_to_anthropic(history)})
+            await runner.generate_tool_call_response()  # runs the tools now; the runner reuses the results
+            flush_tool_results(step, result.tool_calls)
+            if step < max_steps and await too_large():
+                return await partial("too_large")
         return None
 
     remaining = ctx.deadline - clock()

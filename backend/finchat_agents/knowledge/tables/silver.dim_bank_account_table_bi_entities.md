@@ -19,6 +19,10 @@ pii_columns:
 - CONTACT_PERSON
 - MDP_CREATED_BY
 - MDP_MODIFIED_BY
+- IBAN
+- SWIFT_NO
+- BANK_SORT_CODE
+- QRIBAN_CH
 synonyms: []
 built_from: []
 known_issues:
@@ -27,7 +31,8 @@ known_issues:
 proposed_fields:
 - grain
 - primary_key
-reviewed: false
+reviewed:
+- pii_columns
 ---
 
 # dim_bank_account_table_bi_entities
@@ -361,9 +366,6 @@ reviewed: false
 **BANK_CODE_TYPE**
 - `None`
 
-**SWIFT_NO**
-- `None`
-
 **NAME**
 - `IBA Bank Account USD`
 - `IBA Bank Account GBP`
@@ -372,9 +374,6 @@ reviewed: false
 - `IBA Bank Account AUD`
 - `IBA Bank Account SEK`
 
-**QRIBAN_CH**
-- `None`
-
 **REMITTANCE_COLLECTION_LEDGER_DIMENSION_VALUES_JSON**
 - `None`
 
@@ -382,9 +381,6 @@ reviewed: false
 - `None`
 
 **TEMPLATE_REF_REC_ID_RU**
-- `None`
-
-**IBAN**
 - `None`
 
 **BANK_POSITIVE_PAY_START_DATE**
@@ -412,9 +408,6 @@ reviewed: false
 - `None`
 
 **GIRO_CONTRACT**
-- `None`
-
-**BANK_SORT_CODE**
 - `None`
 
 **INVOICE_REMIT_AMOUNT**

@@ -54,7 +54,7 @@ def _duplicate_note(page) -> str:
     grain = ", ".join(page.meta.primary_key) or "the grain"
     issue = next(i for i in page.meta.known_issues if i.code == "duplicates")
     return (
-        f"{page.meta.fqn} has duplicate loads ({issue.note.split('.')[0].strip()}). Check duplicates at the grain "
+        f"{page.meta.fqn} may hold duplicate loads ({issue.note.split('.')[0].strip()}). Check duplicates at the grain "
         f"({grain}) before trusting counts or sums; warn the user, and deduplicate only if the answer says so."
     )
 
@@ -88,7 +88,7 @@ async def execute_guarded(sql: str, deps: DataDeps, access: UserAccess | None) -
         for i in masked_idx:
             if r[i] is not None:
                 r[i] = MASK
-    notes: list[str] = []
+    notes: list[str] = list(guarded.notes)
     # company content safety: contact details, credentials and storage paths never reach the model, tables or files
     if deps.guardrails is not None and deps.guardrails.enabled("content_safety") and Scrubber().rows(columns, rows):
         notes.append("Some contact details or internal values were removed from the results.")

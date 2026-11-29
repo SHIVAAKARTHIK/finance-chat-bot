@@ -95,9 +95,11 @@ class LLMResult(BaseModel):
 class LLMError(Exception):
     """Provider failure mapped to one type. `retryable` covers throttling, timeouts and 5xx."""
 
-    def __init__(self, message: str, *, retryable: bool, status: int | None = None, provider: str = ""):
+    def __init__(self, message: str, *, retryable: bool, status: int | None = None, provider: str = "",
+                 timed_out: bool = False):
         super().__init__(message)
         self.retryable = retryable
+        self.timed_out = timed_out
         self.status = status
         self.provider = provider
 

@@ -5,7 +5,7 @@ layer: gold
 domain: fa
 type: view
 status: active
-purpose: Shows fixed-asset depreciation journal lines and their posting status.
+purpose: Depreciation journal lines by asset with workflow status. For statuses and counts, not amounts.
 grain: one row per JOURNAL_ID + ASSET_ID (one asset in a depreciation journal)
 primary_key:
 - JOURNAL_ID
@@ -13,7 +13,9 @@ primary_key:
 entity_column: LEGAL_ENTITY
 period_columns: []
 pii_columns: []
-synonyms: []
+synonyms:
+- depreciation status
+- depreciation workflow
 built_from:
 - dim_fixed_assets
 - dim_fixed_asset_books
@@ -23,7 +25,12 @@ known_issues: []
 proposed_fields:
 - grain
 - primary_key
-reviewed: false
+reviewed:
+- no_sum_columns
+- purpose
+- synonyms
+no_sum_columns:
+- MONTHLY_DEPRECIATION
 ---
 
 # depreciation_workbench
@@ -38,8 +45,8 @@ reviewed: false
 | `DEPRECIATION_METHOD` | string |  |  | `DEPRECIATION_METHOD` |
 | `USEFUL_LIFE` | string |  |  | `USEFUL_LIFE` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
-| `MONTHLY_DEPRECIATION` | decimal |  |  | `MONTHLY_DEPRECIATION` |
-| `STATUS` | string |  |  | `STATUS` |
+| `MONTHLY_DEPRECIATION` | decimal | Multiplied by the view's joins: never sum it. |  | `MONTHLY_DEPRECIATION` |
+| `STATUS` | string | Scheduled, Pending Approval, Not Posted or Posted. |  | `STATUS` |
 
 ## Values
 
@@ -83,3 +90,8 @@ reviewed: false
 - `Scheduled`
 - `Not Posted`
 - `Pending Approval`
+
+## Notes
+
+- Never total MONTHLY_DEPRECIATION: use fa_monthly_depreciation_trend or fact_asset_journal.
+- No date column: it cannot be filtered by period.

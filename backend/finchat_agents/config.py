@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # Who runs the ReAct loop of the Claude agents: our own loop (default) or the Anthropic SDK tool runner. The SDK engine
     # needs a Claude provider (bedrock or anthropic_api); other models always use our loop.
     react_engine: Literal["own", "anthropic_sdk"] = "own"
+    # Send the temperature to Claude (0 for routing and SQL, so the same question gets the same query). Turn off only for a
+    # model that refuses the setting.
+    claude_send_temperature: bool = True
     bedrock_model_sql: str = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
     bedrock_model_response: str = "openai.gpt-oss-120b-1:0"
     # How gpt-oss is called: boto3 Converse (default) or the openai SDK on Bedrock's OpenAI-compatible endpoint.
@@ -79,6 +82,13 @@ class Settings(BaseSettings):
     # Agent budgets
     agent_max_steps: int = 15
     agent_max_seconds: float = 300.0
+    # Part of agent_max_seconds kept back for writing the answer: the analysis stops this much earlier, so results that
+    # were already read still reach the user. Never more than a quarter of agent_max_seconds.
+    answer_reserve_seconds: float = 45.0
+    # Size of one model request, in estimated tokens (0 = no limit). Above the first, old lookup results and long error
+    # texts are removed from the conversation; a request still above the second is not sent.
+    request_trim_tokens: int = 70_000
+    request_max_tokens: int = 120_000
     agent_max_sql_calls: int = 10
     sql_row_limit: int = 1000
     sql_rows_to_model: int = 50

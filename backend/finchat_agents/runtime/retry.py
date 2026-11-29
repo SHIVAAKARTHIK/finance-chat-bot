@@ -21,16 +21,20 @@ async def call_with_retry(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     clock: Callable[[], float] = time.monotonic,
     on_retry: Callable[[int, LLMError, float], None] | None = None,
+    timeout_attempts: int = 2,
 ) -> T:
     """Call `fn`; on a retryable LLMError wait base*2^n (+-25% jitter, capped) and try again.
 
     Gives up early when the wait would pass `deadline` (a `clock()` value). Non-retryable errors raise at once.
+    A call that timed out already used its whole time limit, so it is tried at most `timeout_attempts` times.
     """
+    timeouts = 0
     for attempt in range(1, attempts + 1):
         try:
             return await fn()
         except LLMError as exc:
-            if not exc.retryable or attempt == attempts:
+            timeouts += exc.timed_out
+            if not exc.retryable or attempt == attempts or timeouts >= timeout_attempts:
                 raise
             delay = min(max_delay, base_delay * (2 ** (attempt - 1)))
             delay *= random.uniform(0.75, 1.25)

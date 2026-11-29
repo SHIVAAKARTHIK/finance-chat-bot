@@ -15,8 +15,8 @@ from .claude_bedrock import ClaudeBedrockProvider
 class ClaudeApiProvider(ClaudeBedrockProvider):
     name = "claude-api"
 
-    def __init__(self, api_key: str, *, timeout: float = 120.0, client: Any = None):
-        super().__init__(None, timeout=timeout, client=client)
+    def __init__(self, api_key: str, *, timeout: float = 120.0, client: Any = None, send_temperature: bool = True):
+        super().__init__(None, timeout=timeout, client=client, send_temperature=send_temperature)
         self._api_key = api_key
 
     def _get_client(self) -> Any:

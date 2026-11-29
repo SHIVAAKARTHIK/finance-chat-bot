@@ -101,12 +101,14 @@ class SupervisorDraft(BaseModel):
     caveats: list[str] = Field(default_factory=list)
     alternatives: list[str] = Field(default_factory=list)
     steps: list[WorkflowStep] = Field(default_factory=list)
+    unfinished: str = ""  # why the analysis was stopped (a loop stop reason); set in code, never by the model
+    write: bool = True  # False: `answer` is a fixed text and there is nothing to word
 
     @classmethod
     def from_data(cls, data: dict[str, Any] | None, fallback_text: str, partial: bool) -> "SupervisorDraft":
         if not data:
             return cls(status="partial" if partial else "answered", answer=fallback_text)
-        clean = {k: v for k, v in data.items() if k in cls.model_fields and v is not None}
+        clean = {k: v for k, v in data.items() if k in cls.model_fields and k not in ("unfinished", "write") and v is not None}
         if clean.get("status") not in ("answered", "partial", "clarification", "declined"):
             clean["status"] = "partial" if partial else "answered"
         for key in ("result_ids", "caveats", "alternatives"):

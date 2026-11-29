@@ -101,9 +101,10 @@ def map_boto_error(exc: Exception) -> LLMError:
         code = exc.response.get("Error", {}).get("Code", "")
         status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
         retryable = code in _RETRYABLE_AWS_CODES or (status is not None and (status == 429 or status >= 500))
-        return LLMError(f"{code}: {str(exc)[:500]}", retryable=retryable, status=status, provider="gpt-oss")
+        return LLMError(f"{code}: {str(exc)[:500]}", retryable=retryable, status=status, provider="gpt-oss",
+                        timed_out=code in ("ModelTimeoutException", "RequestTimeout"))
     if isinstance(exc, (BotoConnectionError, ReadTimeoutError)):
-        return LLMError(str(exc)[:500], retryable=True, provider="gpt-oss")
+        return LLMError(str(exc)[:500], retryable=True, provider="gpt-oss", timed_out=isinstance(exc, ReadTimeoutError))
     return LLMError(f"{type(exc).__name__}: {str(exc)[:500]}", retryable=False, provider="gpt-oss")
 
 
@@ -169,9 +170,11 @@ def map_openai_error(exc: Exception) -> LLMError:
 
     if isinstance(exc, openai.APIStatusError):
         status = exc.status_code
-        return LLMError(str(exc)[:500], retryable=status in (408, 429) or status >= 500, status=status, provider="gpt-oss")
+        return LLMError(str(exc)[:500], retryable=status in (408, 429) or status >= 500, status=status, provider="gpt-oss",
+                        timed_out=status == 408)
     if isinstance(exc, openai.APIConnectionError):
-        return LLMError(str(exc)[:500], retryable=True, provider="gpt-oss")
+        return LLMError(str(exc)[:500], retryable=True, provider="gpt-oss",
+                        timed_out=isinstance(exc, openai.APITimeoutError))
     return LLMError(f"{type(exc).__name__}: {str(exc)[:500]}", retryable=False, provider="gpt-oss")
 
 

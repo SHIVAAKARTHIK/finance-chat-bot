@@ -5,7 +5,7 @@ layer: gold
 domain: fa
 type: table
 status: active
-purpose: Monthly count of fixed-asset disposals.
+purpose: Monthly disposal counts of unknown logic. Not used for answers.
 grain: one row per MONTH (one monthly disposal count)
 primary_key:
 - MONTH
@@ -18,11 +18,19 @@ synonyms: []
 built_from:
 - fact_asset_journal
 - fact_asset_master_transactions
-known_issues: []
+known_issues:
+- code: unreliable
+  note: its disposal counts did not reconcile with the asset journal when checked.
 proposed_fields:
 - grain
 - primary_key
-reviewed: false
+reviewed:
+- known_issues
+- purpose
+- superseded_by
+- synonyms
+superseded_by:
+- gold.disposal_workbench
 ---
 
 # fa_disposal_trends
@@ -32,8 +40,8 @@ reviewed: false
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
 | `YEAR` | long |  |  | `YEAR` |
-| `MONTH` | string |  |  | `MONTH` |
-| `DISPOSAL_COUNT` | long |  |  | `DISPOSAL_COUNT` |
+| `MONTH` | string | Month name, not a number. |  | `MONTH` |
+| `DISPOSAL_COUNT` | long | Count of unknown logic. |  | `DISPOSAL_COUNT` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `POSTING_SCHEMA` | string |  |  | `POSTING_SCHEMA` |
 
@@ -62,3 +70,7 @@ reviewed: false
 
 **POSTING_SCHEMA**
 - `GAAP`
+
+## Notes
+
+- Do not use. Use disposal_workbench and count distinct assets.

@@ -21,7 +21,7 @@ from ..guardrails.audit import log_decision
 from ..tools.run_sql import SqlResult, audit_query, execute_guarded, register_result
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
-from .specialists import format_examples, load_prompt, with_rules
+from .specialists import concept_block, domain_notes_block, format_examples, load_prompt, with_rules
 
 AGENT = "fast_path"
 MAX_TABLES = 3
@@ -107,7 +107,16 @@ def _context(deps: DataDeps, access: UserAccess, question: str, tables: list[str
             joins.append(f"- {f} -> {t}: {j.condition(f, t)}")
     parts.append("## Approved joins\n" + ("\n".join(dict.fromkeys(joins)) or "(none between these tables)"))
     parts.append("## Resolved values\n" + ("\n".join(f"- {h}" for h in hints) or "(none found; filter only on what the question asks)"))
-    gloss = kb.glossary_lookup(question)
+    chosen = kb.concepts_for(question, access.domains, tables)
+    concepts = concept_block(kb, chosen)
+    if concepts:
+        parts.append("## Business concepts\n" + concepts)
+    areas = kb.areas_of(question, access.domains, tables)
+    notes = domain_notes_block(kb, areas)
+    if notes:
+        parts.append("## Business area rules\n" + notes)
+    shown = {c.id for c, _ in chosen}  # their terms are already in the concept text
+    gloss = [g for g in kb.glossary_lookup(question, domains=areas) if g.concept not in shown]
     if gloss:
         parts.append("## Glossary\n" + "\n".join(f"- {g.term}: {' '.join(g.text.split())}" for g in gloss[:6]))
     examples = kb.similar_examples(question, k=3, domains=access.domains)
@@ -152,12 +161,11 @@ async def run_fast_path(
 ) -> tuple[FastPathSuccess | None, FastPathAttempt]:
     access: UserAccess = ctx.user
     attempt = FastPathAttempt()
-    hits = deps.kb.search_tables(question, k=MAX_TABLES, domains=access.domains)
-    if not hits:
+    tables = deps.kb.candidate_tables(question, access.domains, k=MAX_TABLES)
+    if not tables:
         attempt.reason = "no accessible table matches the question"
         return None, attempt
-    attempt.tables = [h.fqn for h in hits]
-    tables = [h.table for h in hits]
+    attempt.tables = [deps.kb.tables[t].meta.fqn for t in tables]
     hints = await _hints(deps, access, question, tables[0]) + list(extra_hints or [])
     system = with_rules(load_prompt("fast_sql"), deps.kb)
     messages = [Message.user(f"Question: {question}\n\n{_context(deps, access, question, tables, hints)}")]

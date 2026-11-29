@@ -22,7 +22,10 @@ built_from:
 - dim_main_accounts
 known_issues: []
 proposed_fields: []
-reviewed: false
+reviewed:
+- totals_need
+totals_need:
+- KPI
 ---
 
 # mc_kpi
