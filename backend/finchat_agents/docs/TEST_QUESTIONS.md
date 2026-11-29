@@ -381,6 +381,59 @@ LIMIT 60;
 Automatic version of Q.1 to Q.5 (input checks only): set `RUN_LIVE=1`, then
 `python -m finchat_agents.guardrails.evaluate`.
 
+## R. Compare with Genie: easy, medium and complex
+
+Use a new chat for each question in both tools. A match with Genie does not prove an answer is right: check differences
+against the data. Cash questions are answered from the balance sheet, so the user needs general ledger access.
+
+### R.1 Fixed assets
+
+| # | Level | Question |
+|---|---|---|
+| FA1 | Easy | How many fixed assets are there in each status? |
+| FA2 | Easy | What is the total book value of fixed assets by asset class? |
+| FA3 | Medium | What is the depreciation per month for fixed assets? |
+| FA4 | Medium | How many fixed assets were disposed each month, split by sale and scrap? |
+| FA5 | Complex | For each company, show asset count, cost, accumulated depreciation and book value by asset class. |
+| FA6 | Complex | Compare depreciation transactions between Sep 26 and Oct 26, by transaction type, with the percentage change. |
+
+### R.2 Fynapse subledger
+
+| # | Level | Question |
+|---|---|---|
+| FY1 | Easy | How many journal lines are in the Fynapse subledger? |
+| FY2 | Easy | Which source system has the most journal lines? |
+| FY3 | Medium | How many lines are there per transaction currency, and what is the amount in each? |
+| FY4 | Medium | Which 5 business events have the most journal lines? |
+| FY5 | Complex | How concentrated are the journals across source systems, and does the subledger balance to zero? |
+| FY6 | Complex | Which accounts are in the general ledger but missing in the Fynapse subledger? |
+
+### R.3 ADRA reconciliations
+
+| # | Level | Question |
+|---|---|---|
+| AD1 | Easy | How many account reconciliations are there, and how many are still open? |
+| AD2 | Easy | What is the latest reconciliation period for each company? |
+| AD3 | Medium | Show reconciliations by approval status for Cars USA Shipping in Oct 26. |
+| AD4 | Medium | Which 5 accounts have the largest unreconciled difference for Cars USA Shipping in Oct 26? |
+| AD5 | Complex | For each company's latest period, show the number not finalized, the total unreconciled difference and the accounts with no supporting documents. |
+| AD6 | Complex | Compare open reconciliations for Cars USA Shipping between Sep 26 and Oct 26, and show the oldest reconciling items. |
+
+### R.4 Cash and treasury
+
+| # | Level | Question |
+|---|---|---|
+| CA1 | Easy | Show actual cash by legal entity as of 31 October 2026. |
+| CA2 | Easy | What is our actual cash today? |
+| CA3 | Medium | Show actual cash of company 100 by account as of 8 November 2026. |
+| CA4 | Medium | Compare actual cash by company between 31 October and 8 November 2026. |
+| CA5 | Complex | Which companies have negative actual cash as of 8 November 2026, and how did it change during October? |
+| CA6 | Complex | Show cash reconciliation breaks by company and status, separating real breaks from ledger-only activity. |
+
+### What to record for each question that differs
+
+The question number, both answers, Genie's SQL, the chat's SQL (see `LOG_QUERIES.md`) and how long the chat took.
+
 ## Results sheet
 
 Copy this table and fill it in.
