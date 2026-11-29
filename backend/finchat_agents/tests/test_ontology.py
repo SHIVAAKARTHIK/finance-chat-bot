@@ -6,7 +6,7 @@ import re
 import pytest
 
 from finchat_agents.agents.fast_path import _context
-from finchat_agents.agents.specialists import KnowledgeAgent, SqlAgent
+from finchat_agents.agents.specialists import KnowledgeAgent, SqlAgent, format_examples
 from finchat_agents.knowledge import ontology as onto
 from finchat_agents.knowledge.loader import Knowledge
 from finchat_agents.tools.sql_guard import guard_sql
@@ -136,6 +136,15 @@ def test_actual_cash_adds_entries_up_to_a_date_and_needs_ledger_access(kb):
     assert "on or before" in kb.notes_for(["cash"]) and "on or before" in kb.notes_for(["gl"])
     example = next(e for e in kb.examples if e.id == "actual_cash_by_company_as_of_date")
     assert "ACCOUNTING_DATE <= DATE" in example.sql and "ACCOUNTING_DATE = " not in example.sql
+
+
+def test_a_book_value_question_without_a_company_is_not_shown_a_company_filter(kb):
+    shown = kb.similar_examples("What is the total book value of fixed assets by asset class?", k=3, domains=["*"])
+    assert shown[0].id == "fa_book_value_by_category"
+    assert all("WHERE" not in e.sql or "LEGAL_ENTITY" not in e.sql.split("WHERE", 1)[1] for e in shown)
+    text = format_examples(shown)
+    assert "use none that this question does not ask for" in text and "'100'" not in text
+    assert "name the companies they" in kb.notes_for(["fa"])
 
 
 def test_a_shorter_term_inside_a_longer_one_does_not_bring_another_area(kb):

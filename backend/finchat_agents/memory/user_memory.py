@@ -1,10 +1,13 @@
 """User memory: frequent entities and periods from the user's last 30 answered questions.
 
-Used only as a hint when the user omits an entity and has a clear habit; the answer then says which one it assumed.
+Used only as a hint when the user omits an entity and has a clear habit. Every answer limited to a company the
+question did not name says so, and the user can ask for all companies: the habit is then not applied again in that chat
+until the context is cleared. Only companies the user named count towards the habit, never ones the assistant added.
 """
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from typing import Any
 
@@ -13,6 +16,29 @@ from pydantic import BaseModel, Field
 WINDOW = 30
 HABIT_MIN_COUNT = 5  # asked at least this often in the window ...
 HABIT_MIN_SHARE = 0.6  # ... and in at least this share of the questions that named an entity
+NAMED_SCORE = 0.7  # how closely the question must match a company value for the user to have named it
+
+_COMPANIES = r"(?:legal\s+)?(?:compan(?:y|ies)|entit(?:y|ies))"
+_ALL_ENTITIES = re.compile("|".join((
+    rf"\b(?:all|every|each|any)\s+(?:of\s+)?(?:(?:the|our)\s+)?{_COMPANIES}\b",
+    rf"\bacross\s+(?:the\s+)?{_COMPANIES}\b",
+    # "ignore that filter", "remove the company filter", "ignore the 100 filter" (not "remove the status filter")
+    r"\b(?:ignore|remove|drop|clear|without)\s+(?:that|the|this|your|any)\s+"
+    r"(?:(?:default|assumed|company|entity|legal\s+entity|\S*\d\S*)\s+)?(?:filter|assumption|default)\b",
+    rf"\b(?:ignore|remove|drop|forget)\s+(?:the\s+)?{_COMPANIES}\s+\S*\d\S*",
+    rf"\bnot\s+(?:just|only)\s+(?:for\s+)?(?:{_COMPANIES}\s+)?\S*\d",
+    r"\b(?:entire|whole)\s+(?:thing|group|data)\b",
+    r"\bfor\s+everything\b",
+    r"^\W*(?:please\s+)?(?:ignore\s+(?:that|this|it)|show\s+(?:me\s+)?everything)\W*$",
+)), re.IGNORECASE)
+
+ALL_ENTITIES_HINT = ("The user asks for all companies: use no company filter, including one assumed or used earlier in this "
+                     "conversation, and write 'for all companies' into the standalone question.")
+
+
+def asks_all_entities(text: str) -> bool:
+    """The user wants every company, or wants a company limit removed. Erring towards yes only drops an assumption."""
+    return bool(_ALL_ENTITIES.search(text or ""))
 
 
 class UserMemory(BaseModel):
@@ -33,7 +59,8 @@ def build_memory(user_id: str, plans: list[Any], window: int = WINDOW) -> UserMe
             plan = json.loads(raw) if isinstance(raw, str) else (raw or {})
         except ValueError:
             continue
-        ents = {str(e).strip() for e in plan.get("entities", []) if str(e).strip()}
+        added = {str(e).strip() for e in plan.get("assumed_entities", [])}  # not named by the user: no habit from these
+        ents = {str(e).strip() for e in plan.get("entities", []) if str(e).strip()} - added
         pers = {str(p).strip() for p in plan.get("periods", []) if str(p).strip()}
         if ents:
             with_entity += 1
@@ -67,19 +94,27 @@ def memory_hint(mem: UserMemory | None) -> str | None:
             f"question names no entity, and say in the answer that you assumed it.")
 
 
-def assumed_entity_notice(mem: UserMemory | None, used_entities: list[str], question: str) -> str | None:
-    """Fixed wording, added in code when the habit was applied to a question that did not name an entity."""
-    if mem is None or not mem.default_entity:
-        return None
+def unnamed_entities(used_entities: list[str], question: str) -> list[str]:
+    """The companies an answer was limited to that the user's question does not name."""
     from ..tools.resolve import entity_score
 
-    default = mem.default_entity
-    if not any(entity_score(e, default) >= 0.85 for e in used_entities):
-        return None  # the answer did not use the habitual entity
-    if entity_score(question, default) >= 0.7:
-        return None  # the user named it
-    return (f"I assumed {default}, the entity you usually ask about, because the question did not name one. "
-            "Ask again with another entity if you meant something else.")
+    return [e for e in used_entities if entity_score(question, e) < NAMED_SCORE]
+
+
+def company_scope_notice(mem: UserMemory | None, used_entities: list[str], question: str) -> str | None:
+    """Fixed wording, added in code when an answer is limited to a company and the question names none of the ones used:
+    the user must see the limit and know how to remove it. None when the user named one."""
+    from ..tools.resolve import entity_score
+
+    unnamed = unnamed_entities(used_entities, question)
+    if not unnamed or len(unnamed) < len(used_entities):
+        return None
+    default = mem.default_entity if mem else None
+    if default and any(entity_score(e, default) >= 0.85 for e in unnamed):
+        limit = f"This answer covers only {default}, the company you usually ask about."
+    else:
+        limit = f"This answer covers only company {', '.join(unnamed[:5])}."
+    return f'{limit} Say "show all companies" to see all of them.'
 
 
 def memory_row(mem: UserMemory, now: Any) -> dict[str, Any]:

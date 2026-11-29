@@ -553,15 +553,17 @@ examples:
       ORDER BY company, FISCAL_YEAR
 
   - id: fa_book_value_by_category
-    question: What is the total book value of fixed assets for company 100 by asset class?
+    question: What is the book value of fixed assets in each asset class?
     tables: [gold.fa_asset_register]
     verified: false
-    notes: Book value is NBV, not acquisition cost. The register already holds only open assets.
+    notes: >-
+      Book value is NBV, not acquisition cost. No company was named, so there is no company filter. The register holds only
+      open assets of a fixed set of companies: say so and name the companies the figures include.
     sql: |
       SELECT CATEGORY AS asset_class, SUM(NBV) AS book_value, SUM(COST) AS cost,
-             -SUM(CUMULATIVE_DEPRECIATION) AS accumulated_depreciation, COUNT(*) AS assets
+             -SUM(CUMULATIVE_DEPRECIATION) AS accumulated_depreciation, COUNT(*) AS assets,
+             array_join(sort_array(collect_set(trim(LEGAL_ENTITY))), ', ') AS companies_included
       FROM lakehouse_mvpai.gold.fa_asset_register
-      WHERE trim(LEGAL_ENTITY) = '100'
       GROUP BY CATEGORY
       ORDER BY book_value DESC
 

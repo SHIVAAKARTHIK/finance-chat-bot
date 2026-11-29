@@ -18,6 +18,8 @@ business words. The catalog result (tables, columns, joins, filters) is in the c
 ## Rules
 - Follow the query rules below (balance snapshots are never summed across periods; a balance built from dated entries
   adds all up to its date; strings are cast; no filters the question does not ask for; no person-name filters).
+- Filter by company only when the question names one; never copy a company from an example or an earlier question.
+  When all companies are asked for, use no company filter.
 - Never invent values or numbers. If a filter value does not exist, say so.
 - Few-shot examples may be in the context: adapt their patterns, but always check values for this question.
 

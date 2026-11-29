@@ -120,7 +120,9 @@ def format_examples(examples: list[Any]) -> str:
     for e in examples:
         note = f"\nNote: {e.notes}" if e.notes else ""
         blocks.append(f"Q: {e.question}{note}\n```sql\n{e.sql.strip()}\n```")
-    return "Similar verified examples (adapt the pattern; check values for this question):\n\n" + "\n\n".join(blocks)
+    return ("Similar verified examples (adapt the pattern; check values for this question). The company, period and other "
+            "filters of an example belong to its own question: use none that this question does not ask for.\n\n"
+            + "\n\n".join(blocks))
 
 
 

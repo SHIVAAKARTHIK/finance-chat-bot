@@ -13,7 +13,8 @@ from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.types import ModelHandle
 from finchat_agents.memory.filters import extract_filters
 from finchat_agents.memory.summary import ConversationSummarizer, TurnRecord, context_tokens, fallback_seed, needs_summary
-from finchat_agents.memory.user_memory import UserMemory, assumed_entity_notice, build_memory, memory_hint
+from finchat_agents.memory.user_memory import (ALL_ENTITIES_HINT, UserMemory, asks_all_entities, build_memory,
+                                               company_scope_notice, memory_hint)
 from finchat_agents.storage.aiops import AiopsStore, build_summary_update
 from finchat_agents.storage.writer import BackgroundWriter
 
@@ -212,12 +213,74 @@ def test_memory_hint_and_assumed_entity_wording():
     assert memory_hint(mem) == ("User habit (hint only): when the question names no entity, this user usually means "
                                 "'100-Northwind' (18 of their last 30 questions). Use it only if the question names no "
                                 "entity, and say in the answer that you assumed it.")
-    notice = assumed_entity_notice(mem, ["100-Northwind"], "How many accounts are pending closure in Feb 25?")
-    assert notice == ("I assumed 100-Northwind, the entity you usually ask about, because the question did not name one. "
-                      "Ask again with another entity if you meant something else.")
-    assert assumed_entity_notice(mem, ["100-Northwind"], "How many Northwind accounts are pending closure?") is None
-    assert assumed_entity_notice(mem, ["561"], "How many accounts are pending closure?") is None
+    notice = company_scope_notice(mem, ["100-Northwind"], "How many accounts are pending closure in Feb 25?")
+    assert notice == ('This answer covers only 100-Northwind, the company you usually ask about. '
+                      'Say "show all companies" to see all of them.')
+    assert company_scope_notice(mem, ["100-Northwind"], "How many Northwind accounts are pending closure?") is None
     assert memory_hint(UserMemory(user_id="u")) is None
+
+
+def test_any_company_limit_the_question_did_not_name_is_stated():
+    question = "How many fixed assets are there in each status?"
+    expected = 'This answer covers only company 100. Say "show all companies" to see all of them.'
+    assert company_scope_notice(None, ["100"], question) == expected
+    assert company_scope_notice(None, [], question) is None
+    assert company_scope_notice(None, ["100"], "How many fixed assets does company 100 have?") is None
+    assert company_scope_notice(None, ["561", "cars usa shipping"], "Open items for Cars USA Shipping") is None
+
+
+@pytest.mark.parametrize("text", [
+    "show all companies", "Show it for all legal entities", "for every entity please", "ignore that filter",
+    "remove the company filter and show again", "ignore the 100 filter", "ignore company 100", "not just 100",
+    "give the answer for the entire thing", "ignore that", "Compare the totals across companies",
+])
+def test_requests_for_all_companies_are_recognised(text):
+    assert asks_all_entities(text)
+
+
+@pytest.mark.parametrize("text", [
+    "How many fixed assets are there in each status?", "Show open reconciliations and ignore the ones with a zero balance",
+    "remove the status filter", "Which company has the most assets?", "Show the figures for company 100",
+])
+def test_ordinary_questions_do_not_remove_the_company(text):
+    assert not asks_all_entities(text)
+
+
+def test_companies_the_assistant_added_do_not_build_a_habit():
+    added = [json.dumps({"entities": ["100"], "assumed_entities": ["100"]})] * 10
+    assert build_memory("u", added).default_entity is None
+    assert build_memory("u", [json.dumps({"entities": ["100"]})] * 5 + added).default_entity == "100"
+
+
+async def test_asking_for_all_companies_drops_the_usual_company(kb):
+    ex = MemExecutor(memory={"user_id": "obj-cfo", "frequent_entities": json.dumps([{"entity": "100", "count": 12}]),
+                             "default_entity": "100", "default_period": None, "recent_window_size": 30})
+    question = "How many accounts are pending closure for Feb 25 for all companies?"
+    s, r = fast_scripts(question, COUNT_SQL)
+    svc, sql_p, _ = service_for(kb, ex, sql_script=s, resp_script=r)
+    env = await svc.chat(question, Identity(user_id="obj-cfo"))
+    await svc.writer.flush()
+    for call in sql_p.calls[:2]:  # supervisor and fast path
+        text = call["messages"][0].text
+        assert ALL_ENTITIES_HINT in text and "User habit" not in text
+    assert not any("covers only" in n for n in env.notices)
+
+
+async def test_the_usual_company_stays_off_later_in_the_same_chat(kb):
+    earlier = {"turn_index": 1, "question_text": "ignore that filter", "answer_start": "97",
+               "standalone_question": "How many accounts are pending closure for Feb 25 for all companies?"}
+    ex = MemExecutor(conversation={"conversation_id": "c1", "user_id": "obj-cfo", "turn_count": 1, "summary": None,
+                                   "summary_through_turn": 0}, turns=[earlier],
+                     memory={"user_id": "obj-cfo", "frequent_entities": json.dumps([{"entity": "100", "count": 12}]),
+                             "default_entity": "100", "default_period": None, "recent_window_size": 30})
+    question = "How many accounts are pending closure for Feb 25?"
+    s, r = fast_scripts(question, COUNT_SQL)
+    svc, sql_p, _ = service_for(kb, ex, sql_script=s, resp_script=r)
+    await svc.chat(question, Identity(user_id="obj-cfo"), conversation_id="c1")
+    await svc.writer.flush()
+    for call in sql_p.calls[:2]:
+        text = call["messages"][0].text
+        assert "User habit" not in text and ALL_ENTITIES_HINT not in text
 
 
 async def test_service_applies_hint_and_adds_assumed_notice(kb):
@@ -230,9 +293,10 @@ async def test_service_applies_hint_and_adds_assumed_notice(kb):
     await svc.writer.flush()
     assert "User habit (hint only)" in sql_p.calls[0]["messages"][0].text  # supervisor
     assert "User habit (hint only)" in sql_p.calls[1]["messages"][0].text  # fast path
-    assert env.debug.filters == {"entities": ["100"], "periods": ["Feb 25"]}
-    assert env.notices[0].startswith("I assumed 100, the entity you usually ask about")
+    stored = {"entities": ["100"], "periods": ["Feb 25"], "assumed_entities": ["100"]}
+    assert env.debug.filters == stored
+    assert env.notices[0].startswith("This answer covers only 100, the company you usually ask about")
     final = ex.merges("finance_chat_messages")[-1][1]
-    assert json.loads(final["r0_plan"]) == {"entities": ["100"], "periods": ["Feb 25"]}
+    assert json.loads(final["r0_plan"]) == stored
     mem_row = ex.merges("finance_chat_user_memory")[0][1]
     assert mem_row["r0_default_entity"] == "100" and mem_row["r0_frequent_kpis"] is None

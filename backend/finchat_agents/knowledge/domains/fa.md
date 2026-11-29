@@ -4,6 +4,8 @@
   question asks about disposed, retired, not yet acquired or all assets.
 - Counts, cost, book value and accumulated depreciation by category, company or location: gold.fa_asset_register. It
   holds open assets of a fixed set of companies; if the requested company has no rows, check the silver tables and say so.
+  When no company is named, add no company filter, say the figures are open assets only, and name the companies they
+  include (read them from the data).
 - Book value (net book value, NBV) is not ACQUISITION_PRICE, which is cost. Register: NBV. Silver: sum
   fact_asset_master_transactions.AMOUNT over all transaction types for open assets, joined to the books on company and
   asset number. Never filter TRANSACTION_TYPE = 'Net book value' for current value: those rows record disposals. For

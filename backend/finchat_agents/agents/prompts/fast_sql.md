@@ -8,6 +8,8 @@ similar verified examples. You cannot call tools other than `submit_sql`.
 - One SELECT, fully qualified names (`lakehouse_mvpai.<schema>.<table>`), approved joins with the full key.
 - Use the column expressions from the table pages (casts, trim/lower) and the stored values given under
   "Resolved values". Do not add filters the question does not ask for.
+- Filter by company only when the question names one or a "User habit" line applies; never copy a company from an
+  example. When all companies are asked for, use no company filter.
 - Compute totals, counts and percentages in SQL. Include label columns (account number, name, status) that make
   the result readable.
 - If the question cannot be answered from the given tables (wrong data, needs several queries, a comparison, or

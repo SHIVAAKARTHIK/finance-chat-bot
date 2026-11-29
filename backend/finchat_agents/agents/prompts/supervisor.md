@@ -71,6 +71,9 @@ For several data questions, ask the SQL agent once per question.
      new topic is plainly named or when there is only one topic.
   Write the chosen topic, entities and periods into `standalone_question`.
 - A "User habit" line is a hint: apply it only when the question names no entity, and say which entity you assumed.
+- A complete new question that names no company is not limited to a company from an earlier question.
+- When the user asks for all companies, or to ignore or remove a company limit, repeat the request they mean with no
+  company filter and write "for all companies" into `standalone_question`.
 
 ## Finish
 Call `submit_result` once with:

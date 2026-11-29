@@ -16,7 +16,8 @@ from ..guardrails.audit import log_decision, log_request
 from ..guardrails.input_checks.redact import redact_question, redaction_notice
 from ..memory.context import select_recent, topic_label, topic_states
 from ..memory.summary import ConversationSummarizer, TurnRecord, fallback_seed, needs_summary, turns_from_rows
-from ..memory.user_memory import UserMemory, assumed_entity_notice, build_memory, memory_hint, memory_row
+from ..memory.user_memory import (ALL_ENTITIES_HINT, UserMemory, asks_all_entities, build_memory, company_scope_notice,
+                                  memory_hint, memory_row, unnamed_entities)
 from ..storage.aiops import AiopsStore, utcnow
 from ..storage.records import conversation_row, final_message_row, processing_message_row
 from ..storage.trace_sink import AiopsTraceSink
@@ -211,7 +212,11 @@ class ChatService:
         context_ms, context_ended = (time.monotonic() - t0) * 1000, utcnow()
         if self.question_limit > 0 and not loaded.is_new and loaded.turn_count >= self.question_limit:
             loaded = self._rollover(loaded)
-        loaded.context.user_hint = memory_hint(mem)
+        # The usual company is not applied once the user has asked for all companies in this chat (until it is cleared).
+        asks_all = asks_all_entities(message)
+        if asks_all or any(asks_all_entities(t.question) for t in loaded.all_turns):
+            mem = None
+        loaded.context.user_hint = ALL_ENTITIES_HINT if asks_all else memory_hint(mem)
 
         conv_id = loaded.conversation_id
         turn_index = loaded.turn_count + 1
@@ -239,9 +244,12 @@ class ChatService:
                                              extra_sinks=sinks)
         env.debug.context_ms = round(context_ms, 1)
 
-        assumed = assumed_entity_notice(mem, env.debug.filters.get("entities", []), message)
+        used = env.debug.filters.get("entities", [])
+        scope = company_scope_notice(mem, used, message)
+        if added := unnamed_entities(used, message):
+            env.debug.filters["assumed_entities"] = added  # stored with the answer; user memory does not count these
         env.notices = [*([redaction_notice(removed)] if removed else []), *loaded.notices,
-                       *([assumed] if assumed else []), *env.notices]
+                       *([scope] if scope else []), *env.notices]
         if self.question_limit > 0 and turn_index >= self.question_limit:
             env.notices.append(limit_reached_notice(self.question_limit))
 
