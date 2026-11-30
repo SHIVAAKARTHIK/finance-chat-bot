@@ -5,7 +5,7 @@ layer: gold
 domain: fa
 type: view
 status: active
-purpose: Depreciation journal lines by asset with workflow status. For statuses and counts, not amounts.
+purpose: Depreciation workbench view. Not used for answers.
 grain: one row per JOURNAL_ID + ASSET_ID (one asset in a depreciation journal)
 primary_key:
 - JOURNAL_ID
@@ -21,14 +21,21 @@ built_from:
 - dim_fixed_asset_books
 - fact_asset_journal
 - fact_asset_master_transactions
-known_issues: []
+known_issues:
+- code: unreliable
+  note: it mixes journal lines between companies that share asset numbers, and its depreciation amount is multiplied by its
+    joins.
 proposed_fields:
 - grain
 - primary_key
 reviewed:
+- known_issues
 - no_sum_columns
 - purpose
+- superseded_by
 - synonyms
+superseded_by:
+- silver.fact_asset_journal
 no_sum_columns:
 - MONTHLY_DEPRECIATION
 ---
@@ -93,5 +100,5 @@ no_sum_columns:
 
 ## Notes
 
-- Never total MONTHLY_DEPRECIATION: use fa_monthly_depreciation_trend or fact_asset_journal.
-- No date column: it cannot be filtered by period.
+- Not used: amounts are in fa_monthly_depreciation_trend, statuses and counts in fact_asset_journal.
+- Remove the flag only after the view joins on company and its totals match the journal.

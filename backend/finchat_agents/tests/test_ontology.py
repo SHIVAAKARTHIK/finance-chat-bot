@@ -147,6 +147,100 @@ def test_a_book_value_question_without_a_company_is_not_shown_a_company_filter(k
     assert "name the companies they" in kb.notes_for(["fa"])
 
 
+def test_fixed_asset_totals_without_a_company_use_the_books_matched_by_company_and_asset(kb):
+    question = "What is the total book value of fixed assets by asset class?"
+    tables = kb.candidate_tables(question, ["*"], k=3)
+    assert {"silver.dim_fixed_asset_books", "silver.fact_asset_master_transactions"} <= set(tables)
+    for name in ("fa_book_value_by_category", "fa_asset_count_by_category", "fa_assets_by_status"):
+        example = next(e for e in kb.examples if e.id == name)
+        assert "gold." not in example.sql
+    book_value = next(e for e in kb.examples if e.id == "fa_book_value_by_category")
+    assert "t.ENTITY_ID = b.DATA_AREA_ID AND t.ASSET_ID = b.FIXED_ASSET_NUMBER" in book_value.sql
+    assert "MAX(TRY_CAST(b.ACQUISITION_PRICE" in book_value.sql and "journal_currencies" in book_value.sql
+    assert "register holds open assets of only some companies" in kb.notes_for(["fa"])
+
+
+def test_disposals_and_depreciation_statuses_come_from_the_asset_journal(kb):
+    assert concept(kb, "disposal").table == "silver.fact_asset_journal"
+    question = "How many fixed assets were disposed each month?"
+    tables = kb.candidate_tables(question, ["*"], k=3)
+    assert tables[0] == "silver.fact_asset_journal"
+    assert kb.concepts_for(question, ["*"], tables)[0][0].id == "disposal"
+    states = {s.name: s.condition for s in concept(kb, "asset_journal").states}
+    assert states["approved asset journal lines not posted"] == "IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'Approved'"
+    for name in ("fa_disposals_by_month", "fa_depreciation_by_status"):
+        sql = next(e for e in kb.examples if e.id == name).sql
+        assert "DATA_AREA_ID AS company" in sql and "workbench" not in sql
+
+
+def test_useful_life_and_remaining_life_are_separate(kb):
+    fields = {f.name: f.columns for f in concept(kb, "fixed_asset").fields}
+    assert fields["useful life"] == ["USEFUL_LIFE"] and fields["remaining life"] == ["REMAINING_LIFE"]
+
+
+def test_reconciliation_amounts_are_added_across_companies_only_in_the_common_currency(kb):
+    measures = {m.name: m for m in concept(kb, "reconciliation").measures}
+    for name, m in measures.items():
+        if name == "number of reconciliations":
+            continue
+        if name.endswith("across companies"):
+            assert "_ENGAGEMENT" in m.expression and m.within == "one period", name
+        else:
+            assert "_ENGAGEMENT" not in m.expression and m.within == "one period and one company", name
+    items = {m.name: m.within for m in concept(kb, "reconciling_item").measures if m.within}
+    assert items == {"reconciling item amount": "one period and one company",
+                     "original currency amount": "one period and one currency"}
+    notes = " ".join(kb.notes_for(["recon"]).split())
+    assert "Never add AMOUNT across companies" in notes and "*_ENGAGEMENT" in notes and "no due date" in notes
+    sql = next(e for e in kb.examples if e.id == "adra_difference_all_companies_latest").sql
+    assert "UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS" in sql and "LEFT JOIN lakehouse_mvpai.silver.adra_legal" in sql
+    assert "PERIOD_NAME) = '" not in sql and "ENTITY_CODE" not in sql  # no period or company typed in
+
+
+def test_reconciliation_statuses_and_differences_have_their_own_conditions(kb):
+    states = {s.name: s.condition for s in concept(kb, "reconciliation").states}
+    assert states["reviewed ok status"].endswith("= 'reviewed - ok'")
+    assert states["reconciliation with a difference"].endswith("<> 0")
+    assert states["finalized"] != states["approved status"]
+    question = "How many unreconciled accounts are there?"
+    chosen = kb.concepts_for(question, ["*"], kb.candidate_tables(question, ["*"], k=3))
+    assert chosen[0][0].id == "reconciliation" and "reconciliation with a difference" in chosen[0][1]
+
+
+def test_subledger_amounts_name_their_currency_and_zero_totals_are_explained(kb):
+    measures = {m.name: m for m in concept(kb, "subledger_journal_line").measures}
+    assert measures["functional amount"].within == "one functional currency"
+    assert measures["subledger transaction amount"].within == "one transaction currency"
+    for m in concept(kb, "subledger_matching").measures:
+        if "line count" not in m.name:
+            assert m.expression.startswith("SUM(ABS(") and m.within == "one company", m.name
+    notes = " ".join(kb.notes_for(["subledger"]).split())
+    assert "Signed totals cancel" in notes and "no posted status" in notes
+    assert "amounts are not populated" not in notes
+    assert "no net total across companies" in " ".join(kb.notes_for(["cash"]).split())
+
+
+def test_running_balances_are_taken_for_one_posting_month(kb):
+    for cid in ("loss_ultimates", "subledger_balance"):
+        for m in concept(kb, cid).measures:
+            if m.name != "month to date movement":
+                assert m.within.startswith("one posting month"), (cid, m.name)
+    sql = next(e for e in kb.examples if e.id == "ultimates_latest_month").sql
+    assert "MAX(Posting_Year * 100 + Posting_Month)" in sql
+
+
+@pytest.mark.parametrize("question, concept_id", [
+    ("Show IBNR and ultimate losses", "loss_ultimates"),
+    ("How many journal entries were manual versus automated?", "close_journal_entry"),
+    ("What is the year to date subledger summary balance?", "subledger_balance"),
+])
+def test_new_fynapse_and_close_terms_are_found(kb, question, concept_id):
+    """Shown to the agents; a longer ledger term in the same question may be listed before it."""
+    tables = kb.candidate_tables(question, ["*"], k=3)
+    assert concept_id in [c.id for c, _ in kb.concepts_for(question, ["*"], tables)][:2], tables
+    assert kb.ontology and concept(kb, concept_id).table in tables
+
+
 def test_a_shorter_term_inside_a_longer_one_does_not_bring_another_area(kb):
     question = "Show cash reconciliation breaks by company"
     tables = kb.candidate_tables(question, ["*"], k=3)

@@ -117,3 +117,7 @@ Ultimates analysis (Incurred Loss/LAE, IBNR Loss/LAE, Ultimates) on LTD balances
 ## Empty columns
 
 Empty in every row: `Treaty_Business_Type`. Do not filter or group on them.
+
+## Notes
+
+- Amounts are life to date balances: take one posting month and never add months together.

@@ -4,10 +4,13 @@ concepts:
     name: fixed asset
     domain: fa
     table: gold.fa_asset_register
-    means: A current fixed asset (its asset book is open). The register is the source for counts, cost and book value.
-    synonyms: [asset, asset register, current asset register]
+    means: >-
+      A current fixed asset (its asset book is open). The register holds only some companies: use it for one company it
+      holds. For all companies use the asset books with their transactions.
+    synonyms: [asset, capital asset, asset register, current asset register]
     relations:
-      - {to: asset_book, means: has asset books, note: The register is built from the books}
+      - {to: asset_book, means: has asset books, note: "The books hold every company; use them with the transactions when no single company is named"}
+      - {to: asset_transaction, means: is valued by its transactions, note: "For all companies, total the transactions per company and asset, then join the open books"}
     measures:
       - name: asset count
         synonyms: [number of assets, how many assets, count of fixed assets]
@@ -18,7 +21,7 @@ concepts:
         means: Acquisition cost of current assets. Cost is not book value.
         expression: SUM(COST)
       - name: NBV
-        synonyms: [net book value, book value]
+        synonyms: [net book value, book value, carrying value]
         means: Cost less accumulated depreciation.
         expression: SUM(NBV)
       - name: accumulated depreciation
@@ -28,7 +31,8 @@ concepts:
     fields:
       - {name: asset category, synonyms: [asset class, asset group, category], means: "The fixed asset group.", columns: [CATEGORY]}
       - {name: asset location, synonyms: [location], means: "Where the asset is.", columns: [LOCATION]}
-      - {name: useful life, synonyms: [service life, remaining life], means: "Text columns; cast before calculating.", columns: [USEFUL_LIFE, REMAINING_LIFE]}
+      - {name: useful life, synonyms: [service life, depreciable life], means: "Service life of the asset; text, cast before calculating.", columns: [USEFUL_LIFE]}
+      - {name: remaining life, synonyms: [periods remaining], means: "Depreciation periods still to run; text, and not the same unit as useful life.", columns: [REMAINING_LIFE]}
 
   - id: asset_book
     name: asset book
@@ -45,7 +49,7 @@ concepts:
         means: Current, active assets.
         condition: STATUS = 'Open'
       - name: not financially activated
-        synonyms: [not activated, no acquisition, not yet acquired]
+        synonyms: [not activated, no acquisition, not yet acquired, ready to capitalize, ready to be capitalized, awaiting capitalization]
         means: Set up but not yet acquired.
         condition: STATUS = 'NoAcquisition'
       - name: inactive assets
@@ -55,7 +59,7 @@ concepts:
     measures:
       - name: acquisition price in the books
         synonyms: [acquisition price, cost of all assets]
-        means: Acquisition cost for any status, after the duplicate check.
+        means: Acquisition cost for any status.
         expression: SUM(TRY_CAST(ACQUISITION_PRICE AS DECIMAL(38,2)))
     fields:
       - {name: asset status, synonyms: [book status], means: "The status of the asset in the book.", columns: [STATUS]}
@@ -83,6 +87,10 @@ concepts:
         synonyms: [transaction amount by type]
         means: Amount of the chosen transaction types. Over all types and open assets only it is the book value.
         expression: SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))
+      - name: gain or loss on disposal
+        synonyms: [disposal gain or loss, gain on disposal, loss on disposal]
+        means: Profit or loss of sold and scrapped assets.
+        expression: SUM(CASE WHEN TRANSACTION_TYPE = 'Profit/Loss' AND STATUS IN ('Sold', 'Scrapped') THEN TRY_CAST(AMOUNT AS DECIMAL(38,2)) END)
     fields:
       - {name: asset transaction type, synonyms: [movement type], means: "'Net book value' rows record disposals, not current value.", columns: [TRANSACTION_TYPE]}
       - {name: asset posting date, synonyms: [posted on], means: "The date for period filters.", columns: [POSTING_DATE]}
@@ -91,8 +99,8 @@ concepts:
     name: asset journal line
     domain: fa
     table: silver.fact_asset_journal
-    means: A fixed asset journal line with its approval and posting status.
-    synonyms: [asset journal, fixed asset journal]
+    means: A fixed asset journal line with its approval and posting status. The source for depreciation and disposal statuses.
+    synonyms: [asset journal, fixed asset journal, depreciation journal, depreciation status, depreciation workflow]
     relations:
       - {to: asset_record, means: books against an asset, note: "Join on REPLACE(ACCOUNT_DISPLAY_VALUE, '\\\\', '') = FIXED_ASSET_NUMBER in the same company"}
     states:
@@ -104,8 +112,30 @@ concepts:
         synonyms: [not posted, draft journal lines]
         means: Not yet posted.
         condition: IS_POSTED = 'No'
+      - name: scheduled asset journal lines
+        synonyms: [scheduled depreciation, depreciation not submitted]
+        means: Status Scheduled, not yet submitted for approval.
+        condition: IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'NotSubmitted'
+      - name: asset journal lines pending approval
+        synonyms: [depreciation pending approval]
+        means: Status Pending Approval.
+        condition: IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'PendingApproval'
+      - name: approved asset journal lines not posted
+        synonyms: [depreciation not posted, approved depreciation not posted]
+        means: Status Not Posted, approved but not yet in the ledger.
+        condition: IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'Approved'
+      - name: approved and posted asset journal lines
+        synonyms: [approved and posted depreciation]
+        means: Status Posted.
+        condition: IS_POSTED = 'Yes' AND WORKFLOW_APPROVAL_STATUS = 'Approved'
+    measures:
+      - name: asset journal line count
+        synonyms: [number of depreciation lines, depreciation journal lines]
+        means: Journal lines, not assets; filter the transaction type.
+        expression: COUNT(*)
     fields:
       - {name: approval status, synonyms: [workflow approval], means: "Where the line is in approval.", columns: [WORKFLOW_APPROVAL_STATUS]}
+      - {name: asset journal transaction type, synonyms: [asset journal type], means: "Acquisition, depreciation, sale or scrap.", columns: [TRANSACTION_TYPE]}
 
   - id: depreciation_month
     name: monthly depreciation
@@ -124,25 +154,31 @@ concepts:
   - id: disposal
     name: asset disposal
     domain: fa
-    table: gold.disposal_workbench
-    means: The sale or scrapping of an asset, with its workflow status.
+    table: silver.fact_asset_journal
+    means: The sale or scrapping of an asset, taken from the asset journal with its approval and posting status.
     synonyms: [disposals, asset sales, scrapped assets, retirement]
     relations:
       - {to: fixed_asset, means: removes an asset, note: Disposed assets are no longer in the register}
+      - {to: asset_record, means: is for an asset, note: "Join on REPLACE(ACCOUNT_DISPLAY_VALUE, '\\\\', '') = FIXED_ASSET_NUMBER in the same company"}
+      - {to: asset_transaction, means: has its gain or loss in, note: Match company and asset number}
     states:
+      - name: disposal journal lines
+        synonyms: [disposal entries]
+        means: Sales and scraps at any status.
+        condition: TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap')
       - name: completed disposals
         synonyms: [disposal completed]
-        means: Disposals that are finished.
-        condition: STATUS = 'Completed'
+        means: Disposals that are approved and posted.
+        condition: TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap') AND IS_POSTED = 'Yes' AND WORKFLOW_APPROVAL_STATUS = 'Approved'
     measures:
       - name: disposed asset count
         synonyms: [number of disposals, how many disposals, how many assets disposed]
-        means: Distinct assets.
-        expression: COUNT(DISTINCT ASSET_ID)
+        means: Distinct assets, counted with their company.
+        expression: COUNT(DISTINCT CASE WHEN TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap') THEN struct(DATA_AREA_ID, ACCOUNT_DISPLAY_VALUE) END)
       - name: sale value
         synonyms: [disposal proceeds]
-        means: Proceeds from disposals.
-        expression: SUM(SALE_VALUE)
+        means: Proceeds from sales, debit plus credit of the sale lines.
+        expression: SUM(CASE WHEN TRANSACTION_TYPE = 'DisposalSale' THEN TRY_CAST(DEBIT_AMOUNT AS DECIMAL(38,2)) + TRY_CAST(CREDIT_AMOUNT AS DECIMAL(38,2)) END)
     fields:
-      - {name: disposal type, synonyms: [sale or scrap], means: "Sale or scrap.", columns: [DISPOSAL_TYPE]}
-      - {name: disposal date, synonyms: [request date], means: "The date for period filters.", columns: [REQUEST_DATE]}
+      - {name: disposal type, synonyms: [sale or scrap], means: "Sale or scrap.", columns: [TRANSACTION_TYPE]}
+      - {name: disposal date, synonyms: [disposed on], means: "Journal date as text, used for period filters.", columns: [TRANS_DATE]}

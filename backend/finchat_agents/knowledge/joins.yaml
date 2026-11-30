@@ -67,7 +67,7 @@ joins:
     keys: [[DATA_AREA_ID, DATA_AREA_ID], [FIXED_ASSET_NUMBER, FIXED_ASSET_NUMBER]]
     cardinality: many_to_one
     status: approved
-    note: Both tables have duplicate loads; check duplicates before trusting counts after the join.
+    note: The asset master may hold duplicate loads; check duplicates before trusting counts after the join.
 
   - id: asset_transaction_to_asset
     from: silver.fact_asset_master_transactions
@@ -75,7 +75,7 @@ joins:
     keys: [[ENTITY_ID, DATA_AREA_ID], [ASSET_ID, FIXED_ASSET_NUMBER]]
     cardinality: many_to_one
     status: approved
-    note: Both tables have duplicate loads; check duplicates before trusting sums after the join.
+    note: The asset master may hold duplicate loads; check duplicates before trusting sums after the join.
 
   - id: asset_book_to_asset_transaction
     from: silver.dim_fixed_asset_books

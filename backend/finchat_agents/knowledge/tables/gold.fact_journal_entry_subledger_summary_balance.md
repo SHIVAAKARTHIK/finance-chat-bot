@@ -61,10 +61,10 @@ reviewed: false
 | `JL_POSTING_MONTH` | int |  |  | `JL_POSTING_MONTH` |
 | `JL_POSTING_YEAR` | int |  |  | `JL_POSTING_YEAR` |
 | `JL_POSTING_QUARTER` | decimal |  |  | `JL_POSTING_QUARTER` |
-| `MTD_AMOUNT` | decimal |  |  | `MTD_AMOUNT` |
-| `QTD_AMOUNT` | decimal |  |  | `QTD_AMOUNT` |
-| `YTD_AMOUNT` | decimal |  |  | `YTD_AMOUNT` |
-| `LTD_AMOUNT` | decimal |  |  | `LTD_AMOUNT` |
+| `MTD_AMOUNT` | decimal | Movement of the posting month, transaction amounts. |  | `MTD_AMOUNT` |
+| `QTD_AMOUNT` | decimal | Running total within the quarter: take one posting month. |  | `QTD_AMOUNT` |
+| `YTD_AMOUNT` | decimal | Running total within the year: take one posting month. |  | `YTD_AMOUNT` |
+| `LTD_AMOUNT` | decimal | Running total of all months: take one posting month. |  | `LTD_AMOUNT` |
 
 ## Values
 
@@ -229,3 +229,9 @@ reviewed: false
 
 **JL_POSTING_QUARTER**
 - `1`
+
+## Notes
+
+- Posting month, quarter and year come from the journal CORE_DATE.
+- 'NVS' in a dimension means no value.
+- No currency column: if the journals hold more than one transaction currency, use the journals.

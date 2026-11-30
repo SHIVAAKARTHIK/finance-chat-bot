@@ -5,7 +5,7 @@ layer: gold
 domain: subledger
 type: view
 status: active
-purpose: Fynapse subledger journal lines enriched with policy; claim; business and accounting dimensions.
+purpose: Fynapse subledger journal lines, a direct copy of silver fact_fynapse_slr_journals with the same rows and columns.
 grain: one row per JOURNAL_LINE_ID (one Fynapse journal line)
 primary_key:
 - JOURNAL_LINE_ID
@@ -23,7 +23,8 @@ known_issues: []
 proposed_fields:
 - grain
 - primary_key
-reviewed: false
+reviewed:
+- purpose
 ---
 
 # vw_fact_fynapse_slr_journals

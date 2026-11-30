@@ -113,12 +113,18 @@ def test_a_join_used_to_filter_or_label_is_allowed_and_noted(kb):
 
 
 def test_summing_a_repeated_column_is_refused(kb):
-    t = "lakehouse_mvpai.gold.depreciation_workbench"
-    for sql in (f"SELECT SUM(MONTHLY_DEPRECIATION) FROM {t}",
-                f"WITH x AS (SELECT MONTHLY_DEPRECIATION FROM {t}) SELECT AVG(x.MONTHLY_DEPRECIATION) FROM x"):
+    t = "lakehouse_mvpai.gold.capitalization_workbench"
+    for sql in (f"SELECT SUM(AMOUNT) FROM {t}", f"WITH x AS (SELECT AMOUNT FROM {t}) SELECT AVG(x.AMOUNT) FROM x"):
         with pytest.raises(GuardError, match="Do not sum or average"):
             guard_sql(sql, kb, ALL, 100)
-    guard_sql(f"SELECT STATUS, COUNT(*) FROM {t} GROUP BY STATUS", kb, ALL, 100)
+    guard_sql(f"SELECT LEGAL_ENTITY, COUNT(DISTINCT ASSET_ID) FROM {t} GROUP BY LEGAL_ENTITY", kb, ALL, 100)
+
+
+@pytest.mark.parametrize("view", ["depreciation_workbench", "disposal_workbench", "fa_disposal_trends"])
+def test_views_that_mix_companies_are_refused_and_point_to_the_journal(kb, view):
+    with pytest.raises(GuardError, match="not reliable.*Query lakehouse_mvpai.silver.fact_asset_journal"):
+        guard_sql(f"SELECT COUNT(*) FROM lakehouse_mvpai.gold.{view}", kb, ALL, 100)
+    assert f"gold.{view}" not in kb.searchable()
 
 
 @pytest.mark.parametrize("table, bad, good", [

@@ -7,6 +7,7 @@ import pytest
 from sqlglot import exp, parse_one
 
 from finchat_agents.knowledge.loader import KNOWLEDGE_DIR, Knowledge, KnowledgeError, parse_glossary
+from finchat_agents.knowledge.page import is_sample_amount_or_date, parse_values, without_sample_data
 
 
 @pytest.fixture(scope="module")
@@ -50,8 +51,9 @@ def test_expected_domains(kb):
 
 
 def test_known_issues_flags(kb):
-    for name in ("dim_fixed_asset_books", "dim_fixed_assets", "fact_asset_master_transactions"):
-        assert kb.resolve_table(name).meta.has_issue("duplicates")
+    assert kb.resolve_table("dim_fixed_assets").meta.has_issue("duplicates")
+    for name in ("dim_fixed_asset_books", "fact_asset_master_transactions"):  # checked: no duplicates
+        assert not kb.resolve_table(name).meta.has_issue("duplicates")
     assert kb.resolve_table("fact_fynapse_slr_journals").meta.has_issue("entity_values_changing")
     assert kb.resolve_table("adra_account_facts").meta.has_issue("orphans")
 
@@ -97,6 +99,47 @@ def test_generated_pages_hide_entity_and_key_values(kb):
 @pytest.mark.parametrize("path", _knowledge_files(), ids=lambda p: p.name)
 def test_no_kpi_content(path: Path):
     assert not re.search(r"\bkpi", _hand_written_text(path), re.I), path.name
+
+
+@pytest.mark.parametrize("column, column_type, value", [
+    ("AMOUNT", "double", "12"), ("BALANCE", "string", "-2500"), ("SALES_VALUE", "string", "700"),
+    ("NET_PRICE", "string", "3"), ("SOMETHING", "string", "1234.50"), ("CREATED", "timestamp", "x"),
+    ("LAST_RUN_DATE", "string", "1999-01-31 12:00:00"), ("PERIOD_NAME", "string", "Jan 99"),
+    ("NOTE", "string", "Posted from 1/2/1999"), ("FISCAL_YEAR", "string", "1999"),
+])
+def test_sample_amounts_and_dates_are_recognised(column, column_type, value):
+    assert is_sample_amount_or_date(column, column_type, value)
+
+
+@pytest.mark.parametrize("column, value", [
+    ("STATUS", "Open"), ("ACCOUNT_NUMBER", "123456"), ("TRANSACTION_TYPE", "Depreciation"), ("IS_POSTED", "No"),
+    ("CURRENCY_CODE", "USD"), ("MAIN_ACCOUNT", "200100"), ("RISK_RATING", "3"), ("DESCRIPTION", "May be reversed"),
+    ("COST_CENTER", "42"), ("TIME_ZONE", "UTCMINUS0800"), ("ACCOUNT_NUMBER", "100200"), ("PERIOD_STATUS", "Open"),
+])
+def test_statuses_and_codes_are_kept(column, value):
+    assert not is_sample_amount_or_date(column, "string", value)
+
+
+def test_agents_never_see_sample_amounts_or_dates(kb):
+    kept = 0
+    for tid, page in kb.tables.items():
+        types = {c.name: c.type for c in page.columns}
+        section = re.search(r"(?ms)^## Values\n(.*?)(?=^## |\Z)", page.body)
+        shown = parse_values(section.group(1)) if section else {}
+        for column, items in shown.items():
+            kept += len(items)
+            bad = [v for v, _ in items if is_sample_amount_or_date(column, types.get(column, "string"), v)]
+            assert not bad, f"{tid}.{column}: {bad[:3]}"
+        for c in page.columns:
+            assert not [v for v in c.values if is_sample_amount_or_date(c.name, c.type, v)], f"{tid}.{c.name}"
+    assert kept > 500  # statuses and categories are still there
+
+
+def test_removing_samples_keeps_the_rest_of_the_page():
+    body = ("# t\n\n## Values\n\n**STATUS**\n- `Open`: active\n\n**AMOUNT**\n- `10`\n\n## Notes\n\n- keep me")
+    text = without_sample_data(body, {"STATUS": "string", "AMOUNT": "decimal"})
+    assert "- `Open`: active" in text and "AMOUNT" not in text and "## Notes\n\n- keep me" in text
+    assert "## Values" not in without_sample_data("# t\n\n## Values\n\n**AMOUNT**\n- `10`", {"AMOUNT": "decimal"})
 
 
 def test_joins_reference_known_tables_and_columns(kb):
@@ -199,7 +242,7 @@ GOLD_CASES = [
     ("Show liquid investment balances by asset", {"gold.mc_liquidity"}),
     ("Does the cash in the subledger reconcile to the general ledger by month?", {"gold.vw_cash_reconciliation"}),
     ("What is the net book value of each fixed asset in the asset register?", {"gold.fa_asset_register"}),
-    ("How many fixed assets were disposed each month?", {"gold.fa_disposal_trends", "gold.disposal_workbench"}),
+    ("How many fixed assets were disposed each month?", {"silver.fact_asset_journal"}),
     ("What is the monthly depreciation total?", {"gold.fa_monthly_depreciation_trend"}),
     ("Which fixed assets are ready to be capitalized?", {"gold.capitalization_workbench"}),
     ("Show the balance sheet by entity and account", {"gold.vw_balance_sheet", "gold.vw_balance_sheet_logistics"}),
@@ -283,7 +326,8 @@ def test_invalid_page_is_reported(tmp_path):
 def test_superseded_copies_point_to_adra_and_are_not_searchable(kb):
     replaced = {t: p for t, p in kb.tables.items() if p.meta.superseded_by}
     unreliable = {t for t, p in replaced.items() if p.meta.has_issue("unreliable")}
-    assert unreliable == {"gold.fa_disposal_trends"} and not unreliable & kb.searchable()
+    assert unreliable == {"gold.fa_disposal_trends", "gold.depreciation_workbench", "gold.disposal_workbench"}
+    assert not unreliable & kb.searchable()
     copies = {t: p for t, p in replaced.items() if t not in unreliable}
     assert len(copies) == 11 and all(t.split(".")[1].startswith(("manage_close_", "vw_manage_close_task")) for t in copies)
     assert all(target.split(".")[1].startswith("adra_") for p in copies.values() for target in p.meta.superseded_by)

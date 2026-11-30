@@ -24,11 +24,11 @@ synonyms:
 - disposals
 - retirements
 - asset movements
-known_issues:
-- code: duplicates
-  note: The source has been loaded more than once before. HASH_KEY cannot detect the duplicate loads; check for repeated business
-    rows (ENTITY_ID, ASSET_ID, TRANSACTION_TYPE, BOOK_TYPE, POSTING_DATE, AMOUNT) before summing, warn the user, and deduplicate
-    only if the answer says so.
+- book value
+- net book value
+- carrying value
+- gain or loss on disposal
+known_issues: []
 reviewed: true
 proposed_fields: []
 ---
@@ -44,7 +44,7 @@ amount and posting date.
 
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
-| `HASH_KEY` | string | Technical row key (does not detect duplicate loads). |  | `HASH_KEY` |
+| `HASH_KEY` | string | Technical row key. |  | `HASH_KEY` |
 | `ENTITY_ID` | string | Company (data area) of the asset. This is the entity column. | company, entity, data area | `ENTITY_ID` |
 | `ASSET_ID` | string | Asset number (joins to dim_fixed_assets.FIXED_ASSET_NUMBER with ENTITY_ID). | asset id, asset number, asset | `ASSET_ID` |
 | `TRANSACTION_TYPE` | string | Transaction type (acquisition, depreciation, disposal ...). | transaction type, type | `TRANSACTION_TYPE` |
@@ -205,4 +205,7 @@ Empty in every row: `BASELINE_TREATMENT_CODE`, `CITY`, `COUNTRY_REGION_ID`, `COU
 
 ## Notes
 
-- Transaction workload = row count by TRANSACTION_TYPE (after the duplicate check).
+- Transaction workload = row count by TRANSACTION_TYPE.
+- Book value of open assets = AMOUNT over all transaction types, for books with STATUS 'Open'. For any other question
+  filter the types you mean: some types summarise others.
+- When joining to the asset books, total per company and asset first and take the book's cost once.

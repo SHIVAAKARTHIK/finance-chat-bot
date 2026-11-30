@@ -20,7 +20,8 @@ from sqlglot import exp
 from ..config import PACKAGE_DIR
 from . import ontology as onto
 from .models import Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, TablePage
-from .page import PageFormatError, parse_columns, parse_page, parse_values
+from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, parse_page, parse_values,
+                   without_sample_data)
 from .search import BM25Index, tokenize
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parent
@@ -62,10 +63,12 @@ def _load_page(path: Path) -> TablePage:
     values = parse_values(values_section.content) if values_section else {}
     pii = set(meta.pii_columns)
     columns = [
-        Column(**c, pii=c["name"] in pii, values=[v for v, _ in values.get(c["name"], [])])
+        Column(**c, pii=c["name"] in pii,
+               values=[v for v, _ in values.get(c["name"], []) if not is_sample_amount_or_date(c["name"], c["type"], v)])
         for c in (parse_columns(cols_section.content) if cols_section else [])
     ]
     body = path.read_text(encoding="utf-8").split("\n---", 2)[-1].lstrip("-\n")
+    body = without_sample_data(body, {c.name: c.type for c in columns})  # agents read live data, not old samples
     return TablePage(meta=meta, columns=columns, body=body.strip(), path=str(path))
 
 

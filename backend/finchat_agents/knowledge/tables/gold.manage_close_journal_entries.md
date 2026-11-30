@@ -32,7 +32,7 @@ reviewed: false
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
 | `JOURNAL_ID` | string |  |  | `JOURNAL_ID` |
-| `TYPE` | string |  |  | `TYPE` |
+| `TYPE` | string | Automated (ledger journal name FYNAPSE) or Manual (every other name). |  | `TYPE` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `DESCRIPTION` | string |  |  | `DESCRIPTION` |
 | `AMOUNT` | decimal |  |  | `AMOUNT` |

@@ -155,6 +155,37 @@ examples:
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '561' AND trim(p.PERIOD_NAME) = 'Oct 26'
 
+  - id: adra_difference_all_companies_latest
+    question: What is the total unreconciled difference across all companies in the latest period?
+    tables: [silver.adra_account_facts, silver.adra_period_dimensions, silver.adra_legal_entity_dimensions, silver.adra_engagement_dimensions]
+    verified: false
+    notes: >-
+      Several companies, so the engagement currency columns are added and the currency is named from the data. The company
+      table is a LEFT JOIN, so rows without a company record stay in the total. The latest period is worked out from the
+      rows.
+    sql: |
+      WITH latest AS (
+        SELECT MAX(TRY_CAST(p.PERIOD_END AS TIMESTAMP)) AS period_end
+        FROM lakehouse_mvpai.silver.adra_account_facts f
+        JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+          ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+      )
+      SELECT trim(p.PERIOD_NAME) AS period_name,
+             coalesce(trim(le.ENTITY_NAME), 'no company record') AS company,
+             COUNT(*) AS accounts,
+             SUM(CASE WHEN COALESCE(TRY_CAST(f.UNIDENTIFIED_BALANCE AS DECIMAL(38,2)), 0) <> 0 THEN 1 ELSE 0 END) AS accounts_with_difference,
+             SUM(TRY_CAST(f.UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS AS DECIMAL(38,2))) AS difference_engagement_currency,
+             (SELECT array_join(sort_array(collect_set(trim(EngagementCurrencyCode))), ', ')
+              FROM lakehouse_mvpai.silver.adra_engagement_dimensions) AS engagement_currency
+      FROM lakehouse_mvpai.silver.adra_account_facts f
+      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+        ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+      LEFT JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+        ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
+      WHERE TRY_CAST(p.PERIOD_END AS TIMESTAMP) = (SELECT period_end FROM latest)
+      GROUP BY trim(p.PERIOD_NAME), coalesce(trim(le.ENTITY_NAME), 'no company record')
+      ORDER BY difference_engagement_currency DESC
+
   - id: adra_count_by_status
     question: How many Northwind accounts are in each reconciliation status for Feb 25?
     tables: [silver.adra_account_facts, silver.adra_legal_entity_dimensions, silver.adra_period_dimensions]
@@ -530,13 +561,43 @@ examples:
     question: Show the cash reconciliation breaks by company and status.
     tables: [gold.vw_cash_reconciliation]
     verified: false
-    notes: Show statuses separately; ledger activity without a subledger counterpart is not a break.
+    notes: >-
+      Show statuses separately; ledger activity without a subledger counterpart is not a break. Show each company on its own
+      and do not add variances of different companies.
     sql: |
       SELECT ENTITY AS company, RECON_STATUS, COUNT(*) AS lines, SUM(SLR_VS_GL_VARIANCE) AS variance
       FROM lakehouse_mvpai.gold.vw_cash_reconciliation
       WHERE RECON_STATUS <> 'Matched'
       GROUP BY ENTITY, RECON_STATUS
       ORDER BY ABS(SUM(SLR_VS_GL_VARIANCE)) DESC
+
+  - id: slr_gl_difference_by_company
+    question: How large is the difference between the Fynapse subledger and the general ledger for each company?
+    tables: [gold.vw_slr_gl_reconciliation]
+    verified: false
+    notes: Absolute values per company, because signed debits and credits cancel. Show the matching status separately.
+    sql: |
+      SELECT upper(trim(slr_entity)) AS company, matching_status, COUNT(*) AS account_dates,
+             SUM(ABS(mdp_slr_amount)) AS subledger_amount, SUM(ABS(d365_amount)) AS ledger_amount,
+             SUM(ABS(slr_gl_difference)) AS difference
+      FROM lakehouse_mvpai.gold.vw_slr_gl_reconciliation
+      GROUP BY upper(trim(slr_entity)), matching_status
+      ORDER BY company, difference DESC
+
+  - id: ultimates_latest_month
+    question: What are the incurred losses, IBNR and ultimates by company for the latest posting month?
+    tables: [gold.vw_ultimates_analysis]
+    verified: false
+    notes: Life to date balances, so only the latest posting month is taken; it is worked out from the rows.
+    sql: |
+      SELECT Legal_Entity AS company, Posting_Year, Posting_Month,
+             SUM(Incurred_Loss) AS incurred_loss, SUM(Incurred_LAE) AS incurred_lae,
+             SUM(IBNR_Loss) AS ibnr_loss, SUM(IBNR_LAE) AS ibnr_lae, SUM(Ultimates) AS ultimates
+      FROM lakehouse_mvpai.gold.vw_ultimates_analysis
+      WHERE Posting_Year * 100 + Posting_Month = (
+        SELECT MAX(Posting_Year * 100 + Posting_Month) FROM lakehouse_mvpai.gold.vw_ultimates_analysis)
+      GROUP BY Legal_Entity, Posting_Year, Posting_Month
+      ORDER BY company
 
   - id: gl_result_by_year
     question: What are revenue, expenses and net income by company and fiscal year?
@@ -554,28 +615,47 @@ examples:
 
   - id: fa_book_value_by_category
     question: What is the book value of fixed assets in each asset class?
-    tables: [gold.fa_asset_register]
+    tables: [silver.dim_fixed_asset_books, silver.fact_asset_master_transactions, silver.fact_asset_journal]
     verified: false
     notes: >-
-      Book value is NBV, not acquisition cost. No company was named, so there is no company filter. The register holds only
-      open assets of a fixed set of companies: say so and name the companies the figures include.
+      Book value adds all transaction amounts of open assets; it is not acquisition cost. No company was named, so there is
+      no company filter and the silver tables are used, because the register holds only some companies. Totals are built
+      per company and asset first, with cost taken once. If journal_currencies shows more than one currency, break the
+      result down by company instead of adding them. Name the companies the figures include.
     sql: |
-      SELECT CATEGORY AS asset_class, SUM(NBV) AS book_value, SUM(COST) AS cost,
-             -SUM(CUMULATIVE_DEPRECIATION) AS accumulated_depreciation, COUNT(*) AS assets,
-             array_join(sort_array(collect_set(trim(LEGAL_ENTITY))), ', ') AS companies_included
-      FROM lakehouse_mvpai.gold.fa_asset_register
-      GROUP BY CATEGORY
+      WITH per_asset AS (
+        SELECT b.DATA_AREA_ID AS company, b.FIXED_ASSET_NUMBER AS asset, b.BOOK_ID AS book,
+               MAX(b.FIXED_ASSET_GROUP_ID) AS asset_class,
+               MAX(TRY_CAST(b.ACQUISITION_PRICE AS DECIMAL(38,2))) AS cost,
+               SUM(TRY_CAST(t.AMOUNT AS DECIMAL(38,2))) AS book_value,
+               SUM(CASE WHEN t.TRANSACTION_TYPE IN ('Depreciation', 'Depreciation adjustment')
+                        THEN TRY_CAST(t.AMOUNT AS DECIMAL(38,2)) ELSE 0 END) AS depreciation
+        FROM lakehouse_mvpai.silver.dim_fixed_asset_books b
+        LEFT JOIN lakehouse_mvpai.silver.fact_asset_master_transactions t
+          ON t.ENTITY_ID = b.DATA_AREA_ID AND t.ASSET_ID = b.FIXED_ASSET_NUMBER
+        WHERE b.STATUS = 'Open'
+        GROUP BY b.DATA_AREA_ID, b.FIXED_ASSET_NUMBER, b.BOOK_ID
+      )
+      SELECT asset_class, SUM(book_value) AS book_value, SUM(cost) AS cost,
+             -SUM(depreciation) AS accumulated_depreciation, COUNT(*) AS assets,
+             array_join(sort_array(collect_set(trim(company))), ', ') AS companies_included,
+             (SELECT array_join(sort_array(collect_set(CURRENCY_CODE)), ', ')
+              FROM lakehouse_mvpai.silver.fact_asset_journal) AS journal_currencies
+      FROM per_asset
+      GROUP BY asset_class
       ORDER BY book_value DESC
 
   - id: fa_asset_count_by_category
     question: How many fixed assets does each company have in each asset class?
-    tables: [gold.fa_asset_register]
+    tables: [silver.dim_fixed_asset_books]
     verified: false
-    notes: Current assets only; use the silver asset books when disposed or all assets are asked for.
+    notes: Current assets of every company. The register holds only some companies, so it is not used here.
     sql: |
-      SELECT LEGAL_ENTITY AS company, CATEGORY AS asset_class, COUNT(*) AS assets
-      FROM lakehouse_mvpai.gold.fa_asset_register
-      GROUP BY LEGAL_ENTITY, CATEGORY
+      SELECT DATA_AREA_ID AS company, FIXED_ASSET_GROUP_ID AS asset_class,
+             COUNT(DISTINCT FIXED_ASSET_NUMBER) AS assets
+      FROM lakehouse_mvpai.silver.dim_fixed_asset_books
+      WHERE STATUS = 'Open'
+      GROUP BY DATA_AREA_ID, FIXED_ASSET_GROUP_ID
       ORDER BY company, assets DESC
 
   - id: fa_monthly_depreciation
@@ -591,24 +671,48 @@ examples:
 
   - id: fa_disposals_by_month
     question: How many fixed assets were disposed of each month?
-    tables: [gold.disposal_workbench]
+    tables: [silver.fact_asset_journal]
     verified: false
-    notes: Count distinct assets; the workflow status shows which disposals are completed.
+    notes: >-
+      Assets are counted within their company because asset numbers repeat across companies. The status shows which
+      disposals are completed.
     sql: |
-      SELECT date_format(REQUEST_DATE, 'yyyy-MM') AS month, STATUS, COUNT(DISTINCT ASSET_ID) AS assets
-      FROM lakehouse_mvpai.gold.disposal_workbench
-      GROUP BY date_format(REQUEST_DATE, 'yyyy-MM'), STATUS
-      ORDER BY month
+      SELECT substr(TRANS_DATE, 1, 7) AS month, DATA_AREA_ID AS company, TRANSACTION_TYPE AS disposal_type,
+             CASE WHEN IS_POSTED = 'Yes' AND WORKFLOW_APPROVAL_STATUS = 'Approved' THEN 'Completed'
+                  WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'NotSubmitted' THEN 'Scheduled'
+                  WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'PendingApproval' THEN 'Pending Approval'
+                  WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'Approved' THEN 'Not Posted' END AS status,
+             COUNT(DISTINCT ACCOUNT_DISPLAY_VALUE) AS assets
+      FROM lakehouse_mvpai.silver.fact_asset_journal
+      WHERE TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap')
+      GROUP BY 1, 2, 3, 4
+      ORDER BY month, company
 
-  - id: fa_assets_by_status_with_duplicate_check
+  - id: fa_depreciation_by_status
+    question: How many depreciation journal lines are in each status?
+    tables: [silver.fact_asset_journal]
+    verified: false
+    notes: Counts journal lines, not assets. Status comes from the posted flag and the approval status together.
+    sql: |
+      SELECT DATA_AREA_ID AS company,
+             CASE WHEN IS_POSTED = 'Yes' AND WORKFLOW_APPROVAL_STATUS = 'Approved' THEN 'Posted'
+                  WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'NotSubmitted' THEN 'Scheduled'
+                  WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'PendingApproval' THEN 'Pending Approval'
+                  WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'Approved' THEN 'Not Posted' END AS status,
+             COUNT(*) AS journal_lines
+      FROM lakehouse_mvpai.silver.fact_asset_journal
+      WHERE TRANSACTION_TYPE = 'Depreciation'
+      GROUP BY 1, 2
+      ORDER BY company, status
+
+  - id: fa_assets_by_status
     question: How many fixed assets are there in each status?
     tables: [silver.dim_fixed_asset_books]
-    expected: {text: "Counts per STATUS, with raw rows and deduplicated assets side by side"}
     verified: false
-    notes: Pattern for tables with duplicate loads. Report the raw row count and the deduplicated count, and say which one the answer uses.
+    notes: Every company and status. An asset is counted within its company.
     sql: |
-      SELECT STATUS, COUNT(*) AS book_rows,
-             COUNT(DISTINCT struct(DATA_AREA_ID, FIXED_ASSET_NUMBER, BOOK_ID)) AS distinct_asset_books
+      SELECT STATUS, COUNT(DISTINCT struct(DATA_AREA_ID, FIXED_ASSET_NUMBER)) AS assets,
+             array_join(sort_array(collect_set(trim(DATA_AREA_ID))), ', ') AS companies_included
       FROM lakehouse_mvpai.silver.dim_fixed_asset_books
       GROUP BY STATUS
-      ORDER BY distinct_asset_books DESC
+      ORDER BY assets DESC

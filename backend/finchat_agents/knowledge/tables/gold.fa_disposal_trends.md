@@ -30,7 +30,7 @@ reviewed:
 - superseded_by
 - synonyms
 superseded_by:
-- gold.disposal_workbench
+- silver.fact_asset_journal
 ---
 
 # fa_disposal_trends

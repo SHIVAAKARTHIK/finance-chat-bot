@@ -16,4 +16,6 @@
 - Business summary: filter one posting schema. Statutory schema figures are illustrative: do not present them as real.
   Its month, quarter and year amounts are the same, so it cannot answer a period question.
 - Subsidiary ledger totals cover all time: do not state them for the period shown.
+- Automated close journal entries are those whose ledger journal name is FYNAPSE; every other or missing name is
+  manual. Use gold.manage_close_journal_entries and its TYPE column.
 - Close tasks are not modelled: say so.

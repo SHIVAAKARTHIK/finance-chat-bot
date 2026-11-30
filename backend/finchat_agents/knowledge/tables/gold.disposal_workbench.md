@@ -5,8 +5,7 @@ layer: gold
 domain: fa
 type: view
 status: active
-purpose: Disposal journal lines (sale and scrap) with workflow status, sale value and gain or loss. Use for disposal lists
-  and counts.
+purpose: Disposal workbench view. Not used for answers.
 grain: one row per ASSET_ID (one asset disposal)
 primary_key:
 - ASSET_ID
@@ -25,13 +24,19 @@ built_from:
 - dim_fixed_asset_books
 - fact_asset_journal
 - fact_asset_master_transactions
-known_issues: []
+known_issues:
+- code: unreliable
+  note: it mixes disposals between companies that share asset numbers.
 proposed_fields:
 - grain
 - primary_key
 reviewed:
+- known_issues
 - purpose
+- superseded_by
 - synonyms
+superseded_by:
+- silver.fact_asset_journal
 ---
 
 # disposal_workbench
@@ -135,4 +140,5 @@ reviewed:
 
 ## Notes
 
-- Count disposals as distinct ASSET_ID.
+- Not used: take disposals from fact_asset_journal, gain or loss from fact_asset_master_transactions.
+- Remove the flag only after the view joins on company and its rows match the journal.

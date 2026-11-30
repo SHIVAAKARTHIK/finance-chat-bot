@@ -224,9 +224,9 @@ Also called: cash recon, subledger cash reconciliation.
 | State | missing in subledger | The ledger has the subledger journal but the subledger does not. These are real breaks. | `RECON_STATUS = 'GL Fynapse only - missing in SLR'` |
 | State | matched cash lines | Subledger and ledger agree. | `RECON_STATUS = 'Matched'` |
 | State | ledger only activity | Ledger activity that never has a subledger counterpart. Not a break. | `RECON_STATUS = 'GL non-Fynapse activity'` |
-| Measure | cash variance | Subledger amount minus the subledger-originated ledger amount. | `SUM(SLR_VS_GL_VARIANCE)` |
-| Measure | subledger cash amount | Cash according to the subledger. | `SUM(SLR_AMOUNT)` |
-| Measure | ledger cash amount | Cash according to the ledger, from all journals. | `SUM(GL_TOTAL_AMOUNT)` |
+| Measure | cash variance | Subledger amount minus the subledger-originated ledger amount. | `SUM(SLR_VS_GL_VARIANCE)` within one company |
+| Measure | subledger cash amount | Cash according to the subledger. | `SUM(SLR_AMOUNT)` within one company |
+| Measure | ledger cash amount | Cash according to the ledger, from all journals. | `SUM(GL_TOTAL_AMOUNT)` within one company |
 
 ## fa
 
@@ -240,19 +240,22 @@ flowchart LR
   depreciation_month["monthly depreciation"]
   disposal["asset disposal"]
   fixed_asset -->|"has asset books"| asset_book
+  fixed_asset -->|"is valued by its transactions"| asset_transaction
   asset_book -->|"values an asset"| asset_record
   asset_book -->|"has transactions"| asset_transaction
   asset_transaction -->|"is for an asset"| asset_record
   asset_journal -->|"books against an asset"| asset_record
   disposal -->|"removes an asset"| fixed_asset
+  disposal -->|"is for an asset"| asset_record
+  disposal -->|"has its gain or loss in"| asset_transaction
 ```
 
 ### fixed asset
 
-A current fixed asset (its asset book is open). The register is the source for counts, cost and book value.
+A current fixed asset (its asset book is open). The register holds only some companies: use it for one company it holds. For all companies use the asset books with their transactions.
 
 Held in `gold.fa_asset_register`.
-Also called: asset, asset register, current asset register.
+Also called: asset, capital asset, asset register, current asset register.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
@@ -262,7 +265,8 @@ Also called: asset, asset register, current asset register.
 | Measure | accumulated depreciation | Depreciation to date, stored negative and shown as a positive amount. | `-SUM(CUMULATIVE_DEPRECIATION)` |
 | Field | asset category | The fixed asset group. | `CATEGORY` |
 | Field | asset location | Where the asset is. | `LOCATION` |
-| Field | useful life | Text columns; cast before calculating. | `USEFUL_LIFE`, `REMAINING_LIFE` |
+| Field | useful life | Service life of the asset; text, cast before calculating. | `USEFUL_LIFE` |
+| Field | remaining life | Depreciation periods still to run; text, and not the same unit as useful life. | `REMAINING_LIFE` |
 
 ### asset book
 
@@ -276,7 +280,7 @@ Also called: asset books, valuation book.
 | State | capitalized | Current, active assets. | `STATUS = 'Open'` |
 | State | not financially activated | Set up but not yet acquired. | `STATUS = 'NoAcquisition'` |
 | State | inactive assets | Sold, scrapped or closed. | `STATUS IN ('Sold', 'Scrapped', 'Closed')` |
-| Measure | acquisition price in the books | Acquisition cost for any status, after the duplicate check. | `SUM(TRY_CAST(ACQUISITION_PRICE AS DECIMAL(38,2)))` |
+| Measure | acquisition price in the books | Acquisition cost for any status. | `SUM(TRY_CAST(ACQUISITION_PRICE AS DECIMAL(38,2)))` |
 | Field | asset status | The status of the asset in the book. | `STATUS` |
 | Field | acquisition date | When the asset was acquired. | `ACQUISITION_DATE` |
 
@@ -301,21 +305,28 @@ Also called: asset transactions, fixed asset transaction, asset movements.
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
 | Measure | asset transaction amount | Amount of the chosen transaction types. Over all types and open assets only it is the book value. | `SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))` |
+| Measure | gain or loss on disposal | Profit or loss of sold and scrapped assets. | `SUM(CASE WHEN TRANSACTION_TYPE = 'Profit/Loss' AND STATUS IN ('Sold', 'Scrapped') THEN TRY_CAST(AMOUNT AS DECIMAL(38,2)) END)` |
 | Field | asset transaction type | 'Net book value' rows record disposals, not current value. | `TRANSACTION_TYPE` |
 | Field | asset posting date | The date for period filters. | `POSTING_DATE` |
 
 ### asset journal line
 
-A fixed asset journal line with its approval and posting status.
+A fixed asset journal line with its approval and posting status. The source for depreciation and disposal statuses.
 
 Held in `silver.fact_asset_journal`.
-Also called: asset journal, fixed asset journal.
+Also called: asset journal, fixed asset journal, depreciation journal, depreciation status, depreciation workflow.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
 | State | posted journal lines | Posted to the ledger. | `IS_POSTED = 'Yes'` |
 | State | unposted journal lines | Not yet posted. | `IS_POSTED = 'No'` |
+| State | scheduled asset journal lines | Status Scheduled, not yet submitted for approval. | `IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'NotSubmitted'` |
+| State | asset journal lines pending approval | Status Pending Approval. | `IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'PendingApproval'` |
+| State | approved asset journal lines not posted | Status Not Posted, approved but not yet in the ledger. | `IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'Approved'` |
+| State | approved and posted asset journal lines | Status Posted. | `IS_POSTED = 'Yes' AND WORKFLOW_APPROVAL_STATUS = 'Approved'` |
+| Measure | asset journal line count | Journal lines, not assets; filter the transaction type. | `COUNT(*)` |
 | Field | approval status | Where the line is in approval. | `WORKFLOW_APPROVAL_STATUS` |
+| Field | asset journal transaction type | Acquisition, depreciation, sale or scrap. | `TRANSACTION_TYPE` |
 
 ### monthly depreciation
 
@@ -331,18 +342,19 @@ Also called: depreciation trend, depreciation per month.
 
 ### asset disposal
 
-The sale or scrapping of an asset, with its workflow status.
+The sale or scrapping of an asset, taken from the asset journal with its approval and posting status.
 
-Held in `gold.disposal_workbench`.
+Held in `silver.fact_asset_journal`.
 Also called: disposals, asset sales, scrapped assets, retirement.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| State | completed disposals | Disposals that are finished. | `STATUS = 'Completed'` |
-| Measure | disposed asset count | Distinct assets. | `COUNT(DISTINCT ASSET_ID)` |
-| Measure | sale value | Proceeds from disposals. | `SUM(SALE_VALUE)` |
-| Field | disposal type | Sale or scrap. | `DISPOSAL_TYPE` |
-| Field | disposal date | The date for period filters. | `REQUEST_DATE` |
+| State | disposal journal lines | Sales and scraps at any status. | `TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap')` |
+| State | completed disposals | Disposals that are approved and posted. | `TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap') AND IS_POSTED = 'Yes' AND WORKFLOW_APPROVAL_STATUS = 'Approved'` |
+| Measure | disposed asset count | Distinct assets, counted with their company. | `COUNT(DISTINCT CASE WHEN TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap') THEN struct(DATA_AREA_ID, ACCOUNT_DISPLAY_VALUE) END)` |
+| Measure | sale value | Proceeds from sales, debit plus credit of the sale lines. | `SUM(CASE WHEN TRANSACTION_TYPE = 'DisposalSale' THEN TRY_CAST(DEBIT_AMOUNT AS DECIMAL(38,2)) + TRY_CAST(CREDIT_AMOUNT AS DECIMAL(38,2)) END)` |
+| Field | disposal type | Sale or scrap. | `TRANSACTION_TYPE` |
+| Field | disposal date | Journal date as text, used for period filters. | `TRANS_DATE` |
 
 ## gl
 
@@ -354,6 +366,7 @@ flowchart LR
   business_summary["business summary figures"]
   subsidiary_totals["subsidiary ledger totals"]
   journal_entry["general ledger entry"]
+  close_journal_entry["close journal entry"]
   main_account["main account"]
   trial_balance["trial balance"]
   investment_holding["investment holding"]
@@ -435,6 +448,19 @@ Also called: journal entry, journal entries, gl entry, ledger transactions.
 | Measure | ledger entry amount | Amount in accounting currency with its sign. | `SUM(TRY_CAST(ACCOUNTING_CURRENCY_AMOUNT AS DECIMAL(38,2)))` |
 | Measure | number of ledger entries | Number of lines. | `COUNT(*)` |
 
+### close journal entry
+
+A journal entry in close management, automated (from Fynapse) or manual.
+
+Held in `gold.manage_close_journal_entries`.
+Also called: automated journal entries, manual journal entries, automated journals, manual journals, manual versus automated.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| State | automated entries | Entries from the Fynapse ledger journal. | `lower(trim(TYPE)) = 'automated'` |
+| State | manual entries | Every other entry. | `lower(trim(TYPE)) = 'manual'` |
+| Measure | close journal entry count | Entries, one row each. | `COUNT(*)` |
+
 ### main account
 
 An account of the chart of accounts.
@@ -492,38 +518,49 @@ flowchart LR
 The reconciliation of one account for one company and one period.
 
 Held in `silver.adra_account_facts`.
-Also called: reconciliation, recon, reconciled account.
+Also called: reconciliation, recon, reconciled account, account period reconciliation.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
 | State | finalized | Closed for the period. Independent of the workflow status. | `lower(trim(IS_FINALIZED)) = 'true'` |
 | State | pending closure | Open, not yet finalized. | `lower(trim(IS_FINALIZED)) = 'false'` |
 | State | outstanding reconciliation | Status other than Approved. Not the same as open; it can include finalized accounts. | `lower(trim(ACCOUNT_STATUS)) <> 'approved'` |
+| State | approved status | Workflow status Approved. | `lower(trim(ACCOUNT_STATUS)) = 'approved'` |
+| State | prepared status | Workflow status Prepared, awaiting approval. | `lower(trim(ACCOUNT_STATUS)) = 'prepared'` |
+| State | not prepared status | Workflow status Not prepared. | `lower(trim(ACCOUNT_STATUS)) = 'not prepared'` |
+| State | reviewed ok status | Workflow status Reviewed - OK, a status of its own and not Approved. | `lower(trim(ACCOUNT_STATUS)) = 'reviewed - ok'` |
+| State | reconciliation with a difference | An unidentified balance that is not zero, positive or negative. Not the same as not finalized. | `COALESCE(TRY_CAST(UNIDENTIFIED_BALANCE AS DECIMAL(38,2)), 0) <> 0` |
 | Measure | number of reconciliations | Rows, one per account per company per period. | `COUNT(*)` |
-| Measure | unreconciled difference | Total or largest unexplained amount, as absolute values. | `SUM(TRY_CAST(UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2)))` within one period |
-| Measure | net unreconciled difference | Unexplained amounts with their signs, so they offset each other. | `SUM(TRY_CAST(UNIDENTIFIED_BALANCE AS DECIMAL(38,2)))` within one period |
-| Measure | balance | Account balance in company currency at the period end. | `SUM(TRY_CAST(BALANCE AS DECIMAL(38,2)))` within one period |
+| Measure | unreconciled difference | Total or largest unexplained amount of one company, as absolute values, in the company's currency. | `SUM(TRY_CAST(UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2)))` within one period and one company |
+| Measure | net unreconciled difference | Unexplained amounts of one company with their signs, so they offset each other. | `SUM(TRY_CAST(UNIDENTIFIED_BALANCE AS DECIMAL(38,2)))` within one period and one company |
+| Measure | unreconciled difference across companies | Total absolute unexplained amount of several companies, in the engagement currency. | `SUM(TRY_CAST(UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS AS DECIMAL(38,2)))` within one period |
+| Measure | balance | Account balance of one company, in the company's currency, at the period end. | `SUM(TRY_CAST(BALANCE AS DECIMAL(38,2)))` within one period and one company |
+| Measure | balance across companies | Account balances of several companies, in the engagement currency. | `SUM(TRY_CAST(BALANCE_ENGAGEMENT AS DECIMAL(38,2)))` within one period |
+| Measure | supporting balance | The part of the balance that the reconciling items support, balance less unidentified balance. | `SUM(TRY_CAST(BALANCE AS DECIMAL(38,2)) - TRY_CAST(UNIDENTIFIED_BALANCE AS DECIMAL(38,2)))` within one period and one company |
 | Field | reconciliation status | The workflow step; independent of finalized. | `ACCOUNT_STATUS` |
 | Field | who approved | Who approved and when. Not approved while the date is empty. APPROVER_NAME is only the assigned person. | `APPROVED_BY_NAME`, `APPROVED_DATE`, `APPROVER_NAME` |
 | Field | who prepared | Who prepared and when. PREPARER_NAME is only the assigned person. | `PREPARED_BY_NAME`, `PREPARED_DATE`, `PREPARER_NAME` |
 | Field | who reviewed | Who reviewed and when. REVIEWER_NAME is only the assigned person. | `REVIEWED_BY_NAME`, `REVIEWED_DATE`, `REVIEWER_NAME` |
 | Field | supporting documents | Number of documents; empty counts as zero. | `NO_OF_DOCUMENTS` |
 | Field | rejections | Times rejected; empty counts as zero. | `NO_OF_REJECTS` |
+| Field | ADRA link | Link that opens the account in ADRA. | `BALANCER_ACCOUNT_URL` |
 
 ### reconciling item
 
 A transaction that makes up or explains an account's balance in a reconciliation.
 
 Held in `silver.adra_transaction_facts`.
-Also called: reconciling transaction, reconciliation transaction, open item, reconciling items.
+Also called: reconciling transaction, reconciliation transaction, reconciliation detail, open item, reconciling items.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| Measure | reconciling item amount | Signed amount of the items. | `SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))` within one period |
+| Measure | reconciling item amount | Signed amount of one company's items, converted into that company's currency. | `SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))` within one period and one company |
+| Measure | original currency amount | Signed amount in the currency of the item itself. | `SUM(TRY_CAST(TRANSACTION_AMOUNT AS DECIMAL(38,2)))` within one period and one currency |
 | Measure | oldest item age | Age in days of the oldest item. | `MAX(TRY_CAST(AGE_DAYS AS INT))` |
 | Field | transaction type | Where the item comes from; not its status. | `TRANSACTION_TYPE` |
 | Field | transaction status | What still has to happen with the item. | `TRANSACTION_STATUS` |
 | Field | age group | Age bucket of the item. | `AGE_GROUP`, `AGE_DAYS` |
+| Field | item currency | The item's currency and its rate into the company's currency. | `CURRENCY_NAME`, `CURRENCY_RATE` |
 | Field | booking date | The column name is spelled with three letters O. | `BOOOKING_DATE` |
 
 ### reconciliation account
@@ -538,6 +575,7 @@ Also called: account number, account name, account class, key account.
 | Field | account class | Asset, liability or equity. | `ACCOUNT_CLASS` |
 | Field | risk rating | Risk level of the account. | `RISK_TYPE` |
 | Field | reconciliation type | How the account is reconciled. | `RECONCILIATION_TYPE` |
+| Field | key account flag | Whether the account is marked as a key account; compare with lower(trim()) = 'true'. | `IS_KEY_ACCOUNT` |
 
 ### reconciliation company
 
@@ -551,7 +589,7 @@ Also called: company, legal entity, entity.
 An accounting period of a company. The latest period is the one with the greatest end date that has rows.
 
 Held in `silver.adra_period_dimensions`.
-Also called: period, accounting period, month end.
+Also called: period, accounting period, month end, close period.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
@@ -563,6 +601,8 @@ Also called: period, accounting period, month end.
 flowchart LR
   subledger_journal_line["subledger journal line"]
   subledger_matching["subledger to ledger matching"]
+  subledger_balance["subledger summary balance"]
+  loss_ultimates["ultimates analysis"]
 ```
 
 ### subledger journal line
@@ -570,17 +610,23 @@ flowchart LR
 One line of a Fynapse subledger journal.
 
 Held in `silver.fact_fynapse_slr_journals`.
-Also called: fynapse journal, fynapse journals, subledger journal, fynapse.
+Also called: fynapse journal, fynapse journals, subledger journal, fynapse, slr line.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
+| State | subledger debit lines | Lines with a positive amount. | `TRANSACTION_AMOUNT > 0` |
+| State | subledger credit lines | Lines with a negative amount. | `TRANSACTION_AMOUNT < 0` |
 | Measure | journal lines | Number of lines. | `COUNT(*)` |
 | Measure | number of journals | Distinct journals. | `COUNT(DISTINCT JOURNAL_ID)` |
-| Measure | net amount | Signed total in reporting currency. A balanced subledger nets to almost zero. | `SUM(REPORTING_AMOUNT)` |
-| Measure | gross amount | Total of absolute reporting amounts. | `SUM(ABS(REPORTING_AMOUNT))` |
-| Measure | functional amount | Total in functional (local) currency. | `SUM(FUNCTIONAL_AMOUNT)` |
+| Measure | net amount | Signed total in reporting currency. Debits and credits cancel, so a balanced subledger nets to almost zero. | `SUM(REPORTING_AMOUNT)` within one reporting currency |
+| Measure | gross amount | Total of absolute reporting amounts. | `SUM(ABS(REPORTING_AMOUNT))` within one reporting currency |
+| Measure | functional amount | Total in functional (local) currency. | `SUM(FUNCTIONAL_AMOUNT)` within one functional currency |
+| Measure | subledger transaction amount | Total in the currency of the transaction. | `SUM(TRANSACTION_AMOUNT)` within one transaction currency |
 | Field | fynapse entity | The company column. Stored codes can change. | `PARENT_ENTITY` |
 | Field | business event | What caused the line. | `BUSINESS_EVENT` |
+| Field | line of business | Line of business and actuarial line of business. | `LOB`, `ASLOB` |
+| Field | business segment | A segment within the company, not the company. | `CHILD_ENTITY` |
+| Field | source transaction | The business transaction behind the lines. | `SOURCE_TRANSACTION_ID` |
 | Field | source system | The system that sent the line. | `SOURCE_SYSTEM` |
 | Field | journal type | Type of journal. | `JOURNAL_TYPE` |
 | Field | subledger posting date | The date for period filters. | `CORE_DATE` |
@@ -599,3 +645,37 @@ Also called: slr gl reconciliation, subledger reconciliation, subledger matching
 | State | matched accounts | Subledger and ledger match. | `matching_status = 'MATCH'` |
 | Measure | subledger line count compared | Subledger lines in the comparison. | `SUM(slr_line_count)` |
 | Measure | ledger line count compared | Ledger lines in the comparison. | `SUM(gl_line_count)` |
+| Measure | subledger to ledger difference | Size of the differences of one company, as absolute values, because signed amounts cancel. | `SUM(ABS(slr_gl_difference))` within one company |
+| Measure | ledger amount compared | Absolute ledger amounts of one company in the comparison. | `SUM(ABS(d365_amount))` within one company |
+| Measure | subledger amount compared | Absolute subledger amounts of one company in the comparison. | `SUM(ABS(mdp_slr_amount))` within one company |
+
+### subledger summary balance
+
+Monthly movements and running balances of the subledger by account and business dimensions.
+
+Held in `gold.fact_journal_entry_subledger_summary_balance`.
+Also called: subledger summary, subledger balances, summary balance.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| Measure | month to date movement | Movement of a posting month; months can be added. | `SUM(MTD_AMOUNT)` within one company and one currency |
+| Measure | quarter to date balance | Running total within the quarter. | `SUM(QTD_AMOUNT)` within one posting month, company and currency |
+| Measure | year to date balance | Running total within the year. | `SUM(YTD_AMOUNT)` within one posting month, company and currency |
+| Measure | life to date balance | Running total of all months. | `SUM(LTD_AMOUNT)` within one posting month, company and currency |
+| Field | summary posting month | Taken from the journal core date. | `JL_POSTING_YEAR`, `JL_POSTING_MONTH`, `JL_POSTING_QUARTER` |
+
+### ultimates analysis
+
+Insurance losses and reserves as life to date balances by posting month.
+
+Held in `gold.vw_ultimates_analysis`.
+Also called: ultimates, ultimate loss, ultimate losses, loss reserves.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| Measure | total ultimates | Incurred loss and expense plus their reserves for losses not yet reported. | `SUM(Ultimates)` within one posting month |
+| Measure | incurred loss | Losses incurred. | `SUM(Incurred_Loss)` within one posting month |
+| Measure | incurred loss adjustment expense | Loss adjustment expense incurred. | `SUM(Incurred_LAE)` within one posting month |
+| Measure | IBNR loss | Reserve for losses incurred but not reported. | `SUM(IBNR_Loss)` within one posting month |
+| Measure | IBNR loss adjustment expense | Reserve for expense on losses not yet reported. | `SUM(IBNR_LAE)` within one posting month |
+| Field | accident year | Year in which the loss happened. | `Accident_Year` |

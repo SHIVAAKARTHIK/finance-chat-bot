@@ -54,8 +54,8 @@ age in days and ageing bucket.
 | `PERIOD_KEY` | string | Period key. |  | `trim(PERIOD_KEY)` |
 | `TRANSACTION_TYPE` | string | Transaction type (not the status). | transaction type, type | `trim(TRANSACTION_TYPE)` |
 | `TRANSACTION_STATUS` | string | Transaction status. 'Not Set' is a placeholder, not a real status. | transaction status | `trim(TRANSACTION_STATUS)` |
-| `AMOUNT` | decimal | Signed transaction amount. | amount, transaction amount | `TRY_CAST(AMOUNT AS DECIMAL(38,2))` |
-| `AMOUNT_ABS` | decimal | Absolute transaction amount (gross). | absolute amount, gross amount | `TRY_CAST(AMOUNT_ABS AS DECIMAL(38,2))` |
+| `AMOUNT` | decimal | Signed amount converted into the company's own currency (TRANSACTION_AMOUNT times CURRENCY_RATE). Add only within one company. | amount, transaction amount | `TRY_CAST(AMOUNT AS DECIMAL(38,2))` |
+| `AMOUNT_ABS` | decimal | Absolute amount (gross) in the company's own currency. Add only within one company. | absolute amount, gross amount | `TRY_CAST(AMOUNT_ABS AS DECIMAL(38,2))` |
 | `AGE_DAYS` | integer | Age of the item in days (MAX for "oldest"). | age, age in days, days old, oldest | `TRY_CAST(AGE_DAYS AS INT)` |
 | `AGE_GROUP` | string | Ageing bucket, e.g. '0-30 Days'. | age group, aging bucket, ageing bucket | `trim(AGE_GROUP)` |
 | `ITEM_CREATED_DATE` | timestamp | When the item was created. | created date | `TRY_CAST(ITEM_CREATED_DATE AS TIMESTAMP)` |
@@ -74,9 +74,9 @@ age in days and ageing bucket.
 | `ACCOUNT_UNIDENTIFIED_BALANCE_ENGAGEMENT` | string |  |  | `ACCOUNT_UNIDENTIFIED_BALANCE_ENGAGEMENT` |
 | `BOOOKING_DATE` | string |  |  | `BOOOKING_DATE` |
 | `TEXT` | string |  |  | `TEXT` |
-| `CURRENCY_RATE` | string |  |  | `CURRENCY_RATE` |
-| `TRANSACTION_AMOUNT` | string |  |  | `TRANSACTION_AMOUNT` |
-| `CURRENCY_NAME` | string |  |  | `CURRENCY_NAME` |
+| `CURRENCY_RATE` | string | Rate from the item's currency into the company's currency. | exchange rate | `CURRENCY_RATE` |
+| `TRANSACTION_AMOUNT` | decimal | Signed amount in the item's own currency. Add only within one CURRENCY_NAME. | original currency amount | `TRY_CAST(TRANSACTION_AMOUNT AS DECIMAL(38,2))` |
+| `CURRENCY_NAME` | string | Name of the item's own currency. | item currency | `trim(CURRENCY_NAME)` |
 | `COUNT_OF_ATTACHMENTS` | string |  |  | `COUNT_OF_ATTACHMENTS` |
 | `ACCOUNT_PERIOD_TRANSACTION_KEY` | string |  |  | `ACCOUNT_PERIOD_TRANSACTION_KEY` |
 | `ENGAGEMENT_GUID` | string |  |  | `ENGAGEMENT_GUID` |
@@ -278,5 +278,10 @@ age in days and ageing bucket.
 | Metric | Meaning | SQL | Additivity |
 |---|---|---|---|
 | `transaction_count` | Number of reconciling items. | `COUNT(*)` | additive |
-| `total_amount_abs` | Gross amount of items. | `SUM(TRY_CAST(AMOUNT_ABS AS DECIMAL(38,2)))` | additive |
+| `total_amount_abs` | Gross amount of ONE company's items. | `SUM(TRY_CAST(AMOUNT_ABS AS DECIMAL(38,2)))` | semi additive (company) |
 | `oldest_item_age_days` | Age in days of the oldest item. | `MAX(TRY_CAST(AGE_DAYS AS INT))` | non additive |
+
+## Notes
+
+- Companies keep different currencies: never add AMOUNT or AMOUNT_ABS across companies.
+- Items can belong to a company key with no company record: an inner join to the company table drops them.

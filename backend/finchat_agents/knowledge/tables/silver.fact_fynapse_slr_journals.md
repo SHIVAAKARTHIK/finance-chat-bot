@@ -32,10 +32,10 @@ known_issues:
   note: PARENT_ENTITY values were recently changed by the data team (being confirmed). Never assume entity values; check current
     values with get_column_values on PARENT_ENTITY before filtering, and say so if a requested entity is not present.
 - code: empty_column
-  note: LOB is empty on all lines and REVERSES is not populated; say so instead of inventing categories.
+  note: Some columns, such as REVERSES, may be empty; check before using them and say so instead of inventing values.
 - code: empty_column
-  note: FISCAL_YEAR and PERIOD are NULL on all 1200 lines in the current data (checked in Databricks). A filter on them returns
-    no rows. Use CORE_DATE for every period or month question and tell the user the fiscal period columns are empty.
+  note: FISCAL_YEAR and PERIOD may be empty. Use CORE_DATE for period or month questions and check these columns
+    before filtering on them.
 reviewed: true
 proposed_fields: []
 ---
@@ -56,7 +56,7 @@ journal type, business event, account and amounts in transaction, functional and
 | `JOURNAL_ID` | string | Journal id; a journal has several lines. "How many journals" = COUNT(DISTINCT JOURNAL_ID). | journal, journals, journal id | `JOURNAL_ID` |
 | `JOURNAL_LINE_NO` | integer | Line number within the journal. | line number | `JOURNAL_LINE_NO` |
 | `PARENT_ENTITY` | string | Legal entity code. This is THE entity column. | entity, legal entity, parent entity, company | `PARENT_ENTITY` |
-| `CHILD_ENTITY` | string | Sub-unit within the entity, often empty. Not the legal entity. | child entity, sub entity, sub-unit | `CHILD_ENTITY` |
+| `CHILD_ENTITY` | string | Business segment within the entity. Not the legal entity. | child entity, sub entity, sub-unit | `CHILD_ENTITY` |
 | `FISCAL_YEAR` | integer | Fiscal year, e.g. 2026. | fiscal year, year | `FISCAL_YEAR` |
 | `PERIOD` | integer | Fiscal period number within FISCAL_YEAR (map a month via CORE_DATE). | fiscal period, period | `PERIOD` |
 | `CORE_DATE` | date | Period month-end date; use it to map a month name to FISCAL_YEAR + PERIOD. | date, posting date, month | `CORE_DATE` |
@@ -64,7 +64,7 @@ journal type, business event, account and amounts in transaction, functional and
 | `JOURNAL_TYPE` | string | Journal type. | journal type | `JOURNAL_TYPE` |
 | `ACCOUNT` | string | GL account. | account, gl account | `ACCOUNT` |
 | `BUSINESS_EVENT` | string | Business event that created the line. | business event, event | `BUSINESS_EVENT` |
-| `LOB` | string | Line of business (currently empty on all lines). | line of business, lob | `LOB` |
+| `LOB` | string | Line of business. | line of business, lob | `LOB` |
 | `COST_CENTER` | string | Cost center. | cost center, cost centre | `COST_CENTER` |
 | `REVERSES` | string | Populated when this line reverses another line. | reversal, reversals, reverses | `REVERSES` |
 | `TRANSACTION_CURRENCY` | string | Transaction currency. | transaction currency, currency | `TRANSACTION_CURRENCY` |
@@ -514,10 +514,12 @@ Empty in every row: `ORIGIN_JOURNAL_LINE_ID`, `REVERSES`, `REVERSED_BY`, `FISCAL
 
 ## Notes
 
-- Period: FISCAL_YEAR and PERIOD are NULL on every row in the current data, so do NOT filter on them. Filter on CORE_DATE
+- Period: FISCAL_YEAR and PERIOD may be empty, so do not filter on them without checking. Filter on CORE_DATE
   (for a month: `CORE_DATE >= DATE '2026-09-01' AND CORE_DATE < DATE '2026-10-01'`) and say that the fiscal period columns
-  are empty. If a later load fills them, `SELECT DISTINCT FISCAL_YEAR, PERIOD, CORE_DATE` shows the mapping; never guess a period number.
+  are empty when they are. Once they are filled, `SELECT DISTINCT FISCAL_YEAR, PERIOD, CORE_DATE` shows the mapping; never guess a period number.
 - Revenue, P&L and trial-balance questions are not answerable from this subledger; say so instead of substituting
   journal amounts.
 - Share of total only for counts or non-negative amounts.
+- Debit = positive amount, credit = negative; signed totals cancel.
+- No posted status is stored.
 - No approved joins to other tables yet.

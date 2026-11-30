@@ -42,9 +42,9 @@ SLR (Fynapse) vs GL (D365) reconciliation by entity, main account and accounting
 | `posting_month_no` | int |  |  | `posting_month_no` |
 | `posting_month` | string |  |  | `posting_month` |
 | `posting_period` | string |  |  | `posting_period` |
-| `mdp_slr_amount` | decimal |  |  | `mdp_slr_amount` |
-| `d365_amount` | decimal |  |  | `d365_amount` |
-| `slr_gl_difference` | decimal |  |  | `slr_gl_difference` |
+| `mdp_slr_amount` | decimal | Subledger amount of the account and date (signed). |  | `mdp_slr_amount` |
+| `d365_amount` | decimal | Ledger amount of the account and date (signed). |  | `d365_amount` |
+| `slr_gl_difference` | decimal | Difference between the two (signed): total it as absolute values. |  | `slr_gl_difference` |
 | `slr_line_count` | long |  |  | `slr_line_count` |
 | `gl_line_count` | long |  |  | `gl_line_count` |
 | `matching_status` | string |  |  | `matching_status` |
@@ -195,3 +195,9 @@ SLR (Fynapse) vs GL (D365) reconciliation by entity, main account and accounting
 
 **last_refreshed**
 - `2026-11-20 18:58:54.734151+00:00`
+
+## Notes
+
+- Signed amounts of debits and credits cancel in totals: a zero total does not mean the amounts are empty. Use
+  SUM(ABS()) per company.
+- Company codes can differ in case from other tables: compare with upper(trim()).

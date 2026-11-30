@@ -5,8 +5,8 @@ layer: silver
 domain: fa
 type: dim
 status: active
-purpose: 'Fixed asset books: one row per asset per book with status, acquisition price, asset group and acquisition date.
-  Use for asset counts, invested capital (acquisition price) and asset status.'
+purpose: 'Fixed asset books of every company: one row per asset per book with status, acquisition price, asset group and
+  acquisition date. Use for asset counts, cost and book value across companies, and for asset status.'
 grain: one row per asset per book (DATA_AREA_ID, FIXED_ASSET_NUMBER, BOOK_ID)
 primary_key:
 - DATA_AREA_ID
@@ -27,22 +27,15 @@ synonyms:
 - acquisition price
 - asset status
 - asset count
-known_issues:
-- code: duplicates
-  note: 'The source has been loaded more than once before. Before counting or summing, check duplicates at the grain: SELECT
-    DATA_AREA_ID, FIXED_ASSET_NUMBER, BOOK_ID, COUNT(*) ... GROUP BY 1,2,3 HAVING COUNT(*) > 1. If duplicates exist, warn
-    the user, and deduplicate on the grain only if the answer says so.'
+known_issues: []
 reviewed: true
 proposed_fields: []
 ---
 
 # dim_fixed_asset_books
 
-Fixed asset books: one row per asset per book with status, acquisition price, asset group and acquisition date.
-Use for asset counts, invested capital (acquisition price) and asset status.
-
-> Duplicate loads: see known issues. A deduplicated count is
-> `COUNT(DISTINCT struct(DATA_AREA_ID, FIXED_ASSET_NUMBER, BOOK_ID))`; say in the answer that duplicates were removed.
+Fixed asset books of every company: one row per asset per book with status, acquisition price, asset group and
+acquisition date. Use for asset counts, cost and book value across companies, and for asset status.
 
 ## Columns
 
@@ -332,5 +325,8 @@ Never join on DATA_AREA_ID alone (blocked: every asset would match every asset).
 
 ## Notes
 
+- Companies reuse asset numbers: count and join on DATA_AREA_ID and FIXED_ASSET_NUMBER together.
+- Book value of open assets: fact_asset_master_transactions.AMOUNT, joined on company and asset number and totalled
+  per asset, with the cost taken once.
 - "Inactive" assets = STATUS Sold, Scrapped or Closed. "Not financially activated" = STATUS NoAcquisition.
 - Column types other than those listed were not profiled yet; confirm with the catalog export (task 08).

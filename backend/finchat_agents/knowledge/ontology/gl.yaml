@@ -109,6 +109,27 @@ concepts:
         means: Number of lines.
         expression: COUNT(*)
 
+  - id: close_journal_entry
+    name: close journal entry
+    domain: gl
+    table: gold.manage_close_journal_entries
+    means: A journal entry in close management, automated (from Fynapse) or manual.
+    synonyms: [automated journal entries, manual journal entries, automated journals, manual journals, manual versus automated]
+    states:
+      - name: automated entries
+        synonyms: [automated journal entry, fynapse ledger journals]
+        means: Entries from the Fynapse ledger journal.
+        condition: lower(trim(TYPE)) = 'automated'
+      - name: manual entries
+        synonyms: [manual journal entry]
+        means: Every other entry.
+        condition: lower(trim(TYPE)) = 'manual'
+    measures:
+      - name: close journal entry count
+        synonyms: [number of automated entries, number of manual entries]
+        means: Entries, one row each.
+        expression: COUNT(*)
+
   - id: main_account
     name: main account
     domain: gl

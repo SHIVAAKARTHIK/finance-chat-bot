@@ -197,7 +197,8 @@ async def test_describe_table_is_compact_by_default_and_full_on_request():
     tool = build_data_tools(deps)["describe_table"]
     run = RunContext(tracer=Tracer([MemorySink()]), user=UserAccess(user_id="u", role=Role(name="all", domains=["*"])))
     tctx = ToolContext(run=run, agent="t", step=1, call_id="c")
-    compact = await tool.handler({"table": "silver.adra_account_facts"}, tctx)
-    full = await tool.handler({"table": "silver.adra_account_facts", "detail": "full"}, tctx)
-    assert len(compact["page"]) < len(full["page"]) and full["page"] == deps.kb.resolve_table("silver.adra_account_facts").body
+    table = "silver.adra_tasks_task_settings_dimension"  # a page with long lists of stored values
+    compact = await tool.handler({"table": table}, tctx)
+    full = await tool.handler({"table": table, "detail": "full"}, tctx)
+    assert len(compact["page"]) < len(full["page"]) and full["page"] == deps.kb.resolve_table(table).body
     assert "detail" in tool.spec.input_schema["properties"]

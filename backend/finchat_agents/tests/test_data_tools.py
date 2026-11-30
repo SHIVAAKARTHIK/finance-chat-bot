@@ -135,8 +135,8 @@ async def test_execute_masks_rows_and_reports(kb):
 
 async def test_duplicate_hint_for_fixed_assets(kb):
     deps, _ = make_deps(kb=kb)
-    r = await execute_guarded("SELECT COUNT(*) AS n FROM lakehouse_mvpai.silver.dim_fixed_asset_books", deps, ALL)
-    assert any("duplicate loads" in n and "DATA_AREA_ID, FIXED_ASSET_NUMBER, BOOK_ID" in n for n in r.notes)
+    r = await execute_guarded("SELECT COUNT(*) AS n FROM lakehouse_mvpai.silver.dim_fixed_assets", deps, ALL)
+    assert any("loaded more than once" in n and "DATA_AREA_ID, FIXED_ASSET_NUMBER" in n for n in r.notes)
     r2 = await execute_guarded(f"SELECT COUNT(*) AS n FROM {FACTS}", deps, ALL)
     assert not any("duplicate" in n for n in r2.notes) and r2.rows == [[97]]
 

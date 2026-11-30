@@ -87,5 +87,5 @@ reviewed:
 
 - Workflow counts are journal lines, not assets.
 - The "In service" amount is calculated across all companies and repeated on each: do not report it by company.
-- The disposal stages filter other transaction type names than the asset journal uses: use disposal_workbench.
+- The disposal stages filter other transaction type names than the asset journal uses: use fact_asset_journal.
 - Rows are different measures: do not add across KPI names.

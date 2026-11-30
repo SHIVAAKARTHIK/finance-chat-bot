@@ -5,7 +5,16 @@ concepts:
     domain: subledger
     table: silver.fact_fynapse_slr_journals
     means: One line of a Fynapse subledger journal.
-    synonyms: [fynapse journal, fynapse journals, subledger journal, fynapse]
+    synonyms: [fynapse journal, fynapse journals, subledger journal, fynapse, slr line]
+    states:
+      - name: subledger debit lines
+        synonyms: [fynapse debit lines, fynapse debits]
+        means: Lines with a positive amount.
+        condition: TRANSACTION_AMOUNT > 0
+      - name: subledger credit lines
+        synonyms: [fynapse credit lines, fynapse credits]
+        means: Lines with a negative amount.
+        condition: TRANSACTION_AMOUNT < 0
     measures:
       - name: journal lines
         synonyms: [lines, subledger lines, fynapse lines, how many lines]
@@ -17,19 +26,30 @@ concepts:
         expression: COUNT(DISTINCT JOURNAL_ID)
       - name: net amount
         synonyms: [net, net reporting amount, balanced]
-        means: Signed total in reporting currency. A balanced subledger nets to almost zero.
+        means: Signed total in reporting currency. Debits and credits cancel, so a balanced subledger nets to almost zero.
         expression: SUM(REPORTING_AMOUNT)
+        within: one reporting currency
       - name: gross amount
         synonyms: [gross, gross reporting amount, absolute amount]
         means: Total of absolute reporting amounts.
         expression: SUM(ABS(REPORTING_AMOUNT))
+        within: one reporting currency
       - name: functional amount
         synonyms: [functional currency amount]
         means: Total in functional (local) currency.
         expression: SUM(FUNCTIONAL_AMOUNT)
+        within: one functional currency
+      - name: subledger transaction amount
+        synonyms: [transaction currency amount]
+        means: Total in the currency of the transaction.
+        expression: SUM(TRANSACTION_AMOUNT)
+        within: one transaction currency
     fields:
       - {name: fynapse entity, synonyms: [parent entity, subledger entity], means: "The company column. Stored codes can change.", columns: [PARENT_ENTITY]}
-      - {name: business event, synonyms: [business events], means: "What caused the line.", columns: [BUSINESS_EVENT]}
+      - {name: business event, synonyms: [business events, accounting event], means: "What caused the line.", columns: [BUSINESS_EVENT]}
+      - {name: line of business, synonyms: [lob, actuarial line of business, aslob], means: "Line of business and actuarial line of business.", columns: [LOB, ASLOB]}
+      - {name: business segment, synonyms: [child entity, sub entity], means: "A segment within the company, not the company.", columns: [CHILD_ENTITY]}
+      - {name: source transaction, synonyms: [source transactions], means: "The business transaction behind the lines.", columns: [SOURCE_TRANSACTION_ID]}
       - {name: source system, synonyms: [source systems], means: "The system that sent the line.", columns: [SOURCE_SYSTEM]}
       - {name: journal type, synonyms: [journal types], means: "Type of journal.", columns: [JOURNAL_TYPE]}
       - {name: subledger posting date, synonyms: [core date], means: "The date for period filters.", columns: [CORE_DATE]}
@@ -59,3 +79,83 @@ concepts:
         synonyms: [gl line count]
         means: Ledger lines in the comparison.
         expression: SUM(gl_line_count)
+      - name: subledger to ledger difference
+        synonyms: [slr gl difference, subledger ledger difference]
+        means: Size of the differences of one company, as absolute values, because signed amounts cancel.
+        expression: SUM(ABS(slr_gl_difference))
+        within: one company
+      - name: ledger amount compared
+        synonyms: [compared ledger amount]
+        means: Absolute ledger amounts of one company in the comparison.
+        expression: SUM(ABS(d365_amount))
+        within: one company
+      - name: subledger amount compared
+        synonyms: [compared subledger amount]
+        means: Absolute subledger amounts of one company in the comparison.
+        expression: SUM(ABS(mdp_slr_amount))
+        within: one company
+
+  - id: subledger_balance
+    name: subledger summary balance
+    domain: subledger
+    table: gold.fact_journal_entry_subledger_summary_balance
+    means: Monthly movements and running balances of the subledger by account and business dimensions.
+    synonyms: [subledger summary, subledger balances, summary balance]
+    measures:
+      - name: month to date movement
+        synonyms: [mtd amount, subledger movement]
+        means: Movement of a posting month; months can be added.
+        expression: SUM(MTD_AMOUNT)
+        within: one company and one currency
+      - name: quarter to date balance
+        synonyms: [qtd amount, quarter to date]
+        means: Running total within the quarter.
+        expression: SUM(QTD_AMOUNT)
+        within: one posting month, company and currency
+      - name: year to date balance
+        synonyms: [ytd amount, year to date]
+        means: Running total within the year.
+        expression: SUM(YTD_AMOUNT)
+        within: one posting month, company and currency
+      - name: life to date balance
+        synonyms: [ltd amount, life to date]
+        means: Running total of all months.
+        expression: SUM(LTD_AMOUNT)
+        within: one posting month, company and currency
+    fields:
+      - {name: summary posting month, synonyms: [posting quarter], means: "Taken from the journal core date.", columns: [JL_POSTING_YEAR, JL_POSTING_MONTH, JL_POSTING_QUARTER]}
+
+  - id: loss_ultimates
+    name: ultimates analysis
+    domain: subledger
+    table: gold.vw_ultimates_analysis
+    means: Insurance losses and reserves as life to date balances by posting month.
+    synonyms: [ultimates, ultimate loss, ultimate losses, loss reserves]
+    measures:
+      - name: total ultimates
+        synonyms: [ultimates amount]
+        means: Incurred loss and expense plus their reserves for losses not yet reported.
+        expression: SUM(Ultimates)
+        within: one posting month
+      - name: incurred loss
+        synonyms: [incurred losses]
+        means: Losses incurred.
+        expression: SUM(Incurred_Loss)
+        within: one posting month
+      - name: incurred loss adjustment expense
+        synonyms: [incurred lae]
+        means: Loss adjustment expense incurred.
+        expression: SUM(Incurred_LAE)
+        within: one posting month
+      - name: IBNR loss
+        synonyms: [ibnr, incurred but not reported]
+        means: Reserve for losses incurred but not reported.
+        expression: SUM(IBNR_Loss)
+        within: one posting month
+      - name: IBNR loss adjustment expense
+        synonyms: [ibnr lae]
+        means: Reserve for expense on losses not yet reported.
+        expression: SUM(IBNR_LAE)
+        within: one posting month
+    fields:
+      - {name: accident year, synonyms: [loss year], means: "Year in which the loss happened.", columns: [Accident_Year]}

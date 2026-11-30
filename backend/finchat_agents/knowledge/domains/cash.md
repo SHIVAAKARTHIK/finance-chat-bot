@@ -14,5 +14,7 @@
 - Liquidity and investment rows can be repeated: check, and if rows are identical say so and give both readings.
 - If the bank account view returns nothing, say cash by bank account is not available. A company total is not a
   substitute for bank account detail.
-- Cash reconciliation "breaks": show the statuses separately and say which of them are real breaks.
+- Cash reconciliation "breaks": show the statuses separately and say which of them are real breaks. The variance
+  compares the subledger with the subledger-originated ledger amount, not the total ledger. Show it by company: signs
+  differ and the view has no currency column, so give no net total across companies.
 - Say which companies the figure covers.

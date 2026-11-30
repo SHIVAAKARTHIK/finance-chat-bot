@@ -70,10 +70,10 @@ balances, unidentified (unreconciled) balances, documents and rejections.
 | `ACCOUNT_STATUS` | string | Reconciliation workflow status. Values may carry trailing spaces: compare with trim() and case-insensitively. | status, reconciliation status, account status, workflow status | `trim(ACCOUNT_STATUS)` |
 | `IS_FINALIZED` | boolean | Reconciliation closed for the period. Independent of ACCOUNT_STATUS. | finalized, finalised, closed, completed, pending closure, unfinished | `lower(trim(IS_FINALIZED)) = 'true'` |
 | `IS_CARRIED_FORWARD` | boolean | Carried forward from the previous period. | carried forward | `lower(trim(IS_CARRIED_FORWARD)) = 'true'` |
-| `BALANCE` | decimal | GL balance in entity currency. Point-in-time per period: never sum across periods. | balance, account balance, gl balance | `TRY_CAST(BALANCE AS DECIMAL(38,2))` |
+| `BALANCE` | decimal | GL balance in the company's own currency. Point-in-time per period: never sum across periods; across companies use BALANCE_ENGAGEMENT. | balance, account balance, gl balance | `TRY_CAST(BALANCE AS DECIMAL(38,2))` |
 | `BALANCE_ABS` | decimal | Absolute GL balance (use for "largest balance"). | absolute balance, largest balance | `TRY_CAST(BALANCE_ABS AS DECIMAL(38,2))` |
-| `UNIDENTIFIED_BALANCE` | decimal | Unidentified (unreconciled) difference: GL balance not supported by reconciling items. Point-in-time. | unidentified balance, unreconciled difference, unexplained difference | `TRY_CAST(UNIDENTIFIED_BALANCE AS DECIMAL(38,2))` |
-| `UNIDENTIFIED_BALANCE_ABS` | decimal | Absolute unidentified balance; use for totals and "largest difference". | absolute unidentified balance, total unidentified | `TRY_CAST(UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2))` |
+| `UNIDENTIFIED_BALANCE` | decimal | Unidentified (unreconciled) difference in the company's own currency: GL balance not supported by reconciling items. Point-in-time. | unidentified balance, unreconciled difference, unexplained difference | `TRY_CAST(UNIDENTIFIED_BALANCE AS DECIMAL(38,2))` |
+| `UNIDENTIFIED_BALANCE_ABS` | decimal | Absolute unidentified balance; use for one company's totals and "largest difference". | absolute unidentified balance, total unidentified | `TRY_CAST(UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2))` |
 | `NO_OF_DOCUMENTS` | integer | Number of supporting documents attached (NULL counts as 0). | documents, supporting documents, evidence | `TRY_CAST(NO_OF_DOCUMENTS AS INT)` |
 | `NO_OF_REJECTS` | integer | Number of times the reconciliation was rejected (NULL counts as 0). | rejections, rejects, rejected | `TRY_CAST(NO_OF_REJECTS AS INT)` |
 | `PREPARER_NAME` | string | Assigned preparer (person). PII: masked unless the role may see personal data; never filter or group by it. | preparer, assigned preparer | `trim(PREPARER_NAME)` |
@@ -90,15 +90,15 @@ balances, unidentified (unreconciled) balances, documents and rejections.
 | `ASSIGNED_TO_USERNAME` | string |  |  | `ASSIGNED_TO_USERNAME` |
 | `ASSIGNED_TO_NAME` | string |  |  | `ASSIGNED_TO_NAME` |
 | `ACCOUNT_STATUS_REASON` | string |  |  | `ACCOUNT_STATUS_REASON` |
-| `BALANCER_ACCOUNT_URL` | string |  |  | `BALANCER_ACCOUNT_URL` |
+| `BALANCER_ACCOUNT_URL` | string | Link that opens the account in ADRA. | ADRA link | `BALANCER_ACCOUNT_URL` |
 | `ACCOUNT_CREATED_IN_PERIOD` | string |  |  | `ACCOUNT_CREATED_IN_PERIOD` |
 | `NO_OF_PREPARERS` | string |  |  | `NO_OF_PREPARERS` |
 | `NO_OF_APPROVERS` | string |  |  | `NO_OF_APPROVERS` |
 | `NO_OF_REVIEWERS` | string |  |  | `NO_OF_REVIEWERS` |
-| `BALANCE_ENGAGEMENT` | string |  |  | `BALANCE_ENGAGEMENT` |
-| `BALANCE_ENGAGEMENT_ABS` | string |  |  | `BALANCE_ENGAGEMENT_ABS` |
-| `UNIDENTIFIED_BALANCE_ENGAGEMENT` | string |  |  | `UNIDENTIFIED_BALANCE_ENGAGEMENT` |
-| `UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS` | string |  |  | `UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS` |
+| `BALANCE_ENGAGEMENT` | decimal | GL balance in the engagement currency: use to add across companies. |  | `TRY_CAST(BALANCE_ENGAGEMENT AS DECIMAL(38,2))` |
+| `BALANCE_ENGAGEMENT_ABS` | decimal | Absolute GL balance in the engagement currency. |  | `TRY_CAST(BALANCE_ENGAGEMENT_ABS AS DECIMAL(38,2))` |
+| `UNIDENTIFIED_BALANCE_ENGAGEMENT` | decimal | Unidentified balance in the engagement currency (signed). |  | `TRY_CAST(UNIDENTIFIED_BALANCE_ENGAGEMENT AS DECIMAL(38,2))` |
+| `UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS` | decimal | Absolute unidentified balance in the engagement currency: use for totals across companies. |  | `TRY_CAST(UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS AS DECIMAL(38,2))` |
 | `STATUS_COMMENT` | string |  |  | `STATUS_COMMENT` |
 | `ACCOUNT_PURPOSE` | string |  |  | `ACCOUNT_PURPOSE` |
 | `ACCOUNT_PROCEDURE` | string |  |  | `ACCOUNT_PROCEDURE` |
@@ -138,6 +138,7 @@ balances, unidentified (unreconciled) balances, documents and rejections.
 - `Prepared`: prepared, awaiting approval
 - `Approved`: approved by the approver
 - `Approval not needed`: no approval step required
+- `Reviewed - OK`: reviewed and accepted
 
 **IS_FINALIZED**
 - `True`: finalized (closed for the period)
@@ -335,8 +336,9 @@ Join conditions are in `joins.yaml`.
 | `finalized_count` | Reconciliations finalized. | `SUM(CASE WHEN lower(trim(IS_FINALIZED)) = 'true' THEN 1 ELSE 0 END)` | additive |
 | `not_finalized_count` | Reconciliations pending closure. | `SUM(CASE WHEN lower(trim(IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END)` | additive |
 | `pct_finalized` | Share finalized, in percent. | `100.0 * SUM(CASE WHEN lower(trim(IS_FINALIZED)) = 'true' THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0)` | non additive |
-| `total_balance` | Total GL balance. Add across accounts within ONE period, never across periods. | `SUM(TRY_CAST(BALANCE AS DECIMAL(38,2)))` | semi additive (period) |
-| `total_unidentified_balance_abs` | Total absolute unidentified balance. | `SUM(TRY_CAST(UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2)))` | semi additive (period) |
+| `total_balance` | Total GL balance of ONE company. Add across accounts within ONE period, never across periods. | `SUM(TRY_CAST(BALANCE AS DECIMAL(38,2)))` | semi additive (period) |
+| `total_unidentified_balance_abs` | Total absolute unidentified balance of ONE company. | `SUM(TRY_CAST(UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2)))` | semi additive (period) |
+| `total_unidentified_abs_all_companies` | Total absolute unidentified balance of several companies, engagement currency. | `SUM(TRY_CAST(UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS AS DECIMAL(38,2)))` | semi additive (period) |
 | `accounts_without_documents` | Reconciliations with no supporting documents. | `SUM(CASE WHEN coalesce(TRY_CAST(NO_OF_DOCUMENTS AS INT), 0) = 0 THEN 1 ELSE 0 END)` | additive |
 
 ## Notes
@@ -344,4 +346,6 @@ Join conditions are in `joins.yaml`.
 - Status and finalized are different questions: an account can be Approved and still not finalized.
 - "Who approved" = APPROVED_BY_NAME with APPROVED_DATE; if APPROVED_DATE is NULL nobody has approved it yet
   (APPROVER_NAME is only the assigned approver).
+- Amounts without ENGAGEMENT in their name are in each company's own currency: do not add them across companies.
+- No due date is stored for a reconciliation.
 - Verified examples for this table are in `examples.yaml`.

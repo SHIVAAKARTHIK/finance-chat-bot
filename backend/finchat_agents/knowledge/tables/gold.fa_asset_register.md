@@ -5,10 +5,12 @@ layer: gold
 domain: fa
 type: view
 status: active
-purpose: 'Fixed-asset register of open assets: cost, net book value (book value), accumulated depreciation, category, location
-  and company. Use for asset counts, cost, NBV and accumulated depreciation.'
-grain: one row per open fixed asset (ASSET_ID)
+purpose: 'Fixed-asset register of open assets for some companies only: cost, net book value (book value), accumulated
+  depreciation, category, location and company. Use for one company it holds; for all companies use the silver asset books
+  and transactions.'
+grain: one row per open fixed asset and company (a second row appears if an asset's grouped details differ)
 primary_key:
+- LEGAL_ENTITY
 - ASSET_ID
 entity_column: LEGAL_ENTITY
 period_columns:
@@ -104,5 +106,6 @@ reviewed:
 
 ## Notes
 
-- Holds only assets whose book status is Open, for a fixed set of companies.
+- Holds only assets whose book status is Open, and only some companies: assets of other companies are missing. For
+  all companies, or a company with no rows here, use silver dim_fixed_asset_books and fact_asset_master_transactions.
 - NBV and accumulated depreciation are already totalled per asset: do not join transactions to this view and add them again.

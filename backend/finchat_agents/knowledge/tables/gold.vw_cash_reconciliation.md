@@ -60,7 +60,7 @@ Cash reconciliation between Fynapse SLR journals and the general ledger, by enti
 | `GL_FYNAPSE_AMOUNT` | decimal |  |  | `GL_FYNAPSE_AMOUNT` |
 | `GL_OTHER_AMOUNT` | decimal |  |  | `GL_OTHER_AMOUNT` |
 | `GL_TOTAL_AMOUNT` | decimal |  |  | `GL_TOTAL_AMOUNT` |
-| `SLR_VS_GL_VARIANCE` | decimal |  |  | `SLR_VS_GL_VARIANCE` |
+| `SLR_VS_GL_VARIANCE` | decimal | SLR_AMOUNT less GL_FYNAPSE_AMOUNT (signed). Show by company. |  | `SLR_VS_GL_VARIANCE` |
 | `SLR_LINE_COUNT` | long |  |  | `SLR_LINE_COUNT` |
 | `GL_FYNAPSE_LINE_COUNT` | long |  |  | `GL_FYNAPSE_LINE_COUNT` |
 | `GL_OTHER_LINE_COUNT` | long |  |  | `GL_OTHER_LINE_COUNT` |

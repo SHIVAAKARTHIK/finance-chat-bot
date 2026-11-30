@@ -72,11 +72,14 @@ concepts:
         synonyms: [subledger variance, slr vs gl variance]
         means: Subledger amount minus the subledger-originated ledger amount.
         expression: SUM(SLR_VS_GL_VARIANCE)
+        within: one company
       - name: subledger cash amount
         synonyms: [slr amount]
         means: Cash according to the subledger.
         expression: SUM(SLR_AMOUNT)
+        within: one company
       - name: ledger cash amount
         synonyms: [gl cash amount]
         means: Cash according to the ledger, from all journals.
         expression: SUM(GL_TOTAL_AMOUNT)
+        within: one company

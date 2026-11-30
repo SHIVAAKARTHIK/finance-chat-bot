@@ -33,7 +33,8 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .loader import KNOWLEDGE_DIR
-from .page import PageDoc, parse_columns, parse_page, parse_values, render_columns, render_page, render_values
+from .page import (PageDoc, is_sample_amount_or_date, parse_columns, parse_page, parse_values, render_columns,
+                   render_page, render_values)
 
 PROPOSED = "proposed:"
 LIST_FIELDS = ("primary_key", "period_columns", "pii_columns", "built_from")
@@ -480,13 +481,14 @@ def _merge_values(doc: PageDoc, t: CatalogTable, hidden: set[str]) -> None:
     if section is not None and section.reviewed:
         return
     values = parse_values(section.content) if section else {}
+    types = {str(c["column"]): str(c.get("type") or "string") for c in t.columns}
     for col, items in t.values.items():
         if col in hidden:
             continue
         known = {v for v, _ in values.get(col, [])}
         for raw, _ in items[:MAX_VALUES_PER_COLUMN]:
             value = _one_line(raw)
-            if value not in known:
+            if value not in known and not is_sample_amount_or_date(col, types.get(col, "string"), value):
                 known.add(value)
                 values.setdefault(col, []).append((value, ""))
     if values:

@@ -23,11 +23,6 @@ Status: draft
 Tables: silver.fact_fynapse_slr_journals
 Working definition: a line whose REVERSES column is populated. Not confirmed by Finance; say so.
 
-## line of business
-Aliases: lob
-Tables: silver.fact_fynapse_slr_journals
-Column LOB. It is currently empty on all lines: say it is not populated instead of inventing categories.
-
 ## in service
 Status: draft
 Tables: silver.fact_asset_master_transactions

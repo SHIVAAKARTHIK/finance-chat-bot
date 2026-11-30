@@ -166,6 +166,66 @@ def parse_values(content: str) -> dict[str, list[tuple[str, str]]]:
     return out
 
 
+# ---------------------------------------------------------------- sample data the agents must not see
+
+_MEASURE_TYPES = ("tinyint", "smallint", "int", "bigint", "long", "float", "double", "decimal", "date", "timestamp")
+_AMOUNT_WORDS = frozenset(
+    "AGE AMOUNT BALANCE COST COUNT CREDIT DAYS DEBIT DISCOUNT GAIN INVESTMENT LOSS MARKUP NBV PERCENT PERCENTAGE PREMIUM "
+    "PRICE QTY QUANTITY RATE REMAIN REMAINING SUM TOTAL VALUE VOLUME WEIGHT".split())
+_CODE_WORDS = frozenset("CENTER CODE GROUP GUID ID NUM NUMBER TYPE".split())  # a column holding codes to filter on
+_COLUMN_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")
+_TIME_COLUMN = re.compile(r"DATE|TIME|MONTH|YEAR|PERIOD|CALENDAR", re.I)
+_TIME_VALUE = re.compile(r"^(?:FY|Q|Period )?\s*-?\d", re.I)
+_DATE_VALUE = re.compile(
+    r"\b(?:19|20)\d\d[-/]\d{1,2}(?:[-/]\d{1,2})?(?!\d)|\b\d{1,2}[-/]\d{1,2}[-/](?:19|20)\d\d\b|"
+    r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|"
+    r"september|october|november|december)[\s-]+'?\d{2}(?:\d{2})?\b", re.I)
+_DECIMAL_VALUE = re.compile(r"^-?\d[\d,]*\.\d+%?$")
+_NUMBER_VALUE = re.compile(r"^-?\d[\d,]*(?:\.\d+)?%?$")
+
+
+def is_sample_amount_or_date(column: str, column_type: str, value: str) -> bool:
+    """A stored value that is a snapshot of the data (an amount, a count, a date or a period), not a code to filter on.
+    Statuses, categories and codes such as account numbers are not. Live values come from get_column_values."""
+    if column_type.strip().lower().startswith(_MEASURE_TYPES):
+        return True
+    value = value.strip()
+    if _DATE_VALUE.search(value) or _DECIMAL_VALUE.match(value):
+        return True
+    words = {w.upper() for w in _COLUMN_WORD.findall(column)}
+    if words & _CODE_WORDS:
+        return False
+    if _TIME_COLUMN.search(column) and _TIME_VALUE.match(value):
+        return True
+    return bool(words & _AMOUNT_WORDS) and bool(_NUMBER_VALUE.match(value))
+
+
+def without_sample_data(body: str, types: dict[str, str]) -> str:
+    """The page text without sample amounts and dates in its Values section. A column with nothing left, and then an
+    empty section, is dropped."""
+    parts = re.split(r"(?m)^(?=## )", body)
+    for i, part in enumerate(parts):
+        if not part.startswith("## Values"):
+            continue
+        heading, *lines = part.split("\n")
+        notes: list[str] = []  # anything before the first column
+        blocks: list[tuple[str, str, list[str]]] = []  # (header line, column, kept lines)
+        for line in lines:
+            if m := _VALUE_HEAD.match(line.strip()):
+                blocks.append((line, m.group(1), []))
+            elif not blocks:
+                notes.append(line)
+            elif line.strip():
+                column = blocks[-1][1]
+                item = _VALUE_ITEM.match(line.strip())
+                if not (item and is_sample_amount_or_date(column, types.get(column, "string"), item.group(1))):
+                    blocks[-1][2].append(line)
+        kept = ["\n".join([head, *items]) for head, _, items in blocks if items]
+        text = "\n\n".join([*(["\n".join(notes).strip()] if "".join(notes).strip() else []), *kept])
+        parts[i] = f"{heading}\n\n{text}\n\n" if text else ""
+    return "".join(parts).strip()
+
+
 def render_values(values: dict[str, list[tuple[str, str]]]) -> str:
     blocks = []
     for col, items in values.items():

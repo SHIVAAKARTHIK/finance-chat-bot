@@ -67,5 +67,6 @@ no_sum_columns:
 
 ## Notes
 
-- Count distinct ASSET_ID and take each amount once.
+- Count distinct company and asset, and take each amount once.
+- Not checked for mixing companies: for counts by company use dim_fixed_asset_books with STATUS 'NoAcquisition'.
 - Other capitalization stages are not in this view: use fa_kpi or fact_asset_journal.
