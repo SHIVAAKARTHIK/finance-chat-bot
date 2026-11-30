@@ -177,6 +177,11 @@ def test_ui_body_mapping_tables_files_status_and_no_kpi():
     assert ex["kpi"] is None and ex["calculation_steps"] == ["Summed balances", "Grouped by account"]
     assert ex["filters"] == [] and ex["caveats"] == ["Duplicate rows"]  # column names are technical: not shown
     assert b["timing"]["total_ms"] == 1234 and b["timing"]["total_seconds"] == 1.234
+    env.debug = AnswerDebug(llm_calls=3, input_tokens=900, cache_read_tokens=4000, cache_write_tokens=100,
+                            output_tokens=500, reasoning_tokens=200)
+    assert to_ui_body(env, query="q", user_id="u", session_id=None)["usage"] == {
+        "input_tokens": 5000, "cached_input_tokens": 4100, "output_tokens": 300, "reasoning_tokens": 200,
+        "total_tokens": 5500, "llm_calls": 3}
     for status, ui in (("answered", "success"), ("clarification", "clarification"), ("declined", "declined"), ("failed", "error")):
         out = to_ui_body(AnswerEnvelope(status=status, answer="Which entity?"), query="q", user_id="u", session_id="s")
         assert out["status"] == ui and out["table"] is None and out["source"] is None
@@ -225,7 +230,8 @@ class HistoryExecutor(FakeExecutor):
 
 ROWS = [
     {"message_id": "m3", "conversation_id": "c2", "turn_index": 1, "question_text": "Q3", "answer_text": "A3",
-     "status": "answered", "created_at": dt.datetime(2026, 11, 21, 10, 0)},
+     "status": "answered", "created_at": dt.datetime(2026, 11, 21, 10, 0), "llm_call_count": 4, "input_tokens": 1000,
+     "output_tokens": 300, "cached_input_tokens": 5000, "reasoning_tokens": 120, "total_latency_ms": 12345},
     {"message_id": "m2", "conversation_id": "c1", "turn_index": 2, "question_text": "Q2", "answer_text": "A2",
      "status": "clarification", "created_at": dt.datetime(2026, 11, 20, 9, 0)},
     {"message_id": "m1", "conversation_id": "c1", "turn_index": 1, "question_text": "Q1", "answer_text": "A1",
@@ -245,7 +251,12 @@ async def test_history_is_the_ui_wire_array_scoped_to_the_caller(kb):
     assert isinstance(flat, list) and [i["user_question"] for i in flat] == ["Q3", "Q2", "Q1"]  # newest first
     first = flat[0]
     assert set(first) == {"conversation_id", "message_time", "user_question", "answer", "source_used", "resolved_question",
-                          "generated_sql", "category", "citation", "data_row_count", "status"}
+                          "generated_sql", "category", "citation", "data_row_count", "status", "total_latency_ms", "usage"}
+    # input includes the cached prompt; reasoning is split out of the output, so the three parts add up to the total
+    assert first["total_latency_ms"] == 12345
+    assert first["usage"] == {"input_tokens": 6000, "cached_input_tokens": 5000, "output_tokens": 180,
+                              "reasoning_tokens": 120, "total_tokens": 6300, "llm_calls": 4}
+    assert flat[1]["usage"] is None and flat[1]["total_latency_ms"] is None  # nothing recorded
     assert first["message_time"] == "2026-11-21T10:00:00" and first["status"] == "answered" and first["answer"] == "A3"
     assert first["generated_sql"] is None and "explanation" not in first  # never SQL, never KPI
     assert flat[1]["status"] == "clarification" and flat[2]["status"] == "answered"  # partial -> answered

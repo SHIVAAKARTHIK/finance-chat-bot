@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from ..api.service import ChatService, Identity
 from ..guardrails.audit import log_request
 from .stream import stream_chat
-from .ui_contract import to_ui_body
+from .ui_contract import to_ui_body, usage_body
 
 log = logging.getLogger(__name__)
 
@@ -98,6 +98,10 @@ def history_body(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "citation": None,
             "data_row_count": r.get("result_row_count"),
             "status": "answered" if r.get("status") in ("answered", "partial") else r.get("status"),
+            "total_latency_ms": r.get("total_latency_ms"),
+            "usage": usage_body(input_tokens=r.get("input_tokens"), output_tokens=r.get("output_tokens"),
+                                cached_input_tokens=r.get("cached_input_tokens"),
+                                reasoning_tokens=r.get("reasoning_tokens"), llm_calls=r.get("llm_call_count")),
         })
     return out
 

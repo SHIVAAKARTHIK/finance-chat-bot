@@ -18,7 +18,7 @@ def test_settings_from_env(monkeypatch):
     assert "not-a-real-secret" not in repr(s)  # SecretStr never prints
     assert s.azure_client_secret.get_secret_value() == "not-a-real-secret"
     assert Budget.from_settings(s).max_steps == 7
-    assert s.bedrock_model_sql.startswith("us.anthropic.claude-sonnet-4-5")
+    assert s.bedrock_model_sql.startswith("us.anthropic.claude-sonnet-5")
 
 
 async def test_retry_backoff_then_success():

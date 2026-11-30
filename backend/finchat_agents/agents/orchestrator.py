@@ -98,8 +98,11 @@ class AnswerDebug(BaseModel):
     sql: list[str] = Field(default_factory=list)
     tables_used: list[str] = Field(default_factory=list)
     unsupported_numbers: list[str] = Field(default_factory=list)
-    input_tokens: int = 0
-    output_tokens: int = 0
+    input_tokens: int = 0  # prompt tokens outside the cache
+    output_tokens: int = 0  # all generated tokens, reasoning included
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    reasoning_tokens: int = 0  # part of output_tokens (estimated when the model does not report it)
     models_used: list[str] = Field(default_factory=list)
     result_row_count: int | None = None
     result_preview: list[list[Any]] = Field(default_factory=list)
@@ -303,6 +306,9 @@ class Orchestrator:
         env.debug.llm_calls = ctx.counters.llm_calls
         env.debug.input_tokens = ctx.counters.input_tokens
         env.debug.output_tokens = ctx.counters.output_tokens
+        env.debug.cache_read_tokens = ctx.counters.cache_read_tokens
+        env.debug.cache_write_tokens = ctx.counters.cache_write_tokens
+        env.debug.reasoning_tokens = ctx.counters.reasoning_tokens
         env.debug.models_used = list(ctx.counters.models)
         env.debug.used_knowledge = bool(ctx.extras.get(KNOWLEDGE_KEY)) or env.debug.mode == "general"
         last = list(results)[-1:] if results else []

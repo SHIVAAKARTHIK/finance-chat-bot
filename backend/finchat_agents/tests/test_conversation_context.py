@@ -14,7 +14,7 @@ from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.types import ModelHandle
 from finchat_agents.memory.context import select_recent, topic_states, topics_text
 from finchat_agents.memory.summary import ConversationSummarizer, TurnRecord, turns_from_rows
-from finchat_agents.storage.aiops import MISSING_CONTEXT_COLUMN, AiopsStore
+from finchat_agents.storage.aiops import MISSING_CONTEXT_COLUMN, MISSING_TOKEN_COLUMNS, AiopsStore, utcnow
 
 from .test_agents import route
 from .test_integration_backend import backend_app, client_for
@@ -225,6 +225,39 @@ async def test_missing_column_keeps_history_working_and_clear_explains_the_fix(k
     assert "journal lines question 6" in sql_p.calls[0]["messages"][0].text
     env = await svc.chat("/clear", USER, conversation_id="c1")
     assert env.status == "failed" and "could not be cleared" in env.answer
+
+
+class NoTokenColumnsExecutor(MemExecutor):
+    """Like the live finance_chat_messages table before the admin runs finance_chat_messages_tokens.sql."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.failed = 0
+
+    async def query(self, sql, params):
+        if "reasoning_tokens" in sql:
+            raise RuntimeError("[UNRESOLVED_COLUMN] A column with name `reasoning_tokens` cannot be resolved.")
+        return await super().query(sql, params)
+
+    async def execute(self, statements):
+        if any("reasoning_tokens" in s[0] for s in statements):
+            self.failed += 1
+            raise RuntimeError("[UNRESOLVED_COLUMN] `tgt`.`reasoning_tokens` cannot be resolved.")
+        await super().execute(statements)
+
+
+async def test_missing_token_columns_still_save_answers_and_read_history():
+    ex = NoTokenColumnsExecutor(conversation=conv(6), turns=fa_then_fynapse_rows())
+    store = AiopsStore(ex)
+    row = {"message_id": "m1", "conversation_id": "c1", "user_id": "u", "turn_index": 1, "question_text": "q",
+           "status": "answered", "visibility": "visible", "retry_count": 0, "llm_call_count": 1, "input_tokens": 1,
+           "output_tokens": 1, "reasoning_tokens": 1, "cached_input_tokens": 0, "created_at": utcnow()}
+    await store.upsert("finance_chat_messages", [row])
+    await store.upsert("finance_chat_messages", [row])  # remembered: no second failing attempt
+    assert ex.failed == 1 and len(ex.merges("finance_chat_messages")) == 2  # both rows saved without the columns
+    await store.user_history("u")
+    assert "total_latency_ms" in ex.queries[-1] and "reasoning_tokens" not in ex.queries[-1]
+    assert "finance_chat_messages_tokens.sql" in MISSING_TOKEN_COLUMNS
 
 
 async def test_backend_clear_context_route(kb):

@@ -22,6 +22,12 @@ MISSING_CONTEXT_COLUMN = (
     "Column context_start_turn is missing on lakehouse_mvpai.aiops.finance_chat_conversations, so 'clear context' "
     "cannot be saved. Ask the Databricks admin to run: ALTER TABLE lakehouse_mvpai.aiops.finance_chat_conversations "
     "ADD COLUMNS (context_start_turn INT COMMENT 'Turns up to this index are ignored as context (clear context)')")
+# Columns added after the first release. Until the admin adds them, writes leave them out and reads return no value.
+OPTIONAL_COLUMNS: dict[str, set[str]] = {"finance_chat_messages": {"cached_input_tokens", "reasoning_tokens"}}
+MISSING_TOKEN_COLUMNS = (
+    "Columns cached_input_tokens / reasoning_tokens are missing on lakehouse_mvpai.aiops.finance_chat_messages, so the "
+    "chat saves answers without them (the UI shows no reasoning tokens for past questions). Ask the Databricks admin to "
+    "run sql_scripts/finance_chat_messages_tokens.sql")
 ALLOWED_SCHEMA = "aiops"
 TABLE_PREFIX = "finance_chat_"
 
@@ -41,6 +47,8 @@ COLUMNS: dict[str, dict[str, str]] = {
         "error_code": "STRING", "error_message": "STRING", "retry_count": "SMALLINT", "llm_call_count": "SMALLINT",
         "input_tokens": "INT", "output_tokens": "INT", "models_used": "ARRAY<STRING>", "first_token_ms": "INT",
         "total_latency_ms": "INT", "created_at": "TIMESTAMP", "completed_at": "TIMESTAMP",
+        # Added by ALTER TABLE (sql_scripts/finance_chat_messages_tokens.sql); see OPTIONAL_COLUMNS.
+        "cached_input_tokens": "INT", "reasoning_tokens": "INT",
     },
     "finance_chat_message_events": {
         "event_id": "STRING", "message_id": "STRING", "conversation_id": "STRING", "step_name": "STRING",
@@ -149,12 +157,14 @@ def _param_expr(name: str, sql_type: str, value: Any, params: dict[str, Any]) ->
     return f"CAST(:{name} AS {sql_type})"
 
 
-def build_merge(catalog: str, schema: str, table: str, rows: list[dict[str, Any]]) -> Statement:
-    """MERGE INTO target USING (SELECT ... UNION ALL SELECT ...) ON key: insert new rows, update existing ones."""
+def build_merge(catalog: str, schema: str, table: str, rows: list[dict[str, Any]],
+                skip: set[str] | frozenset[str] = frozenset()) -> Statement:
+    """MERGE INTO target USING (SELECT ... UNION ALL SELECT ...) ON key: insert new rows, update existing ones.
+    `skip`: optional columns the live table does not have yet (left out of the statement)."""
     target = check_target(catalog, schema, table)
     if not rows:
         raise StorageError("nothing to write")
-    cols = list(COLUMNS[table])
+    cols = [c for c in COLUMNS[table] if c not in skip]
     keys = KEYS[table]
     params: dict[str, Any] = {}
     selects = []
@@ -216,7 +226,20 @@ class AiopsStore:
         return check_target(self.catalog, self.schema, table)
 
     async def upsert(self, table: str, rows: list[dict[str, Any]]) -> None:
-        await self.executor.execute([build_merge(self.catalog, self.schema, table, rows)])
+        missing = self._missing_columns(table)
+        try:
+            await self.executor.execute([build_merge(self.catalog, self.schema, table, rows, missing)])
+        except Exception as exc:
+            optional = OPTIONAL_COLUMNS.get(table, set()) - missing
+            if not any(c in str(exc).lower() for c in optional):
+                raise
+            # the optional columns come from one ALTER script, so one missing means all are missing
+            self._missing = {**getattr(self, "_missing", {}), table: missing | optional}
+            log.error(MISSING_TOKEN_COLUMNS)
+            await self.executor.execute([build_merge(self.catalog, self.schema, table, rows, self._missing_columns(table))])
+
+    def _missing_columns(self, table: str) -> set[str]:
+        return set(getattr(self, "_missing", {}).get(table, set()))
 
     async def ensure_tables(self) -> None:
         """Create the tables only if they do not exist (constraints that already exist are skipped)."""
@@ -290,12 +313,24 @@ class AiopsStore:
 
     async def user_history(self, user_id: str, limit: int = 20) -> list[dict[str, Any]]:
         """The user's own most recent visible exchanges, newest first (filtered by user_id in SQL)."""
-        return await self.executor.query(
-            f"SELECT message_id, conversation_id, turn_index, question_text, standalone_question, "
-            f"left(answer_text, 8000) AS answer_text, result_row_count, status, created_at FROM {self.fqn('finance_chat_messages')} WHERE user_id = :uid AND visibility = 'visible' "
-            f"AND status IN ('answered', 'partial', 'clarification') ORDER BY created_at DESC LIMIT {int(limit)}",
-            {"uid": user_id},
-        )
+        table = "finance_chat_messages"
+        optional = sorted(OPTIONAL_COLUMNS[table] - self._missing_columns(table))
+
+        def sql(extra: list[str]) -> str:
+            return (f"SELECT message_id, conversation_id, turn_index, question_text, standalone_question, "
+                    f"left(answer_text, 8000) AS answer_text, result_row_count, status, created_at, llm_call_count, "
+                    f"input_tokens, output_tokens, total_latency_ms{''.join(f', {c}' for c in extra)} "
+                    f"FROM {self.fqn(table)} WHERE user_id = :uid AND visibility = 'visible' "
+                    f"AND status IN ('answered', 'partial', 'clarification') ORDER BY created_at DESC LIMIT {int(limit)}")
+
+        try:
+            return await self.executor.query(sql(optional), {"uid": user_id})
+        except Exception as exc:
+            if not optional or not any(c in str(exc).lower() for c in optional):
+                raise
+            self._missing = {**getattr(self, "_missing", {}), table: set(OPTIONAL_COLUMNS[table])}
+            log.error(MISSING_TOKEN_COLUMNS)
+        return await self.executor.query(sql([]), {"uid": user_id})
 
 
 # ---------------------------------------------------------------- databricks-sql-connector executor

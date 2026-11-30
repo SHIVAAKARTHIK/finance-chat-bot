@@ -18,7 +18,8 @@ import itertools
 import json
 from typing import Any
 
-from ..llm.claude_bedrock import _CACHE, map_anthropic_error, messages_to_anthropic, parse_anthropic_response
+from ..llm.claude_bedrock import (_CACHE, map_anthropic_error, messages_to_anthropic, model_options,
+                                  parse_anthropic_response)
 from ..llm.types import LLMError, LLMResult, Message, ModelHandle, ToolCall, ToolResultBlock, ToolSpec, Usage
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
@@ -106,11 +107,7 @@ async def run_loop_sdk(
         nonlocal usage, llm_calls
         llm_calls += 1
         usage = usage + result.usage
-        ctx.counters.llm_calls += 1
-        ctx.counters.input_tokens += result.usage.input_tokens
-        ctx.counters.output_tokens += result.usage.output_tokens
-        if llm.model not in ctx.counters.models:
-            ctx.counters.models.append(llm.model)
+        ctx.counters.add_llm_call(result.usage, llm.model)
         await ctx.tracer.emit(
             "llm_call", agent=agent, step=step, name=llm.model, started_at=started, ended_at=utcnow(),
             input_tokens=result.usage.input_tokens, output_tokens=result.usage.output_tokens,
@@ -173,8 +170,7 @@ async def run_loop_sdk(
         params["system"] = [{"type": "text", "text": system, "cache_control": _CACHE}]
     if sdk_tools:
         params["tools"] = sdk_tools
-    if getattr(llm.provider, "send_temperature", False):
-        params["extra_body"] = {"temperature": temperature}
+    params.update(model_options(llm.model, temperature, getattr(llm.provider, "send_temperature", False)))
     client = llm.provider.sdk_client().with_options(max_retries=0)  # type: ignore[attr-defined]
     failures = timeouts = 0  # of the request being tried now
 

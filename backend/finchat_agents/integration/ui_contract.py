@@ -93,6 +93,21 @@ def _short(table: str) -> str:
     return table.split(".")[-1]
 
 
+def usage_body(*, input_tokens: int | None, output_tokens: int | None, cached_input_tokens: int | None = 0,
+               reasoning_tokens: int | None = 0, llm_calls: int | None = None) -> dict[str, Any] | None:
+    """Tokens used for one question, in parts that add up to the total: input (cached prompt included), output (the
+    answer and tool calls) and reasoning. Providers count reasoning inside their output tokens, so it is split out here.
+    `reasoning_tokens` is None when it was not recorded (older rows)."""
+    if input_tokens is None and output_tokens is None:
+        return None
+    generated = int(output_tokens or 0)
+    reasoning = min(int(reasoning_tokens), generated) if reasoning_tokens is not None else None
+    prompt = int(input_tokens or 0) + int(cached_input_tokens or 0)
+    return {"input_tokens": prompt, "cached_input_tokens": int(cached_input_tokens or 0),
+            "output_tokens": generated - (reasoning or 0), "reasoning_tokens": reasoning,
+            "total_tokens": prompt + generated, "llm_calls": llm_calls}
+
+
 def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str | None,
                total_ms: float | None = None, domain_labels: dict[str, str] | None = None) -> dict[str, Any]:
     d = env.debug
@@ -146,4 +161,7 @@ def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str
         },
         "timing": {"total_ms": int(total_ms) if total_ms is not None else None, "total_seconds": seconds,
                    "llm_ms": None, "databricks_ms": None, "memory_ms": None, "code_ms": None, "steps": []},
+        "usage": usage_body(input_tokens=d.input_tokens, output_tokens=d.output_tokens,
+                            cached_input_tokens=d.cache_read_tokens + d.cache_write_tokens,
+                            reasoning_tokens=d.reasoning_tokens, llm_calls=d.llm_calls),
     }

@@ -59,10 +59,11 @@ class ToolCall(BaseModel):
 
 
 class Usage(BaseModel):
-    input_tokens: int = 0
-    output_tokens: int = 0
+    input_tokens: int = 0  # prompt tokens not read from or written to the cache
+    output_tokens: int = 0  # everything the model generated, reasoning included
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    reasoning_tokens: int = 0  # part of output_tokens; estimated when the provider does not report it
 
     def __add__(self, other: "Usage") -> "Usage":
         return Usage(
@@ -70,7 +71,15 @@ class Usage(BaseModel):
             output_tokens=self.output_tokens + other.output_tokens,
             cache_read_tokens=self.cache_read_tokens + other.cache_read_tokens,
             cache_write_tokens=self.cache_write_tokens + other.cache_write_tokens,
+            reasoning_tokens=self.reasoning_tokens + other.reasoning_tokens,
         )
+
+
+def estimate_reasoning_tokens(text: str, output_tokens: int) -> int:
+    """Reasoning tokens from the reasoning text (about 4 characters a token), never more than the output tokens."""
+    if not text:
+        return 0
+    return min(max(1, round(len(text) / 4)), output_tokens) if output_tokens > 0 else max(1, round(len(text) / 4))
 
 
 StopReason = Literal["end_turn", "tool_use", "max_tokens", "other"]

@@ -56,13 +56,14 @@ def test_messages_to_openai():
 
 
 class _FakeAnthropicMessages:
-    def __init__(self):
+    def __init__(self, extra=None):
         self.kwargs = None
+        self.extra = extra or []
 
     async def create(self, **kwargs):
         self.kwargs = kwargs
         return NS(
-            content=[NS(type="text", text="adding"), NS(type="tool_use", id="tu1", name="add", input={"a": 1})],
+            content=[*self.extra, NS(type="text", text="adding"), NS(type="tool_use", id="tu1", name="add", input={"a": 1})],
             usage=NS(input_tokens=100, output_tokens=20, cache_read_input_tokens=80, cache_creation_input_tokens=0),
             stop_reason="tool_use",
         )
@@ -102,6 +103,8 @@ async def test_gpt_oss_converse_parses_tool_use_and_drops_reasoning():
     p = GptOssBedrockProvider("us-west-2", transport="converse", boto_client=boto)
     r = await p.complete("sys", [Message.user("hi")], [ADD], "openai.gpt-oss-120b-1:0", 256, 0.2)
     assert r.text == "Sure." and r.tool_calls[0].input == {"a": 3} and r.usage.input_tokens == 50
+    # "thinking" + "<reasoning>hidden</reasoning>" = 36 characters, about 9 tokens, never more than the output tokens
+    assert r.usage.reasoning_tokens == 9
     assert boto.kwargs["toolConfig"]["tools"][0]["toolSpec"]["name"] == "add"
     assert boto.kwargs["system"] == [{"text": "sys"}]
 
@@ -110,6 +113,21 @@ async def test_gpt_oss_converse_without_tools_omits_tool_config():
     boto = _FakeBoto({"output": {"message": {"content": [{"text": "4"}]}}, "stopReason": "end_turn", "usage": {}})
     r = await GptOssBedrockProvider("us-west-2", boto_client=boto).complete("", [Message.user("2+2")], [], "m", 64, 0)
     assert r.text == "4" and "toolConfig" not in boto.kwargs and "system" not in boto.kwargs
+    assert r.usage.reasoning_tokens == 0
+
+
+async def test_gpt_oss_openai_transport_uses_the_reported_reasoning_tokens():
+    comp = _FakeOpenAICompletions(usage=NS(prompt_tokens=30, completion_tokens=40,
+                                           completion_tokens_details=NS(reasoning_tokens=25)))
+    p = GptOssBedrockProvider("us-west-2", transport="openai", openai_client=NS(chat=NS(completions=comp)))
+    r = await p.complete("sys", [Message.user("hi")], [ADD], "openai.gpt-oss-120b-1:0", 128, 0)
+    assert r.usage.output_tokens == 40 and r.usage.reasoning_tokens == 25
+
+
+async def test_claude_thinking_blocks_count_as_reasoning():
+    msgs = _FakeAnthropicMessages(extra=[NS(type="thinking", thinking="x" * 40)])
+    r = await ClaudeBedrockProvider("us-east-1", client=NS(messages=msgs)).complete("", [Message.user("hi")], [], "c", 64, 0)
+    assert r.usage.reasoning_tokens == 10 and r.usage.output_tokens == 20
 
 
 def _client_error(code: str, status: int) -> ClientError:
@@ -135,15 +153,16 @@ async def test_gpt_oss_converse_raises_llm_error():
 
 
 class _FakeOpenAICompletions:
-    def __init__(self):
+    def __init__(self, usage=None):
         self.kwargs = None
+        self.usage = usage or NS(prompt_tokens=30, completion_tokens=4)
 
     async def create(self, **kwargs):
         self.kwargs = kwargs
         call = NS(id="oc1", function=NS(name="add", arguments='{"a": 5}'))
         return NS(
             choices=[NS(message=NS(content=None, tool_calls=[call]), finish_reason="tool_calls")],
-            usage=NS(prompt_tokens=30, completion_tokens=4),
+            usage=self.usage,
         )
 
 
@@ -378,7 +397,7 @@ def test_factory_selects_bedrock_by_default_and_the_api_key_provider_on_request(
 
     assert isinstance(sql_model(Settings(_env_file=None, aws_region="us-east-1")).provider, ClaudeBedrockProvider)
     api = sql_model(Settings(_env_file=None, claude_provider="anthropic_api", anthropic_api_key="sk-test-not-real"))
-    assert isinstance(api.provider, ClaudeApiProvider) and api.model == "claude-sonnet-4-5"
+    assert isinstance(api.provider, ClaudeApiProvider) and api.model == "claude-sonnet-5"
     with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
         sql_model(Settings(_env_file=None, claude_provider="anthropic_api"))
 

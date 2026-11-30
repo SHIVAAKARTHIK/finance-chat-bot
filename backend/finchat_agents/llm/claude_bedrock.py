@@ -5,11 +5,30 @@ calls in one ReAct loop reuse them. SDK retries are off; the runtime retries wit
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from .types import LLMError, LLMResult, Message, TextBlock, ToolCall, ToolResultBlock, ToolSpec, ToolUseBlock, Usage
+from .types import (LLMError, LLMResult, Message, TextBlock, ToolCall, ToolResultBlock, ToolSpec, ToolUseBlock, Usage,
+                    estimate_reasoning_tokens)
 
 _CACHE = {"type": "ephemeral"}
+
+# Newer Claude models answer with an error when a temperature is sent.
+_REFUSES_TEMPERATURE = re.compile(r"claude-(?:sonnet-5|haiku-5|opus-(?:4-[78]|5)|fable|mythos)")
+# Claude Sonnet 5 (not 5.5, which does not accept this) thinks unless told not to. Thinking is turned off, as with the
+# earlier models: it adds time, counts against max_tokens and the loops do not send thinking blocks back.
+_THINKING_OFF = re.compile(r"claude-sonnet-5(?!-\d(?!\d))")
+
+
+def model_options(model: str, temperature: float, send_temperature: bool) -> dict[str, Any]:
+    """The request settings that depend on the model, used by both ReAct engines."""
+    options: dict[str, Any] = {}
+    if send_temperature and not _REFUSES_TEMPERATURE.search(model):
+        # anthropic 2.x `messages.create` has no `temperature` parameter, so it goes in the request body
+        options["extra_body"] = {"temperature": temperature}
+    if _THINKING_OFF.search(model):
+        options["thinking"] = {"type": "disabled"}
+    return options
 
 
 def tools_to_anthropic(tools: list[ToolSpec]) -> list[dict[str, Any]]:
@@ -54,18 +73,23 @@ _STOP = {"end_turn": "end_turn", "tool_use": "tool_use", "max_tokens": "max_toke
 
 def parse_anthropic_response(resp: Any) -> LLMResult:
     texts: list[str] = []
+    thinking: list[str] = []
     calls: list[ToolCall] = []
     for block in resp.content:
         if block.type == "text":
             texts.append(block.text)
         elif block.type == "tool_use":
             calls.append(ToolCall(id=block.id, name=block.name, input=dict(block.input or {})))
+        elif block.type == "thinking":  # only with extended thinking; the API reports no separate count
+            thinking.append(getattr(block, "thinking", "") or "")
     u = resp.usage
+    output_tokens = getattr(u, "output_tokens", 0) or 0
     usage = Usage(
         input_tokens=getattr(u, "input_tokens", 0) or 0,
-        output_tokens=getattr(u, "output_tokens", 0) or 0,
+        output_tokens=output_tokens,
         cache_read_tokens=getattr(u, "cache_read_input_tokens", 0) or 0,
         cache_write_tokens=getattr(u, "cache_creation_input_tokens", 0) or 0,
+        reasoning_tokens=estimate_reasoning_tokens("".join(thinking), output_tokens),
     )
     return LLMResult(
         text="\n".join(texts).strip(), tool_calls=calls, usage=usage, stop_reason=_STOP.get(resp.stop_reason, "other")
@@ -133,9 +157,7 @@ class ClaudeBedrockProvider:
             kwargs["system"] = [{"type": "text", "text": system, "cache_control": _CACHE}]
         if tools:
             kwargs["tools"] = tools_to_anthropic(tools)
-        if self.send_temperature:
-            # anthropic 2.x `messages.create` has no `temperature` parameter, so it goes in the request body
-            kwargs["extra_body"] = {"temperature": temperature}
+        kwargs.update(model_options(model, temperature, self.send_temperature))
         try:
             resp = await self._get_client().messages.create(**kwargs)
         except Exception as exc:  # mapped to LLMError so the runtime can decide on retry

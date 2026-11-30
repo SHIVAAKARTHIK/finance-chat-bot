@@ -14,7 +14,8 @@ import json
 import re
 from typing import Any, Literal
 
-from .types import LLMError, LLMResult, Message, TextBlock, ToolCall, ToolResultBlock, ToolSpec, ToolUseBlock, Usage
+from .types import (LLMError, LLMResult, Message, TextBlock, ToolCall, ToolResultBlock, ToolSpec, ToolUseBlock, Usage,
+                    estimate_reasoning_tokens)
 
 _REASONING = re.compile(r"<reasoning>.*?</reasoning>", re.DOTALL)
 
@@ -22,6 +23,10 @@ _REASONING = re.compile(r"<reasoning>.*?</reasoning>", re.DOTALL)
 def _clean(text: str) -> str:
     """gpt-oss can inline its chain of thought in <reasoning> tags; it never goes to users or other agents."""
     return _REASONING.sub("", text or "").strip()
+
+
+def _inline_reasoning(text: str) -> str:
+    return "".join(_REASONING.findall(text or ""))
 
 
 # ---------------------------------------------------------------- Converse transport
@@ -64,6 +69,7 @@ _CONVERSE_STOP = {"end_turn": "end_turn", "tool_use": "tool_use", "max_tokens": 
 def parse_converse_response(resp: dict[str, Any]) -> LLMResult:
     content = (resp.get("output") or {}).get("message", {}).get("content", []) or []
     texts: list[str] = []
+    reasoning: list[str] = []
     calls: list[ToolCall] = []
     for block in content:
         if "text" in block:
@@ -71,12 +77,18 @@ def parse_converse_response(resp: dict[str, Any]) -> LLMResult:
         elif "toolUse" in block:
             tu = block["toolUse"]
             calls.append(ToolCall(id=tu["toolUseId"], name=tu["name"], input=tu.get("input") or {}))
-        # reasoningContent blocks are dropped on purpose
+        elif "reasoningContent" in block:  # never shown; only its size is counted
+            reasoning.append(((block["reasoningContent"] or {}).get("reasoningText") or {}).get("text") or "")
     usage = resp.get("usage") or {}
+    raw = "\n".join(texts)
+    output_tokens = int(usage.get("outputTokens", 0) or 0)
     return LLMResult(
-        text=_clean("\n".join(texts)),
+        text=_clean(raw),
         tool_calls=calls,
-        usage=Usage(input_tokens=int(usage.get("inputTokens", 0) or 0), output_tokens=int(usage.get("outputTokens", 0) or 0)),
+        usage=Usage(input_tokens=int(usage.get("inputTokens", 0) or 0), output_tokens=output_tokens,
+                    cache_read_tokens=int(usage.get("cacheReadInputTokens", 0) or 0),
+                    cache_write_tokens=int(usage.get("cacheWriteInputTokens", 0) or 0),
+                    reasoning_tokens=estimate_reasoning_tokens("".join(reasoning) + _inline_reasoning(raw), output_tokens)),
         stop_reason=_CONVERSE_STOP.get(resp.get("stopReason", ""), "other"),
     )
 
@@ -155,11 +167,19 @@ def parse_openai_response(resp: Any) -> LLMResult:
             args = {"_unparsed_arguments": tc.function.arguments}
         calls.append(ToolCall(id=tc.id, name=tc.function.name, input=args if isinstance(args, dict) else {"value": args}))
     u = getattr(resp, "usage", None)
+    output_tokens = getattr(u, "completion_tokens", 0) or 0
+    reported = getattr(getattr(u, "completion_tokens_details", None), "reasoning_tokens", None)
+    if isinstance(reported, int):
+        reasoning_tokens = reported
+    else:
+        reasoning_text = (getattr(msg, "reasoning_content", None) or getattr(msg, "reasoning", None) or "")
+        reasoning_tokens = estimate_reasoning_tokens(
+            (reasoning_text if isinstance(reasoning_text, str) else "") + _inline_reasoning(msg.content or ""), output_tokens)
     return LLMResult(
         text=_clean(msg.content or ""),
         tool_calls=calls,
         usage=Usage(
-            input_tokens=getattr(u, "prompt_tokens", 0) or 0, output_tokens=getattr(u, "completion_tokens", 0) or 0
+            input_tokens=getattr(u, "prompt_tokens", 0) or 0, output_tokens=output_tokens, reasoning_tokens=reasoning_tokens
         ),
         stop_reason="tool_use" if calls else _OPENAI_STOP.get(choice.finish_reason or "", "other"),
     )

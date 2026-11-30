@@ -8,7 +8,7 @@ from typing import Any, Awaitable, Callable
 from pydantic import BaseModel
 
 from ..config import Settings
-from ..llm.types import ToolSpec
+from ..llm.types import ToolSpec, Usage
 from ..tracing.tracer import Tracer
 
 
@@ -33,7 +33,20 @@ class Counters:
     llm_calls: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    reasoning_tokens: int = 0
     models: list[str] = field(default_factory=list)
+
+    def add_llm_call(self, usage: Usage, model: str) -> None:
+        self.llm_calls += 1
+        self.input_tokens += usage.input_tokens
+        self.output_tokens += usage.output_tokens
+        self.cache_read_tokens += usage.cache_read_tokens
+        self.cache_write_tokens += usage.cache_write_tokens
+        self.reasoning_tokens += usage.reasoning_tokens
+        if model not in self.models:
+            self.models.append(model)
 
 
 @dataclass

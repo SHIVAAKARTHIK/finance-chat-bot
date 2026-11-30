@@ -53,11 +53,7 @@ async def traced_complete(
             payload={"error": preview(str(exc) or type(exc).__name__, 500)},
         )
         raise
-    ctx.counters.llm_calls += 1
-    ctx.counters.input_tokens += result.usage.input_tokens
-    ctx.counters.output_tokens += result.usage.output_tokens
-    if llm.model not in ctx.counters.models:
-        ctx.counters.models.append(llm.model)
+    ctx.counters.add_llm_call(result.usage, llm.model)
     await ctx.tracer.emit(
         "llm_call", agent=agent, step=step, name=llm.model, started_at=started, ended_at=utcnow(),
         input_tokens=result.usage.input_tokens, output_tokens=result.usage.output_tokens,

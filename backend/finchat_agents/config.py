@@ -46,14 +46,14 @@ class Settings(BaseSettings):
     # gpt-oss always stays on Bedrock.
     claude_provider: Literal["bedrock", "anthropic_api"] = "bedrock"
     anthropic_api_key: SecretStr | None = None
-    anthropic_model_sql: str = "claude-sonnet-4-5"
+    anthropic_model_sql: str = "claude-sonnet-5"
     # Who runs the ReAct loop of the Claude agents: our own loop (default) or the Anthropic SDK tool runner. The SDK engine
     # needs a Claude provider (bedrock or anthropic_api); other models always use our loop.
     react_engine: Literal["own", "anthropic_sdk"] = "own"
     # Send the temperature to Claude (0 for routing and SQL, so the same question gets the same query). Turn off only for a
     # model that refuses the setting.
     claude_send_temperature: bool = True
-    bedrock_model_sql: str = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+    bedrock_model_sql: str = "us.anthropic.claude-sonnet-5"
     bedrock_model_response: str = "openai.gpt-oss-120b-1:0"
     # How gpt-oss is called: boto3 Converse (default) or the openai SDK on Bedrock's OpenAI-compatible endpoint.
     gpt_oss_transport: Literal["converse", "openai"] = "converse"
