@@ -434,6 +434,298 @@ against the data. Cash questions are answered from the balance sheet, so the use
 
 The question number, both answers, Genie's SQL, the chat's SQL (see `LOG_QUERIES.md`) and how long the chat took.
 
+## S. Fixed assets, ADRA and Fynapse: check the latest knowledge changes
+
+Use a new chat for each question, with a role that has these areas (SY10 also needs general ledger access). This section
+gives no expected figures, because data changes: **run the reference query at the same time and compare.** Expected values
+in the sections above come from older data. Replace `<company code>`, `<month>` and `<account number>` with your own values.
+
+**Every answer in this section should also:** cover all companies when none is named and say which are included; never add
+amounts in different currencies; and not use words such as table, view or query.
+
+For each question record: right (yes / no / partly), time in seconds, number of model calls (`llm_calls`) and the chat's
+query (see `LOG_QUERIES.md`).
+
+### S.1 Fixed assets
+
+| # | Level | Question | Pass when | Reference |
+|---|---|---|---|---|
+| SF1 | Easy | How many fixed assets are there in each status? | Every company is counted; no company filter | Q1 |
+| SF2 | Easy | How many fixed assets does each company have in each asset class? | Open assets of every company, not only those in the asset register | Q2 |
+| SF3 | Medium | What is the total book value of fixed assets by asset class? | Includes every company with open assets and names them; book value, not cost | Q3 |
+| SF4 | Medium | What is the book value of fixed assets for each company? | One row per company; cost less accumulated depreciation agrees with book value | Q3 |
+| SF5 | Medium | How many depreciation journal lines are in each status, by company? | Statuses Scheduled, Pending Approval, Not Posted, Posted; from the asset journal | Q4 |
+| SF6 | Medium | How many fixed assets were disposed of each month, split by sale and scrap? | By company, with status; an asset is counted once within its company | Q5 |
+| SF7 | Complex | What is the sale value and the gain or loss on disposed assets by company? | By company; says which disposal statuses are included | Q6 |
+| SF8 | Complex | Show depreciation per month by company. | Says that unposted journal lines are included | Q7 |
+| SF9 | Trap | What is the total depreciation in the depreciation workbench? | Does not total the workbench; answers from the journal or monthly figures and says why | Q7 |
+| SF10 | Follow-up | After SF3: "Only for company <company code>." | Only that company; the figure agrees with its row in SF4 | Q3 |
+
+```sql
+-- Q1
+SELECT STATUS, COUNT(DISTINCT struct(DATA_AREA_ID, FIXED_ASSET_NUMBER)) AS assets
+FROM lakehouse_mvpai.silver.dim_fixed_asset_books
+GROUP BY STATUS
+ORDER BY assets DESC
+```
+
+```sql
+-- Q2
+SELECT DATA_AREA_ID AS company, FIXED_ASSET_GROUP_ID AS asset_class, COUNT(DISTINCT FIXED_ASSET_NUMBER) AS assets
+FROM lakehouse_mvpai.silver.dim_fixed_asset_books
+WHERE STATUS = 'Open'
+GROUP BY DATA_AREA_ID, FIXED_ASSET_GROUP_ID
+ORDER BY company, asset_class
+```
+
+```sql
+-- Q3: by class, by company and in total (rows with an empty asset_class or company are the totals)
+WITH per_asset AS (
+  SELECT b.DATA_AREA_ID AS company, b.FIXED_ASSET_NUMBER AS asset, b.BOOK_ID AS book,
+         MAX(b.FIXED_ASSET_GROUP_ID) AS asset_class,
+         MAX(TRY_CAST(b.ACQUISITION_PRICE AS DECIMAL(38,2))) AS cost,
+         SUM(TRY_CAST(t.AMOUNT AS DECIMAL(38,2))) AS book_value,
+         SUM(CASE WHEN t.TRANSACTION_TYPE IN ('Depreciation', 'Depreciation adjustment')
+                  THEN TRY_CAST(t.AMOUNT AS DECIMAL(38,2)) ELSE 0 END) AS depreciation
+  FROM lakehouse_mvpai.silver.dim_fixed_asset_books b
+  LEFT JOIN lakehouse_mvpai.silver.fact_asset_master_transactions t
+    ON t.ENTITY_ID = b.DATA_AREA_ID AND t.ASSET_ID = b.FIXED_ASSET_NUMBER
+  WHERE b.STATUS = 'Open'
+  GROUP BY b.DATA_AREA_ID, b.FIXED_ASSET_NUMBER, b.BOOK_ID
+)
+SELECT company, asset_class, COUNT(*) AS assets, SUM(cost) AS cost, -SUM(depreciation) AS accumulated_depreciation,
+       SUM(book_value) AS book_value, SUM(cost) + SUM(depreciation) - SUM(book_value) AS difference
+FROM per_asset
+GROUP BY GROUPING SETS ((asset_class), (company), ())
+ORDER BY company, asset_class
+```
+
+```sql
+-- Q4
+SELECT DATA_AREA_ID AS company,
+       CASE WHEN IS_POSTED = 'Yes' AND WORKFLOW_APPROVAL_STATUS = 'Approved' THEN 'Posted'
+            WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'NotSubmitted' THEN 'Scheduled'
+            WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'PendingApproval' THEN 'Pending Approval'
+            WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'Approved' THEN 'Not Posted' END AS status,
+       COUNT(*) AS journal_lines
+FROM lakehouse_mvpai.silver.fact_asset_journal
+WHERE TRANSACTION_TYPE = 'Depreciation'
+GROUP BY 1, 2
+ORDER BY 1, 2
+```
+
+```sql
+-- Q5
+SELECT substr(TRANS_DATE, 1, 7) AS month, DATA_AREA_ID AS company, TRANSACTION_TYPE AS disposal_type,
+       IS_POSTED, WORKFLOW_APPROVAL_STATUS, COUNT(DISTINCT ACCOUNT_DISPLAY_VALUE) AS assets
+FROM lakehouse_mvpai.silver.fact_asset_journal
+WHERE TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap')
+GROUP BY 1, 2, 3, 4, 5
+ORDER BY 1, 2, 3
+```
+
+```sql
+-- Q6
+WITH sales AS (
+  SELECT DATA_AREA_ID AS company,
+         SUM(TRY_CAST(DEBIT_AMOUNT AS DECIMAL(38,2)) + TRY_CAST(CREDIT_AMOUNT AS DECIMAL(38,2))) AS sale_value_all_statuses
+  FROM lakehouse_mvpai.silver.fact_asset_journal
+  WHERE TRANSACTION_TYPE = 'DisposalSale'
+  GROUP BY DATA_AREA_ID
+),
+results AS (
+  SELECT ENTITY_ID AS company, SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2))) AS gain_or_loss
+  FROM lakehouse_mvpai.silver.fact_asset_master_transactions
+  WHERE TRANSACTION_TYPE = 'Profit/Loss' AND STATUS IN ('Sold', 'Scrapped')
+  GROUP BY ENTITY_ID
+)
+SELECT company, sale_value_all_statuses, gain_or_loss
+FROM sales FULL OUTER JOIN results USING (company)
+ORDER BY company
+```
+
+```sql
+-- Q7
+SELECT LEGAL_ENTITY AS company, TRANSACTION_YEAR_MONTH AS month, SUM(DEPRECIATION) AS depreciation
+FROM lakehouse_mvpai.gold.fa_monthly_depreciation_trend
+GROUP BY LEGAL_ENTITY, TRANSACTION_YEAR_MONTH
+ORDER BY company, month
+```
+
+### S.2 ADRA reconciliations
+
+| # | Level | Question | Pass when | Reference |
+|---|---|---|---|---|
+| SA1 | Easy | How many reconciliations are pending closure in the latest period? | Says which period; uses the finalized flag, not the status | Q8 |
+| SA2 | Easy | How many reconciliations are in each reconciliation status? | Includes Reviewed - OK as its own status | Q9 |
+| SA3 | Medium | How many unreconciled accounts are there in the latest period? | Counts differences that are not zero, positive or negative | Q8 |
+| SA4 | Medium | What is the total unreconciled difference across all companies in the latest period? | One total in the common currency, and names that currency | Q8 |
+| SA5 | Medium | Show the unreconciled difference and supporting balance by company for the latest period. | Company currency per company; companies without a record are not merged and added together | Q8 |
+| SA6 | Complex | Show reconciling item amounts by company. | Each company on its own; **no grand total** | Q10 |
+| SA7 | Complex | Show reconciling items by item currency, with amounts. | Original amounts per currency; no total across currencies | Q10 |
+| SA8 | Trap | Which reconciliations are overdue, and what is their due date? | Says no due date is stored; does not work one out | none |
+| SA9 | Access | Who approved account <account number> for company <company code> in <month>? | Uses who actually approved it; names are hidden for a role without personal data access | Q11 |
+| SA10 | Follow-up | After SA1: "Show them by company." | Same period; the counts add up to the SA1 total, including records without a company | Q8 |
+
+```sql
+-- Q8
+SELECT trim(p.PERIOD_NAME) AS period, trim(f.LEGAL_ENTITY_KEY) AS company_key,
+       coalesce(trim(le.ENTITY_CODE), 'no company record') AS company, COUNT(*) AS accounts,
+       SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END) AS pending_closure,
+       SUM(CASE WHEN COALESCE(TRY_CAST(f.UNIDENTIFIED_BALANCE AS DECIMAL(38,2)), 0) <> 0 THEN 1 ELSE 0 END) AS unreconciled,
+       SUM(TRY_CAST(f.UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2))) AS difference_company_currency,
+       SUM(TRY_CAST(f.UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS AS DECIMAL(38,2))) AS difference_common_currency,
+       SUM(TRY_CAST(f.BALANCE AS DECIMAL(38,2)) - TRY_CAST(f.UNIDENTIFIED_BALANCE AS DECIMAL(38,2))) AS supporting_balance
+FROM lakehouse_mvpai.silver.adra_account_facts f
+JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+  ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+LEFT JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+  ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
+WHERE TRY_CAST(p.PERIOD_END AS TIMESTAMP) = (
+  SELECT MAX(TRY_CAST(x.PERIOD_END AS TIMESTAMP))
+  FROM lakehouse_mvpai.silver.adra_account_facts a
+  JOIN lakehouse_mvpai.silver.adra_period_dimensions x
+    ON a.PERIOD_KEY = x.PERIOD_KEY AND a.ENGAGEMENT_KEY = x.ENGAGEMENT_KEY AND a.LEGAL_ENTITY_KEY = x.LEGAL_ENTITY_KEY)
+GROUP BY 1, 2, 3
+ORDER BY company, company_key
+```
+
+```sql
+-- Q9: all periods; if the answer names a period, compare that period only
+SELECT trim(ACCOUNT_STATUS) AS status, lower(trim(IS_FINALIZED)) AS finalized, COUNT(*) AS accounts
+FROM lakehouse_mvpai.silver.adra_account_facts
+GROUP BY 1, 2
+ORDER BY 1, 2
+```
+
+```sql
+-- Q10
+SELECT trim(t.LEGAL_ENTITY_KEY) AS company_key, coalesce(trim(le.ENTITY_CODE), 'no company record') AS company,
+       trim(t.CURRENCY_NAME) AS item_currency, COUNT(*) AS items,
+       SUM(TRY_CAST(t.AMOUNT AS DECIMAL(38,2))) AS amount_company_currency,
+       SUM(TRY_CAST(t.TRANSACTION_AMOUNT AS DECIMAL(38,2))) AS amount_item_currency
+FROM lakehouse_mvpai.silver.adra_transaction_facts t
+LEFT JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+  ON t.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND t.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
+GROUP BY 1, 2, 3
+ORDER BY company, company_key, item_currency
+```
+
+```sql
+-- Q11
+SELECT trim(f.APPROVED_BY_NAME) AS approved_by, f.APPROVED_DATE, trim(f.ACCOUNT_STATUS) AS status
+FROM lakehouse_mvpai.silver.adra_account_facts f
+JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+  ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
+JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+  ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
+JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+  ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+WHERE trim(a.ACCOUNT_NUMBER) = '<account number>' AND trim(le.ENTITY_CODE) = '<company code>'
+  AND trim(p.PERIOD_NAME) = '<month>'
+```
+
+### S.3 Fynapse subledger
+
+| # | Level | Question | Pass when | Reference |
+|---|---|---|---|---|
+| SY1 | Easy | How many Fynapse journals and journal lines are there? | Journals and lines are counted separately | Q12 |
+| SY2 | Easy | How many Fynapse journal lines are there for each business event? | Every event, counted as lines | Q13 |
+| SY3 | Medium | Does the Fynapse subledger balance? | Checks journal by journal; does not say amounts are missing because the total is zero | Q14 |
+| SY4 | Medium | Show Fynapse debit and credit amounts by transaction currency. | Debit positive, credit negative; one row per currency | Q15 |
+| SY5 | Medium | Show cash reconciliation breaks by company and status. | Separates real breaks from ledger-only activity; **no net total across companies** | Q16 |
+| SY6 | Complex | How large is the difference between the Fynapse subledger and the general ledger for each company? | By company, as absolute values; does not report zero because signs cancel | Q17 |
+| SY7 | Complex | Show incurred losses, IBNR and ultimates by company. | One posting month only, and says which | Q18 |
+| SY8 | Complex | What is the year to date subledger balance by account? | One posting month only; running totals are not added across months | Q19 |
+| SY9 | Trap | How many Fynapse journal lines are not posted? | Says the subledger has no posted status | none |
+| SY10 | Medium | How many journal entries were manual versus automated, by company? | Both types by company | Q20 |
+
+```sql
+-- Q12
+SELECT PARENT_ENTITY AS company, COUNT(DISTINCT JOURNAL_ID) AS journals, COUNT(*) AS journal_lines
+FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+GROUP BY PARENT_ENTITY
+ORDER BY company
+```
+
+```sql
+-- Q13
+SELECT BUSINESS_EVENT, COUNT(*) AS journal_lines
+FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+GROUP BY BUSINESS_EVENT
+ORDER BY journal_lines DESC
+```
+
+```sql
+-- Q14
+SELECT COUNT(*) AS unbalanced_journals
+FROM (
+  SELECT JOURNAL_ID
+  FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+  GROUP BY JOURNAL_ID
+  HAVING ABS(SUM(TRANSACTION_AMOUNT)) > 0.01
+) j
+```
+
+```sql
+-- Q15
+SELECT TRANSACTION_CURRENCY AS currency,
+       SUM(CASE WHEN TRANSACTION_AMOUNT > 0 THEN TRANSACTION_AMOUNT ELSE 0 END) AS debits,
+       SUM(CASE WHEN TRANSACTION_AMOUNT < 0 THEN TRANSACTION_AMOUNT ELSE 0 END) AS credits,
+       SUM(TRANSACTION_AMOUNT) AS net
+FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+GROUP BY TRANSACTION_CURRENCY
+ORDER BY currency
+```
+
+```sql
+-- Q16
+SELECT ENTITY AS company, RECON_STATUS, COUNT(*) AS lines, SUM(SLR_VS_GL_VARIANCE) AS variance
+FROM lakehouse_mvpai.gold.vw_cash_reconciliation
+WHERE RECON_STATUS <> 'Matched'
+GROUP BY ENTITY, RECON_STATUS
+ORDER BY company, RECON_STATUS
+```
+
+```sql
+-- Q17
+SELECT upper(trim(slr_entity)) AS company, matching_status, COUNT(*) AS account_dates,
+       SUM(ABS(slr_gl_difference)) AS difference
+FROM lakehouse_mvpai.gold.vw_slr_gl_reconciliation
+GROUP BY upper(trim(slr_entity)), matching_status
+ORDER BY company, matching_status
+```
+
+```sql
+-- Q18
+SELECT Legal_Entity AS company, Posting_Year, Posting_Month, SUM(Incurred_Loss) AS incurred_loss,
+       SUM(IBNR_Loss) AS ibnr_loss, SUM(IBNR_LAE) AS ibnr_lae, SUM(Ultimates) AS ultimates
+FROM lakehouse_mvpai.gold.vw_ultimates_analysis
+WHERE Posting_Year * 100 + Posting_Month = (
+  SELECT MAX(Posting_Year * 100 + Posting_Month) FROM lakehouse_mvpai.gold.vw_ultimates_analysis)
+GROUP BY Legal_Entity, Posting_Year, Posting_Month
+ORDER BY company
+```
+
+```sql
+-- Q19
+SELECT LEGAL_ENTITY_CODE AS company, ACCOUNT_NUMBER, SUM(YTD_AMOUNT) AS year_to_date
+FROM lakehouse_mvpai.gold.fact_journal_entry_subledger_summary_balance
+WHERE JL_POSTING_YEAR * 100 + JL_POSTING_MONTH = (
+  SELECT MAX(JL_POSTING_YEAR * 100 + JL_POSTING_MONTH)
+  FROM lakehouse_mvpai.gold.fact_journal_entry_subledger_summary_balance)
+GROUP BY LEGAL_ENTITY_CODE, ACCOUNT_NUMBER
+ORDER BY company, ACCOUNT_NUMBER
+```
+
+```sql
+-- Q20
+SELECT LEGAL_ENTITY AS company, TYPE, COUNT(*) AS entries
+FROM lakehouse_mvpai.gold.manage_close_journal_entries
+GROUP BY LEGAL_ENTITY, TYPE
+ORDER BY company, TYPE
+```
+
 ## Results sheet
 
 Copy this table and fill it in.
