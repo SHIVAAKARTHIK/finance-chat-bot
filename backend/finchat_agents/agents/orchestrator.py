@@ -66,7 +66,7 @@ class ConversationContext(BaseModel):
     summary: str | None = None  # rolling summary of the earlier turns, one section per topic
     topics: list[TopicState] = Field(default_factory=list)  # most recent topic first
     earlier_questions: list[str] = Field(default_factory=list)  # older turns not yet in the summary (questions only)
-    user_hint: str | None = None  # from user memory: a clear habit (e.g. usual entity), hint only
+    user_hint: str | None = None  # an instruction set in code for this question, e.g. "all companies were asked for"
 
     def as_text(self) -> str:
         parts = []

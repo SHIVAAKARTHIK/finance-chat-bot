@@ -16,8 +16,8 @@ from ..guardrails.audit import log_decision, log_request
 from ..guardrails.input_checks.redact import redact_question, redaction_notice
 from ..memory.context import select_recent, topic_label, topic_states
 from ..memory.summary import ConversationSummarizer, TurnRecord, fallback_seed, needs_summary, turns_from_rows
-from ..memory.user_memory import (ALL_ENTITIES_HINT, UserMemory, asks_all_entities, build_memory, company_scope_notice,
-                                  memory_hint, memory_row, unnamed_entities)
+from ..memory.user_memory import (ALL_ENTITIES_HINT, asks_all_entities, build_memory, company_scope_notice, memory_row,
+                                  unnamed_entities)
 from ..storage.aiops import AiopsStore, utcnow
 from ..storage.records import conversation_row, final_message_row, processing_message_row
 from ..storage.trace_sink import AiopsTraceSink
@@ -35,7 +35,6 @@ CLEAR_COMMANDS = {"/clear", "/new"}  # typed in the chat box: same as the "Clear
 CLEARED_TEXT = ("Context cleared. Your next questions start fresh: earlier questions and answers stay in the history "
                 "but are no longer used to answer.")
 CONTEXT_TIMEOUT_S = 5.0
-MEMORY_CACHE_S = 600.0  # a user's habits change slowly: re-read at most every 10 minutes
 
 
 class Identity(BaseModel):
@@ -94,7 +93,6 @@ class ChatService:
         self.summary_threshold = settings.summary_token_threshold
         self.history_budget = settings.history_token_budget
         self.daily_limit = DailyLimit(settings.daily_question_limit, store, timeout_s=context_timeout_s)
-        self._memory_cache: dict[str, tuple[float, UserMemory | None]] = {}
 
     # ------------------------------------------------------------ context
 
@@ -148,33 +146,6 @@ class ChatService:
         return LoadedContext(conversation_id=new_id, context=ConversationContext(conversation_id=new_id, summary=seed or None),
                              seed_summary=seed or None, notices=[rollover_notice(self.question_limit)])
 
-    async def _user_memory(self, user_id: str) -> UserMemory | None:
-        if self.store is None:
-            return None
-        cached = self._memory_cache.get(user_id)
-        if cached is not None and time.monotonic() - cached[0] < MEMORY_CACHE_S:
-            return cached[1]
-        mem = await self._read_user_memory(user_id)
-        self._memory_cache[user_id] = (time.monotonic(), mem)
-        return mem
-
-    async def _read_user_memory(self, user_id: str) -> UserMemory | None:
-        try:
-            row = await asyncio.wait_for(self.store.user_memory(user_id), self.context_timeout_s)
-        except Exception:
-            log.exception("could not load user memory for %s", user_id)
-            return None
-        if not row:
-            return None
-        import json
-
-        try:
-            freq = json.loads(row.get("frequent_entities") or "[]")
-        except ValueError:
-            freq = []
-        return UserMemory(user_id=user_id, frequent_entities=freq, default_entity=row.get("default_entity"),
-                          default_period=row.get("default_period"), recent_window_size=int(row.get("recent_window_size") or 30))
-
     # ------------------------------------------------------------ chat
 
     async def chat(
@@ -203,20 +174,12 @@ class ChatService:
                 env.debug.mode = "declined"
                 return env
         context_started, t0 = utcnow(), time.monotonic()
-        # The conversation reads and the user-memory read are independent: run them together.
-        if user.has_access:
-            loaded, mem = await asyncio.gather(self.load_context(conversation_id, identity.user_id),
-                                               self._user_memory(identity.user_id))
-        else:
-            loaded, mem = await self.load_context(conversation_id, identity.user_id), None
+        loaded = await self.load_context(conversation_id, identity.user_id)
         context_ms, context_ended = (time.monotonic() - t0) * 1000, utcnow()
         if self.question_limit > 0 and not loaded.is_new and loaded.turn_count >= self.question_limit:
             loaded = self._rollover(loaded)
-        # The usual company is not applied once the user has asked for all companies in this chat (until it is cleared).
-        asks_all = asks_all_entities(message)
-        if asks_all or any(asks_all_entities(t.question) for t in loaded.all_turns):
-            mem = None
-        loaded.context.user_hint = ALL_ENTITIES_HINT if asks_all else memory_hint(mem)
+        # No company is ever assumed. A request for all companies also drops one carried over from earlier in the chat.
+        loaded.context.user_hint = ALL_ENTITIES_HINT if asks_all_entities(message) else None
 
         conv_id = loaded.conversation_id
         turn_index = loaded.turn_count + 1
@@ -245,7 +208,7 @@ class ChatService:
         env.debug.context_ms = round(context_ms, 1)
 
         used = env.debug.filters.get("entities", [])
-        scope = company_scope_notice(mem, used, message)
+        scope = company_scope_notice(used, message)
         if added := unnamed_entities(used, message):
             env.debug.filters["assumed_entities"] = added  # stored with the answer; user memory does not count these
         env.notices = [*([redaction_notice(removed)] if removed else []), *loaded.notices,
@@ -291,7 +254,6 @@ class ChatService:
             async def refresh_memory() -> None:
                 plans = await store.user_plans(identity.user_id, 30)
                 await store.upsert("finance_chat_user_memory", [memory_row(build_memory(identity.user_id, plans), utcnow())])
-                self._memory_cache.pop(identity.user_id, None)  # read the new habits on the next question
 
             writer.submit(f"user memory {identity.user_id}", refresh_memory)
 

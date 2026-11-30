@@ -1,1 +1,1 @@
-"""Conversation memory: rolling summaries, question limit, user habits."""
+"""Conversation memory: rolling summaries, question limit, user memory."""

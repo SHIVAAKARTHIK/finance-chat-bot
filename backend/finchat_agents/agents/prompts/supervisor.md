@@ -70,8 +70,8 @@ For several data questions, ask the SQL agent once per question.
      `options`: the request rewritten once per topic, each starting with the topic name, at most 4. Do not ask when a
      new topic is plainly named or when there is only one topic.
   Write the chosen topic, entities and periods into `standalone_question`.
-- A "User habit" line is a hint: apply it only when the question names no entity, and say which entity you assumed.
-- A complete new question that names no company is not limited to a company from an earlier question.
+- A question that names no company covers all companies: never assume one. A complete new question is not limited to a
+  company from an earlier question; only a follow-up about that company keeps it.
 - When the user asks for all companies, or to ignore or remove a company limit, repeat the request they mean with no
   company filter and write "for all companies" into `standalone_question`.
 

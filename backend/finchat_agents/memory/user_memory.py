@@ -1,8 +1,8 @@
 """User memory: frequent entities and periods from the user's last 30 answered questions.
 
-Used only as a hint when the user omits an entity and has a clear habit. Every answer limited to a company the
-question did not name says so, and the user can ask for all companies: the habit is then not applied again in that chat
-until the context is cleared. Only companies the user named count towards the habit, never ones the assistant added.
+Stored for each user; it never changes an answer. No company is ever assumed: a question that names none covers all
+companies. An answer limited to a company the question did not name (one carried over in the chat, for example) says so,
+and the user can ask for all companies. Only companies the user named count towards the stored habit.
 """
 from __future__ import annotations
 
@@ -84,16 +84,6 @@ def build_memory(user_id: str, plans: list[Any], window: int = WINDOW) -> UserMe
     )
 
 
-def memory_hint(mem: UserMemory | None) -> str | None:
-    """Text for the supervisor / fast path. None when there is no clear habit."""
-    if mem is None or not mem.default_entity:
-        return None
-    count = next((f["count"] for f in mem.frequent_entities if f["entity"] == mem.default_entity), 0)
-    return (f"User habit (hint only): when the question names no entity, this user usually means "
-            f"'{mem.default_entity}' ({count} of their last {mem.recent_window_size} questions). Use it only if the "
-            f"question names no entity, and say in the answer that you assumed it.")
-
-
 def unnamed_entities(used_entities: list[str], question: str) -> list[str]:
     """The companies an answer was limited to that the user's question does not name."""
     from ..tools.resolve import entity_score
@@ -101,20 +91,14 @@ def unnamed_entities(used_entities: list[str], question: str) -> list[str]:
     return [e for e in used_entities if entity_score(question, e) < NAMED_SCORE]
 
 
-def company_scope_notice(mem: UserMemory | None, used_entities: list[str], question: str) -> str | None:
+def company_scope_notice(used_entities: list[str], question: str) -> str | None:
     """Fixed wording, added in code when an answer is limited to a company and the question names none of the ones used:
     the user must see the limit and know how to remove it. None when the user named one."""
-    from ..tools.resolve import entity_score
-
     unnamed = unnamed_entities(used_entities, question)
     if not unnamed or len(unnamed) < len(used_entities):
         return None
-    default = mem.default_entity if mem else None
-    if default and any(entity_score(e, default) >= 0.85 for e in unnamed):
-        limit = f"This answer covers only {default}, the company you usually ask about."
-    else:
-        limit = f"This answer covers only company {', '.join(unnamed[:5])}."
-    return f'{limit} Say "show all companies" to see all of them.'
+    return (f'This answer covers only company {", ".join(unnamed[:5])}. '
+            'Say "show all companies" to see all of them.')
 
 
 def memory_row(mem: UserMemory, now: Any) -> dict[str, Any]:

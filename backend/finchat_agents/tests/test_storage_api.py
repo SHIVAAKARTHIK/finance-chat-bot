@@ -416,17 +416,15 @@ async def test_executor_does_not_retry_a_failure_on_a_brand_new_connection():
     assert len(opened) == 1 and opened[0].closed  # a real error is raised, not retried endlessly
 
 
-async def test_context_reads_run_together_and_user_memory_is_cached(kb):
+async def test_context_is_loaded_without_reading_user_memory(kb):
     ex = FakeExecutor(conversation={"conversation_id": "c1", "user_id": "obj-cfo", "turn_count": 1, "summary": None},
                       turns=[{"turn_index": 1, "question_text": "q1", "standalone_question": None, "answer_start": "a1"}])
     s, r = fast_script()
     service, _ = make_service(kb, ex, sql_script=s + s, resp_script=r + r)
     env = await service.chat("How many account reconciliations are there?", Identity(user_id="obj-cfo"), conversation_id="c1")
     assert env.debug.context_ms >= 0
-    memory_reads = [q for q in ex.queries if "finance_chat_user_memory" in q[0]]
-    assert len(memory_reads) == 1
     await service.chat("How many account reconciliations are there?", Identity(user_id="obj-cfo"), conversation_id="c1")
-    assert len([q for q in ex.queries if "finance_chat_user_memory" in q[0]]) == 1  # cached for 10 minutes
+    assert not [q for q in ex.queries if "finance_chat_user_memory" in q[0]]  # no company is assumed, so never read
     await service.writer.flush()
     final = ex.merges("finance_chat_messages")[-1][1]
     assert final["r0_total_latency_ms"] >= 0  # agent time plus context loading

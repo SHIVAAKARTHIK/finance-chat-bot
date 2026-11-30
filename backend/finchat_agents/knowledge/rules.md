@@ -16,6 +16,8 @@ These rules apply to every query. Table pages add table-specific notes.
 
 ## Entities and periods
 - There are no row-level entity restrictions: do not add entity filters the question does not ask for.
+- A question that names no company covers all companies: never pick one. Break the result down by company when the
+  question asks by company, or when companies cannot be added together.
 - When the question names an entity, find its stored code or name first (`resolve_entity` / `get_column_values`)
   and filter on that. Entity values can change; never rely on remembered values.
 - When the question names a period, resolve it to the table's period values (`resolve_period`).

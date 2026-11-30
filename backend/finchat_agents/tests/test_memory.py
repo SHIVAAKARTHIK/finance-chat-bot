@@ -13,8 +13,7 @@ from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.types import ModelHandle
 from finchat_agents.memory.filters import extract_filters
 from finchat_agents.memory.summary import ConversationSummarizer, TurnRecord, context_tokens, fallback_seed, needs_summary
-from finchat_agents.memory.user_memory import (ALL_ENTITIES_HINT, UserMemory, asks_all_entities, build_memory,
-                                               company_scope_notice, memory_hint)
+from finchat_agents.memory.user_memory import ALL_ENTITIES_HINT, asks_all_entities, build_memory, company_scope_notice
 from finchat_agents.storage.aiops import AiopsStore, build_summary_update
 from finchat_agents.storage.writer import BackgroundWriter
 
@@ -208,25 +207,14 @@ def test_build_memory_needs_a_clear_habit():
     assert build_memory("u", [json.dumps({"entities": ["100"]})] * 4).default_entity is None  # too few
 
 
-def test_memory_hint_and_assumed_entity_wording():
-    mem = UserMemory(user_id="u", frequent_entities=[{"entity": "100-Northwind", "count": 18}], default_entity="100-Northwind")
-    assert memory_hint(mem) == ("User habit (hint only): when the question names no entity, this user usually means "
-                                "'100-Northwind' (18 of their last 30 questions). Use it only if the question names no "
-                                "entity, and say in the answer that you assumed it.")
-    notice = company_scope_notice(mem, ["100-Northwind"], "How many accounts are pending closure in Feb 25?")
-    assert notice == ('This answer covers only 100-Northwind, the company you usually ask about. '
-                      'Say "show all companies" to see all of them.')
-    assert company_scope_notice(mem, ["100-Northwind"], "How many Northwind accounts are pending closure?") is None
-    assert memory_hint(UserMemory(user_id="u")) is None
-
-
 def test_any_company_limit_the_question_did_not_name_is_stated():
     question = "How many fixed assets are there in each status?"
     expected = 'This answer covers only company 100. Say "show all companies" to see all of them.'
-    assert company_scope_notice(None, ["100"], question) == expected
-    assert company_scope_notice(None, [], question) is None
-    assert company_scope_notice(None, ["100"], "How many fixed assets does company 100 have?") is None
-    assert company_scope_notice(None, ["561", "cars usa shipping"], "Open items for Cars USA Shipping") is None
+    assert company_scope_notice(["100"], question) == expected
+    assert company_scope_notice([], question) is None
+    assert company_scope_notice(["100"], "How many fixed assets does company 100 have?") is None
+    assert company_scope_notice(["100-Northwind"], "How many Northwind accounts are pending closure?") is None
+    assert company_scope_notice(["561", "cars usa shipping"], "Open items for Cars USA Shipping") is None
 
 
 @pytest.mark.parametrize("text", [
@@ -252,51 +240,37 @@ def test_companies_the_assistant_added_do_not_build_a_habit():
     assert build_memory("u", [json.dumps({"entities": ["100"]})] * 5 + added).default_entity == "100"
 
 
-async def test_asking_for_all_companies_drops_the_usual_company(kb):
-    ex = MemExecutor(memory={"user_id": "obj-cfo", "frequent_entities": json.dumps([{"entity": "100", "count": 12}]),
-                             "default_entity": "100", "default_period": None, "recent_window_size": 30})
-    question = "How many accounts are pending closure for Feb 25 for all companies?"
-    s, r = fast_scripts(question, COUNT_SQL)
+HABIT = {"user_id": "obj-cfo", "frequent_entities": json.dumps([{"entity": "100", "count": 12}]),
+         "default_entity": "100", "default_period": "Feb 25", "recent_window_size": 30}
+
+
+async def test_a_stored_habit_never_reaches_the_agents(kb):
+    ex = MemExecutor(memory=HABIT, plans=[json.dumps({"entities": ["100"], "periods": ["Feb 25"]})] * 12)
+    question = "How many accounts are pending closure for Feb 25?"
+    s, r = fast_scripts(question, NORTHWIND_SQL)
     svc, sql_p, _ = service_for(kb, ex, sql_script=s, resp_script=r)
     env = await svc.chat(question, Identity(user_id="obj-cfo"))
     await svc.writer.flush()
     for call in sql_p.calls[:2]:  # supervisor and fast path
         text = call["messages"][0].text
-        assert ALL_ENTITIES_HINT in text and "User habit" not in text
-    assert not any("covers only" in n for n in env.notices)
-
-
-async def test_the_usual_company_stays_off_later_in_the_same_chat(kb):
-    earlier = {"turn_index": 1, "question_text": "ignore that filter", "answer_start": "97",
-               "standalone_question": "How many accounts are pending closure for Feb 25 for all companies?"}
-    ex = MemExecutor(conversation={"conversation_id": "c1", "user_id": "obj-cfo", "turn_count": 1, "summary": None,
-                                   "summary_through_turn": 0}, turns=[earlier],
-                     memory={"user_id": "obj-cfo", "frequent_entities": json.dumps([{"entity": "100", "count": 12}]),
-                             "default_entity": "100", "default_period": None, "recent_window_size": 30})
-    question = "How many accounts are pending closure for Feb 25?"
-    s, r = fast_scripts(question, COUNT_SQL)
-    svc, sql_p, _ = service_for(kb, ex, sql_script=s, resp_script=r)
-    await svc.chat(question, Identity(user_id="obj-cfo"), conversation_id="c1")
-    await svc.writer.flush()
-    for call in sql_p.calls[:2]:
-        text = call["messages"][0].text
-        assert "User habit" not in text and ALL_ENTITIES_HINT not in text
-
-
-async def test_service_applies_hint_and_adds_assumed_notice(kb):
-    ex = MemExecutor(memory={"user_id": "obj-cfo", "frequent_entities": json.dumps([{"entity": "100", "count": 12}]),
-                             "default_entity": "100", "default_period": "Feb 25", "recent_window_size": 30},
-                     plans=[json.dumps({"entities": ["100"], "periods": ["Feb 25"]})] * 12)
-    s, r = fast_scripts("How many accounts are pending closure for Feb 25?", NORTHWIND_SQL)
-    svc, sql_p, _ = service_for(kb, ex, sql_script=s, resp_script=r)
-    env = await svc.chat("How many accounts are pending closure for Feb 25?", Identity(user_id="obj-cfo"))
-    await svc.writer.flush()
-    assert "User habit (hint only)" in sql_p.calls[0]["messages"][0].text  # supervisor
-    assert "User habit (hint only)" in sql_p.calls[1]["messages"][0].text  # fast path
+        assert "User habit" not in text and "usually means" not in text and ALL_ENTITIES_HINT not in text
+    assert not any("SELECT user_id, frequent_entities" in q for q in ex.queries)  # not read for an answer
+    # a company the question did not name is still stated, and does not count towards the stored habit
+    assert env.notices[0].startswith("This answer covers only company 100.")
     stored = {"entities": ["100"], "periods": ["Feb 25"], "assumed_entities": ["100"]}
     assert env.debug.filters == stored
-    assert env.notices[0].startswith("This answer covers only 100, the company you usually ask about")
     final = ex.merges("finance_chat_messages")[-1][1]
     assert json.loads(final["r0_plan"]) == stored
-    mem_row = ex.merges("finance_chat_user_memory")[0][1]
-    assert mem_row["r0_default_entity"] == "100" and mem_row["r0_frequent_kpis"] is None
+    assert ex.merges("finance_chat_user_memory")[0][1]["r0_frequent_kpis"] is None  # memory is still written
+
+
+async def test_asking_for_all_companies_is_passed_to_the_agents(kb):
+    ex = MemExecutor()
+    question = "How many accounts are pending closure for Feb 25 for all companies?"
+    s, r = fast_scripts(question, COUNT_SQL)
+    svc, sql_p, _ = service_for(kb, ex, sql_script=s, resp_script=r)
+    env = await svc.chat(question, Identity(user_id="obj-cfo"))
+    await svc.writer.flush()
+    for call in sql_p.calls[:2]:
+        assert ALL_ENTITIES_HINT in call["messages"][0].text
+    assert not any("covers only" in n for n in env.notices)
