@@ -12,6 +12,11 @@ wrong, with what you expected. Do not send real figures you may not share.
 **Every answer should also pass these business-language checks (see section K):** no SQL, table, view, column, "query" or "rows";
 no KPI wording; follow-up suggestions are questions a finance user can click.
 
+**Clarification questions (from 2026-12-01):** a data question that names no company is first answered with "Which company
+do you mean?" and buttons. Choose a company or "for all companies", then check the answer. Where a section below expects
+figures for all companies, choose "for all companies" or add those words to the question. To test without the question, set
+`CLARIFY_MISSING_COMPANY=false` in `.env` and restart.
+
 ---
 
 ## A. Simple counts (fast path: about 3 model calls)

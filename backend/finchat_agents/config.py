@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     # Conversation memory (token based). One continuous chat per user: 0 = no question limit (a number > 0 brings back
     # the old behaviour: at that many questions a new conversation starts, seeded with the summary).
     conversation_question_limit: int = 0
+    # Ask which company before answering a data question that names none (false: answer it for all companies).
+    clarify_missing_company: bool = True
     # Questions one user may ask in any 24 hours (0 = no limit).
     daily_question_limit: int = 0
     # Recent turns shown word for word to the agents: the newest turns that fit this many tokens (about 4 characters each).

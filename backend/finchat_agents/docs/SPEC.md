@@ -30,7 +30,7 @@ Out of scope: web search, writing to `silver` or `gold`, KPI layer, row-level en
 | KPIs | None: no KPI search, registry or routing. Standard metric definitions, if needed, go in the glossary and examples library. A governed `lookup_metric` tool may be added later as a hint the agent can use or ignore. |
 | Modes | One runtime, two modes: fast path for simple single-domain questions, full ReAct loop for complex ones or when the fast path fails (section 3). |
 | SQL display | Never shown to users. Every data answer has a business-language `how_calculated`. SQL is kept in traces. |
-| Ambiguity | Answer with the most likely reading first, then offer the alternative ("Cars USA also has data for this period; do you want that too?"). Do not block on clarification unless nothing sensible can be assumed. |
+| Ambiguity | Ask a clarification question when the request is not clear (decided 2026-12-01): two readings would give clearly different answers, or a data question names no company (`CLARIFY_MISSING_COMPANY`, default true; choices are read from the data and "all companies" is always offered). No company is ever assumed. A missing period is not asked about. Smaller doubts: answer the most likely reading and offer the alternative. |
 | General questions | Any topic, from model knowledge, no web. Labelled as general knowledge. Never used for our numbers. |
 | Actions | `export_excel` and `save_report` only, chosen per request. Nothing is sent or shared automatically. |
 | Chat history | One chat window. Recent turns verbatim plus a rolling summary once a token threshold is passed. At 30 questions: tell the user the limit is reached and start a new conversation seeded with the summary. |

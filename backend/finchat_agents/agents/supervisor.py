@@ -23,12 +23,19 @@ ROUTE_SPEC = ToolSpec(
         "properties": {
             "classification": {"type": "string", "enum": ["general", "simple_data", "complex", "workflow"]},
             "standalone_question": {"type": "string", "description": "Only when the request refers to earlier turns ('that', 'same period'): the request rewritten to stand alone. Otherwise leave empty."},
+            "company": {"type": "string", "enum": ["named", "all_or_by_company", "missing", "not_needed"],
+                        "description": "For every data request. named: it, or the earlier question it follows up, says "
+                                       "which company. all_or_by_company: it asks for all companies, a split or "
+                                       "comparison by company, or which company. missing: it does not say which company. "
+                                       "not_needed: no company data is asked for."},
             "options": {"type": "array", "items": {"type": "string"},
-                        "description": "Only when the request could belong to two or more topics of this conversation and "
-                                       "nothing decides it (it names no topic and is not a follow-up of the current one): "
-                                       "the request rewritten once per topic, each starting with the topic name, e.g. "
-                                       "'Fixed assets: total additions in Oct 2026'. The user is asked to choose. "
-                                       "Otherwise leave it out."},
+                        "description": "Only when the request is not clear: two readings would give clearly different "
+                                       "answers and nothing decides between them, or it fits two or more topics of this "
+                                       "conversation. Give 2 to 4 complete rewritten requests, one per reading (for "
+                                       "topics, each starting with the topic name, e.g. 'Fixed assets: total additions "
+                                       "in Oct 2026'). The user is asked to choose. Otherwise leave it out."},
+            "clarify_question": {"type": "string",
+                                 "description": "With options: one short question to the user saying what is unclear."},
             "refusal": {"type": "string", "enum": ["confidentiality", "out_of_scope", "disallowed"],
                         "description": "Only when a company guardrail rule requires a fixed reply to this request. "
                                        "Otherwise leave it out."},
@@ -64,7 +71,9 @@ class Route(BaseModel):
     classification: Classification = "complex"
     standalone_question: str = ""
     reason: str = ""
-    options: list[str] = Field(default_factory=list)  # topic choices when the request is ambiguous between topics
+    options: list[str] = Field(default_factory=list)  # readings to choose from when the request is not clear
+    clarify_question: str = ""  # what to ask with those options
+    company: str = ""  # named | all_or_by_company | missing | not_needed
     refusal: str = ""  # guardrail refusal kind: the request gets the fixed reply
     found: bool = False  # False when the model did not call route (then we treat the request as complex)
 
@@ -81,6 +90,8 @@ def parse_route(result: LLMResult, question: str) -> Route:
         options=[str(o).strip() for o in (call.input.get("options") or []) if str(o).strip()][:4]
         if isinstance(call.input.get("options"), list) else [],
         refusal=str(call.input.get("refusal") or "").strip(),
+        clarify_question=str(call.input.get("clarify_question") or "").strip(),
+        company=str(call.input.get("company") or "").strip(),
         found=True,
     )
 

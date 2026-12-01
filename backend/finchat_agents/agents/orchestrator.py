@@ -38,6 +38,7 @@ from ..tracing.events import utcnow
 from ..tracing.sinks import TraceSink
 from ..tracing.tracer import Tracer, preview
 from .answer import AnswerWriter, tables_for
+from .clarify import company_clarification
 from .fast_path import FastPathAttempt, run_fast_path
 from ..memory.context import TopicState, topics_text
 from ..memory.filters import extract_filters
@@ -391,8 +392,19 @@ class Orchestrator:
         if len(route.options) >= 2:  # the request could belong to more than one earlier topic: let the user choose
             env.status, env.debug.mode = "clarification", "clarify"
             env.options = route.options
-            env.answer = CLARIFY_TEXT + "\n" + "\n".join(f"- {o}" for o in route.options)
+            env.answer = (route.clarify_question or CLARIFY_TEXT) + "\n" + "\n".join(f"- {o}" for o in route.options)
             return
+
+        if (self.settings.clarify_missing_company and route.company == "missing"
+                and route.classification != "general"):
+            started = utcnow()
+            ask = await company_clarification(self.deps, user, message, question)
+            if ask is not None:
+                env.status, env.debug.mode = "clarification", "clarify"
+                env.answer, env.options = ask
+                await ctx.tracer.emit("tool_call", agent="clarify", name="ask_company", started_at=started,
+                                      ended_at=utcnow(), payload={"input": question, "output": env.options})
+                return
 
         if route.classification == "general":
             env.debug.mode = "general"
