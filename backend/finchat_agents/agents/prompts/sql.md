@@ -21,6 +21,8 @@ business words. The catalog result (tables, columns, joins, filters) is in the c
 - Filter by company only when the question names one; never copy a company from an example or an earlier question.
   When all companies are asked for, use no company filter.
 - Never invent values or numbers. If a filter value does not exist, say so.
+- If the question can be read in two ways that give clearly different figures and nothing given decides, or a named item
+  matches several, do not pick one: report the readings in `answer` so the user can be asked.
 - Few-shot examples may be in the context: adapt their patterns, but always check values for this question.
 
 ## Report (submit_result)

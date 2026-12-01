@@ -6,6 +6,8 @@ import pytest
 
 from finchat_agents.access.rbac import Role, UserAccess
 from finchat_agents.agents.clarify import _area_tables, company_clarification
+from finchat_agents.agents.fast_path import SUBMIT_SQL
+from finchat_agents.agents.specialists import load_prompt
 from finchat_agents.agents.supervisor import ROUTE_SPEC
 from finchat_agents.knowledge.loader import Knowledge
 from finchat_agents.llm import fake
@@ -116,10 +118,53 @@ async def test_company_choices_come_only_from_the_area_of_the_question(kb, quest
     assert all(any(fqn in q for fqn in allowed) for q in server.queries)
 
 
+async def test_the_router_can_ask_an_open_question_without_options(kb):
+    env, sql_p, server, _ = await ask(kb, "show me the balance for that account", [
+        routed("not_needed", clarify_question="Which account do you mean?")])
+    assert env.status == "clarification" and env.answer == "Which account do you mean?" and env.options == []
+    assert len(sql_p.calls) == 1 and server.queries == []
+
+
+@pytest.mark.parametrize("options", [["Fixed assets: total cost", "Fixed assets: total net book value"], []])
+async def test_the_quick_sql_step_can_ask_the_user_instead_of_guessing(kb, options):
+    script = [routed("named"), fake.tool_call("submit_sql", {
+        "sql": "", "explanation": "", "ask_user": "Do you mean cost or net book value?", "options": options})]
+    env, sql_p, server, sink = await ask(kb, QUESTION, script)
+    assert env.status == "clarification" and env.debug.mode == "clarify" and env.options == options
+    assert env.answer.startswith("Do you mean cost or net book value?")
+    assert len(sql_p.calls) == 2 and env.debug.sql == []  # no further agent was started and no figure query ran
+
+
+async def test_the_quick_sql_step_still_hands_over_what_it_cannot_answer(kb):
+    script = [routed("named"), fake.tool_call("submit_sql", {"sql": "", "explanation": "", "cannot_answer": "two steps"}),
+              fake.tool_call("submit_result", {"status": "partial", "answer": "Not available."})]
+    env, _, _, _ = await ask(kb, QUESTION, script, [writer("That is not available.")])
+    assert env.status == "partial" and env.debug.mode == "fast->react"
+
+
+async def test_the_analysis_can_ask_after_looking_further(kb):
+    options = ["Total for the operating account", "Total for the payroll account"]
+    script = [fake.tool_calls([("route", {"classification": "complex", "company": "named"})]),
+              fake.tool_call("submit_result", {"status": "clarification", "answer": "Which account do you mean?",
+                                               "alternatives": options})]
+    env, _, _, _ = await ask(kb, "compare the account totals", script, [writer("Which account do you mean?")])
+    assert env.status == "clarification" and env.options == options and env.answer == "Which account do you mean?"
+
+
+def test_every_stage_is_told_to_ask_instead_of_guessing(kb):
+    orch = make_orch(kb, [fake.text("x")], [fake.text("x")])[0]
+    prompts = {a: " ".join(load_prompt(a).split()) for a in ("fast_sql", "sql", "answer_writer")}
+    assert "do not guess" in prompts["fast_sql"] and "`ask_user`" in prompts["fast_sql"]
+    assert "so the user can be asked" in prompts["sql"]
+    assert "only the question to the user" in prompts["answer_writer"]
+    assert "ask the user instead of guessing" in " ".join(orch.supervisor.system_prompt.split())
+    assert {"ask_user", "options"} <= set(SUBMIT_SQL.input_schema["properties"])
+
+
 def test_the_router_is_told_when_to_ask(kb):
     properties = ROUTE_SPEC.input_schema["properties"]
     assert properties["company"]["enum"] == ["named", "all_or_by_company", "missing", "not_needed"]
-    assert "clarify_question" in properties and "not clear" in properties["options"]["description"]
+    assert "not clear" in properties["clarify_question"]["description"]
     orch = make_orch(kb, [fake.text("x")], [fake.text("x")])[0]
     prompt = " ".join(orch.supervisor.system_prompt.split())
-    assert "ask before reading data" in prompt and "the user is then asked which one" in prompt
+    assert "Before reading data" in prompt and "the user is then asked which one" in prompt

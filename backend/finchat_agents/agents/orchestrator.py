@@ -234,6 +234,13 @@ def supervisor_input(message: str, conversation: ConversationContext | None) -> 
     return f"{message}\n\n<conversation>\n{history}\n</conversation>"
 
 
+def _ask(env: AnswerEnvelope, question: str, options: list[str]) -> None:
+    """Reply with a clarification question. With two or more options the user can click one; otherwise they type."""
+    env.status, env.debug.mode = "clarification", "clarify"
+    env.options = options[:4] if len(options) >= 2 else []
+    env.answer = "\n".join([question, *(f"- {o}" for o in env.options)])
+
+
 class Orchestrator:
     def __init__(
         self,
@@ -389,10 +396,8 @@ class Orchestrator:
                 _refuse(env, Verdict(verdict=route.refusal, message=message_text))
                 return
 
-        if len(route.options) >= 2:  # the request could belong to more than one earlier topic: let the user choose
-            env.status, env.debug.mode = "clarification", "clarify"
-            env.options = route.options
-            env.answer = (route.clarify_question or CLARIFY_TEXT) + "\n" + "\n".join(f"- {o}" for o in route.options)
+        if route.clarify_question or len(route.options) >= 2:  # not clear: ask before reading any data
+            _ask(env, route.clarify_question or CLARIFY_TEXT, route.options)
             return
 
         if (self.settings.clarify_missing_company and route.company == "missing"
@@ -422,6 +427,9 @@ class Orchestrator:
             hints = [conversation.user_hint] if conversation and conversation.user_hint else []
             success, attempt = await run_fast_path(question, deps=self.deps, llm=self.sql_llm, ctx=work, extra_hints=hints)
             env.debug.fast_path = attempt
+            if attempt.ask:  # the tables show the request can be read in more than one way
+                _ask(env, attempt.ask, attempt.options)
+                return
             if success is not None:
                 env.debug.mode = "fast"
                 draft = SupervisorDraft(status="answered", how_calculated=success.explanation,

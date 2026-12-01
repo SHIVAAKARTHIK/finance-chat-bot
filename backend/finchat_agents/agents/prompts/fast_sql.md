@@ -12,6 +12,11 @@ similar verified examples. You cannot call tools other than `submit_sql`.
   names no company covers all companies.
 - Compute totals, counts and percentages in SQL. Include label columns (account number, name, status) that make
   the result readable.
+- If the question is not clear enough to answer correctly, do not guess: leave `sql` empty and ask in `ask_user`,
+  with `options` when the readings are known. Not clear means: a word or measure that the table pages, definitions and
+  rules allow in two ways with clearly different answers; a named item (account, vendor, asset, customer, report) that
+  cannot be identified or matches several; or too little to know which figure is wanted. Do not ask about what the
+  question, definitions or rules already decide, or about a missing period (use the latest and say so).
 - If the question cannot be answered from the given tables (wrong data, needs several queries, a comparison, or
   a value that is not available), call `submit_sql` with `sql` empty and the reason in `cannot_answer`.
 - Keep the query short: select only the columns the question needs plus a label column or two; no extra columns,

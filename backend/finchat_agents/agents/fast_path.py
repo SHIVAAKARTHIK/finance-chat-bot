@@ -36,6 +36,11 @@ SUBMIT_SQL = ToolSpec(
             "sql": {"type": "string", "description": "One SELECT statement, or empty."},
             "explanation": {"type": "string", "description": "One sentence, at most 25 words, business language."},
             "cannot_answer": {"type": "string", "description": "Why the question needs the full analysis, if so."},
+            "ask_user": {"type": "string", "description": "Only when the question is not clear enough to answer correctly: "
+                                                          "one short question to the user, in business words. Leave sql "
+                                                          "empty."},
+            "options": {"type": "array", "items": {"type": "string"},
+                        "description": "With ask_user, when the readings are known: 2 to 4 complete rewritten questions."},
         },
         "required": ["sql", "explanation"],
     },
@@ -47,6 +52,8 @@ class FastPathAttempt(BaseModel):
     sql_tried: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     reason: str = ""
+    ask: str = ""  # a clarification question for the user: nothing more is tried
+    options: list[str] = Field(default_factory=list)
 
     def as_context(self) -> str:
         lines = ["A quick attempt already ran (do not repeat it; use what it found):"]
@@ -135,6 +142,15 @@ def _parse(result: LLMResult) -> tuple[str, str, str, str | None]:
     return (m.group(1).strip() if m else "", "", "" if m else "no SQL returned", None)
 
 
+def _question_for_user(result: LLMResult) -> tuple[str, list[str]]:
+    call = next((c for c in result.tool_calls if c.name == SUBMIT_SQL.name), None)
+    if call is None:
+        return "", []
+    options = call.input.get("options")
+    options = [str(o).strip() for o in options if str(o).strip()] if isinstance(options, list) else []
+    return str(call.input.get("ask_user") or "").strip(), options[:4]
+
+
 async def _run(sql: str, deps: DataDeps, access: UserAccess, ctx: RunContext, step: int) -> SqlResult:
     if ctx.counters.sql_calls >= ctx.budget.max_sql_calls:
         raise ToolError("SQL call budget reached.")
@@ -176,6 +192,10 @@ async def run_fast_path(
                                                tools=[SUBMIT_SQL], max_tokens=2000)
         except (LLMError, TimeoutError) as exc:
             attempt.reason = f"model call failed: {type(exc).__name__}"
+            return None, attempt
+        attempt.ask, attempt.options = _question_for_user(llm_result)
+        if attempt.ask:
+            attempt.reason = "the question is not clear"
             return None, attempt
         sql, explanation, cannot, call_id = _parse(llm_result)
         if cannot or not sql:

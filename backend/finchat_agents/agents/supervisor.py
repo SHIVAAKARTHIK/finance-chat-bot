@@ -28,14 +28,16 @@ ROUTE_SPEC = ToolSpec(
                                        "which company. all_or_by_company: it asks for all companies, a split or "
                                        "comparison by company, or which company. missing: it does not say which company. "
                                        "not_needed: no company data is asked for."},
-            "options": {"type": "array", "items": {"type": "string"},
-                        "description": "Only when the request is not clear: two readings would give clearly different "
-                                       "answers and nothing decides between them, or it fits two or more topics of this "
-                                       "conversation. Give 2 to 4 complete rewritten requests, one per reading (for "
-                                       "topics, each starting with the topic name, e.g. 'Fixed assets: total additions "
-                                       "in Oct 2026'). The user is asked to choose. Otherwise leave it out."},
             "clarify_question": {"type": "string",
-                                 "description": "With options: one short question to the user saying what is unclear."},
+                                 "description": "Only when the request is not clear enough to answer correctly: one short "
+                                                "question to the user saying what is needed. The user is asked before "
+                                                "any data is read. Otherwise leave it out."},
+            "options": {"type": "array", "items": {"type": "string"},
+                        "description": "With a clarification, when the readings are known: 2 to 4 complete rewritten "
+                                       "requests, one per reading (when the request fits several topics of this "
+                                       "conversation, each starts with the topic name, e.g. 'Fixed assets: total "
+                                       "additions in Oct 2026'). Leave it out when the user has to type the missing "
+                                       "detail."},
             "refusal": {"type": "string", "enum": ["confidentiality", "out_of_scope", "disallowed"],
                         "description": "Only when a company guardrail rule requires a fixed reply to this request. "
                                        "Otherwise leave it out."},
