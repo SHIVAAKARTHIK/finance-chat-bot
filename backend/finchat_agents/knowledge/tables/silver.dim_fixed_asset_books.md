@@ -71,8 +71,8 @@ acquisition date. Use for asset counts, cost and book value across companies, an
 | `CUSTOMER_INVOICE` | string |  |  | `CUSTOMER_INVOICE` |
 | `DEPRECIATION_CONVENTION` | string |  |  | `DEPRECIATION_CONVENTION` |
 | `DEPRECIATION_LAST_RUN_DATE` | string |  |  | `DEPRECIATION_LAST_RUN_DATE` |
-| `DEPRECIATION_PERIODS` | string |  |  | `DEPRECIATION_PERIODS` |
-| `DEPRECIATION_PERIODS_REMAINING` | string |  |  | `DEPRECIATION_PERIODS_REMAINING` |
+| `DEPRECIATION_PERIODS` | string | Total depreciation periods of the asset (text: cast to a number). |  | `DEPRECIATION_PERIODS` |
+| `DEPRECIATION_PERIODS_REMAINING` | string | Depreciation periods still to run, not years (text). | periods remaining, remaining life | `DEPRECIATION_PERIODS_REMAINING` |
 | `DEPRECIATION_PROFILE_ID` | string |  |  | `DEPRECIATION_PROFILE_ID` |
 | `DEPRECIATION_RUN_DATE` | string |  |  | `DEPRECIATION_RUN_DATE` |
 | `DIMENSION_DISPLAY_VALUE` | string |  |  | `DIMENSION_DISPLAY_VALUE` |
@@ -90,7 +90,7 @@ acquisition date. Use for asset counts, cost and book value across companies, an
 | `PURCHASE_ORDER` | string |  |  | `PURCHASE_ORDER` |
 | `REPLACEMENT_DATE` | string |  |  | `REPLACEMENT_DATE` |
 | `SALES_VALUE` | string |  |  | `SALES_VALUE` |
-| `SERVICE_LIFE` | string |  |  | `SERVICE_LIFE` |
+| `SERVICE_LIFE` | string | Service life in years (text). | useful life, service life | `SERVICE_LIFE` |
 | `SORT_FIELD_1_ID` | string |  |  | `SORT_FIELD_1_ID` |
 | `SORT_FIELD_2_ID` | string |  |  | `SORT_FIELD_2_ID` |
 | `SORT_FIELD_3_ID` | string |  |  | `SORT_FIELD_3_ID` |

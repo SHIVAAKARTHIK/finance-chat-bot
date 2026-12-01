@@ -21,13 +21,23 @@ concepts:
         means: Acquisition cost of current assets. Cost is not book value.
         expression: SUM(COST)
       - name: NBV
-        synonyms: [net book value, book value, carrying value]
+        synonyms: [net book value, book value, carrying value, carrying amount, balance sheet carrying value]
         means: Cost less accumulated depreciation.
         expression: SUM(NBV)
       - name: accumulated depreciation
         synonyms: [cumulative depreciation]
         means: Depreciation to date, stored negative and shown as a positive amount.
         expression: -SUM(CUMULATIVE_DEPRECIATION)
+      - name: share depreciated
+        synonyms: [percent depreciated, depreciated percentage]
+        means: The part of cost already depreciated, shown as a percentage.
+        expression: (SUM(COST) - SUM(NBV)) / NULLIF(SUM(COST), 0)
+      - name: average remaining life
+        synonyms: [average remaining useful life, replacement risk, capital replacement risk, replacement horizon]
+        means: >-
+          Average remaining life, counted in depreciation periods: convert it to years before judging it. Near-term
+          replacement risk means an asset category averaging under 5 years.
+        expression: AVG(TRY_CAST(REMAINING_LIFE AS DOUBLE))
     fields:
       - {name: asset category, synonyms: [asset class, asset group, category], means: "The fixed asset group.", columns: [CATEGORY]}
       - {name: asset location, synonyms: [location], means: "Where the asset is.", columns: [LOCATION]}
@@ -64,6 +74,8 @@ concepts:
     fields:
       - {name: asset status, synonyms: [book status], means: "The status of the asset in the book.", columns: [STATUS]}
       - {name: acquisition date, synonyms: [acquired on], means: "When the asset was acquired.", columns: [ACQUISITION_DATE]}
+      - {name: book service life, synonyms: [useful life in the books], means: "Service life in years; text.", columns: [SERVICE_LIFE]}
+      - {name: book periods remaining, synonyms: [remaining life in the books], means: "Depreciation periods still to run, and the total periods; text.", columns: [DEPRECIATION_PERIODS_REMAINING, DEPRECIATION_PERIODS]}
 
   - id: asset_record
     name: asset master record

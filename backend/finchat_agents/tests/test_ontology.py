@@ -178,6 +178,26 @@ def test_useful_life_and_remaining_life_are_separate(kb):
     assert fields["useful life"] == ["USEFUL_LIFE"] and fields["remaining life"] == ["REMAINING_LIFE"]
 
 
+def test_carrying_value_and_replacement_risk_questions_stay_in_fixed_assets(kb):
+    question = ("What is the balance sheet carrying value of fixed assets by category, and which categories carry "
+                "replacement risk based on remaining useful life?")
+    tables = kb.candidate_tables(question, ["*"], k=3)
+    assert tables[0] == "gold.fa_asset_register" and "gold.vw_balance_sheet" not in tables
+    chosen = kb.concepts_for(question, ["*"], tables)
+    assert {c.domain for c, _ in chosen} == {"fa"}
+    notes = " ".join(kb.notes_for(["fa"]).split())
+    assert "average remaining life is under 5 years" in notes and "not years" in notes
+
+
+def test_remaining_life_is_documented_for_the_register_and_for_the_books(kb):
+    books = {f.name: f.columns for f in concept(kb, "asset_book").fields}
+    assert books["book service life"] == ["SERVICE_LIFE"]
+    assert books["book periods remaining"] == ["DEPRECIATION_PERIODS_REMAINING", "DEPRECIATION_PERIODS"]
+    sql = next(e for e in kb.examples if e.id == "fa_remaining_life_by_category").sql
+    assert "NULLIF(TRY_CAST(b.DEPRECIATION_PERIODS AS DOUBLE), 0)" in sql and "SERVICE_LIFE" in sql
+    assert "DATA_AREA_ID = '" not in sql and "journal_currencies" in sql  # no company typed in
+
+
 def test_reconciliation_amounts_are_added_across_companies_only_in_the_common_currency(kb):
     measures = {m.name: m for m in concept(kb, "reconciliation").measures}
     for name, m in measures.items():

@@ -14,6 +14,11 @@
 - Book value (net book value, NBV) is not ACQUISITION_PRICE, which is cost. Never filter TRANSACTION_TYPE =
   'Net book value' for current value: those rows record disposals. For other transaction questions filter the types you
   mean.
+- USEFUL_LIFE (books: SERVICE_LIFE) is years. REMAINING_LIFE (books: DEPRECIATION_PERIODS_REMAINING) is periods, not
+  years. Books: years = remaining / DEPRECIATION_PERIODS x SERVICE_LIFE. Register: divide by 365 only after checking it
+  counts days (about 365 per year of useful life). All companies: use the open books.
+- Near-term replacement risk: categories whose average remaining life is under 5 years; give their book value and share
+  of the total, and state this definition.
 - Asset books and transactions have no currency column; fact_asset_journal.CURRENCY_CODE shows each company's currency.
   Never add up companies whose currencies differ.
 - Join asset tables on company and asset number: companies reuse asset numbers.

@@ -55,8 +55,8 @@ reviewed:
 | `CAPITALIZATION_DATE` | string | Capitalization date (text: cast to date). |  | `CAPITALIZATION_DATE` |
 | `CUMULATIVE_DEPRECIATION` | decimal | Accumulated depreciation, stored negative. |  | `CUMULATIVE_DEPRECIATION` |
 | `LEGAL_ENTITY` | string | Company code. |  | `LEGAL_ENTITY` |
-| `USEFUL_LIFE` | string | Service life (text). |  | `USEFUL_LIFE` |
-| `REMAINING_LIFE` | string | Depreciation periods remaining (text). |  | `REMAINING_LIFE` |
+| `USEFUL_LIFE` | string | Service life in years (text). | useful life | `USEFUL_LIFE` |
+| `REMAINING_LIFE` | string | Depreciation periods remaining, not years (text): compare with USEFUL_LIFE before converting. | remaining useful life | `REMAINING_LIFE` |
 
 ## Values
 

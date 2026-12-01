@@ -263,6 +263,8 @@ Also called: asset, capital asset, asset register, current asset register.
 | Measure | invested capital | Acquisition cost of current assets. Cost is not book value. | `SUM(COST)` |
 | Measure | NBV | Cost less accumulated depreciation. | `SUM(NBV)` |
 | Measure | accumulated depreciation | Depreciation to date, stored negative and shown as a positive amount. | `-SUM(CUMULATIVE_DEPRECIATION)` |
+| Measure | share depreciated | The part of cost already depreciated, shown as a percentage. | `(SUM(COST) - SUM(NBV)) / NULLIF(SUM(COST), 0)` |
+| Measure | average remaining life | Average remaining life, counted in depreciation periods: convert it to years before judging it. Near-term replacement risk means an asset category averaging under 5 years. | `AVG(TRY_CAST(REMAINING_LIFE AS DOUBLE))` |
 | Field | asset category | The fixed asset group. | `CATEGORY` |
 | Field | asset location | Where the asset is. | `LOCATION` |
 | Field | useful life | Service life of the asset; text, cast before calculating. | `USEFUL_LIFE` |
@@ -283,6 +285,8 @@ Also called: asset books, valuation book.
 | Measure | acquisition price in the books | Acquisition cost for any status. | `SUM(TRY_CAST(ACQUISITION_PRICE AS DECIMAL(38,2)))` |
 | Field | asset status | The status of the asset in the book. | `STATUS` |
 | Field | acquisition date | When the asset was acquired. | `ACQUISITION_DATE` |
+| Field | book service life | Service life in years; text. | `SERVICE_LIFE` |
+| Field | book periods remaining | Depreciation periods still to run, and the total periods; text. | `DEPRECIATION_PERIODS_REMAINING`, `DEPRECIATION_PERIODS` |
 
 ### asset master record
 

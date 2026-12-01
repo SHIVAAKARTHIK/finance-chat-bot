@@ -645,6 +645,38 @@ examples:
       GROUP BY asset_class
       ORDER BY book_value DESC
 
+  - id: fa_remaining_life_by_category
+    question: How much useful life is left in each asset class, and how much book value does it hold?
+    tables: [silver.dim_fixed_asset_books, silver.fact_asset_master_transactions, silver.fact_asset_journal]
+    verified: false
+    notes: >-
+      No company was named, so the open asset books of every company are used. Remaining years come from the share of
+      depreciation periods still to run, applied to the service life, so the unit of a period does not matter. Book value
+      is totalled per company, asset and book first. If journal_currencies shows more than one currency, break the result
+      down by company instead of adding them. Name the companies the figures include.
+    sql: |
+      WITH per_asset AS (
+        SELECT b.DATA_AREA_ID AS company, b.FIXED_ASSET_NUMBER AS asset, b.BOOK_ID AS book,
+               MAX(b.FIXED_ASSET_GROUP_ID) AS asset_class,
+               MAX(TRY_CAST(b.DEPRECIATION_PERIODS_REMAINING AS DOUBLE)
+                   / NULLIF(TRY_CAST(b.DEPRECIATION_PERIODS AS DOUBLE), 0)
+                   * TRY_CAST(b.SERVICE_LIFE AS DOUBLE)) AS remaining_years,
+               SUM(TRY_CAST(t.AMOUNT AS DECIMAL(38,2))) AS book_value
+        FROM lakehouse_mvpai.silver.dim_fixed_asset_books b
+        LEFT JOIN lakehouse_mvpai.silver.fact_asset_master_transactions t
+          ON t.ENTITY_ID = b.DATA_AREA_ID AND t.ASSET_ID = b.FIXED_ASSET_NUMBER
+        WHERE b.STATUS = 'Open'
+        GROUP BY b.DATA_AREA_ID, b.FIXED_ASSET_NUMBER, b.BOOK_ID
+      )
+      SELECT asset_class, COUNT(*) AS assets, SUM(book_value) AS book_value,
+             ROUND(AVG(remaining_years), 1) AS average_remaining_years,
+             array_join(sort_array(collect_set(trim(company))), ', ') AS companies_included,
+             (SELECT array_join(sort_array(collect_set(CURRENCY_CODE)), ', ')
+              FROM lakehouse_mvpai.silver.fact_asset_journal) AS journal_currencies
+      FROM per_asset
+      GROUP BY asset_class
+      ORDER BY average_remaining_years
+
   - id: fa_asset_count_by_category
     question: How many fixed assets does each company have in each asset class?
     tables: [silver.dim_fixed_asset_books]
