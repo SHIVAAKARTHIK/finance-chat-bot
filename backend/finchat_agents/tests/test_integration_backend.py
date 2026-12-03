@@ -231,7 +231,8 @@ class HistoryExecutor(FakeExecutor):
 ROWS = [
     {"message_id": "m3", "conversation_id": "c2", "turn_index": 1, "question_text": "Q3", "answer_text": "A3",
      "status": "answered", "created_at": dt.datetime(2026, 11, 21, 10, 0), "llm_call_count": 4, "input_tokens": 1000,
-     "output_tokens": 300, "cached_input_tokens": 5000, "reasoning_tokens": 120, "total_latency_ms": 12345},
+     "output_tokens": 300, "cached_input_tokens": 5000, "reasoning_tokens": 120, "total_latency_ms": 12345,
+     "domain": "fa,recon"},
     {"message_id": "m2", "conversation_id": "c1", "turn_index": 2, "question_text": "Q2", "answer_text": "A2",
      "status": "clarification", "created_at": dt.datetime(2026, 11, 20, 9, 0)},
     {"message_id": "m1", "conversation_id": "c1", "turn_index": 1, "question_text": "Q1", "answer_text": "A1",
@@ -259,8 +260,22 @@ async def test_history_is_the_ui_wire_array_scoped_to_the_caller(kb):
     assert flat[1]["usage"] is None and flat[1]["total_latency_ms"] is None  # nothing recorded
     assert first["message_time"] == "2026-11-21T10:00:00" and first["status"] == "answered" and first["answer"] == "A3"
     assert first["generated_sql"] is None and "explanation" not in first  # never SQL, never KPI
+    assert "domain" in sql and first["source_used"] == f"{service.access.domains['fa']}, {service.access.domains['recon']}"
+    assert flat[1]["source_used"] is None  # no data was read for that exchange
     assert flat[1]["status"] == "clarification" and flat[2]["status"] == "answered"  # partial -> answered
     assert {i["conversation_id"] for i in threaded} == {"c2"}  # threads=true & limit=1: the newest conversation only
+
+
+@pytest.mark.parametrize("stored, expected", [("ar", "Accounts receivable"), ("ar,ar", "Accounts receivable"),
+                                              ("new_area", "new_area"), ("", None), (None, None)])
+def test_history_shows_the_same_source_as_the_reply(stored, expected):
+    labels = {"ar": "Accounts receivable"}
+    assert history_body([{"domain": stored}], labels)[0]["source_used"] == expected
+    env = AnswerEnvelope(conversation_id="c", message_id="m")
+    env.debug.domains = [d for d in (stored or "").split(",") if d]
+    env.debug.tables_used = ["t"] if env.debug.domains else []
+    reply = to_ui_body(env, query="q", user_id="u", session_id=None, domain_labels=labels)
+    assert reply["source_used"] == expected
 
 
 def test_history_without_rows():

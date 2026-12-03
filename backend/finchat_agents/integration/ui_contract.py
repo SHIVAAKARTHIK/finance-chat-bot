@@ -93,6 +93,12 @@ def _short(table: str) -> str:
     return table.split(".")[-1]
 
 
+def source_names(domains: list[str], labels: dict[str, str] | None) -> str | None:
+    """The source shown to users: the business names of the domains an answer read, or None when it read no data.
+    Used for a new reply and for history, so both show the same text."""
+    return ", ".join((labels or {}).get(x, x) for x in dict.fromkeys(domains) if x) or None
+
+
 def usage_body(*, input_tokens: int | None, output_tokens: int | None, cached_input_tokens: int | None = 0,
                reasoning_tokens: int | None = 0, llm_calls: int | None = None) -> dict[str, Any] | None:
     """Tokens used for one question, in parts that add up to the total: input (cached prompt included), output (the
@@ -115,7 +121,9 @@ def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str
     answer = (env.answer or "").strip() + _notes_markdown(env.notices) + _files_markdown(env.files)
     tables_used = list(dict.fromkeys(d.tables_used))
     # Users see business names only: the domain (for example "Accounts receivable"), never table or column names.
-    labels = [(domain_labels or {}).get(x, x) for x in dict.fromkeys(d.domains)] if tables_used else []
+    domains = d.domains if tables_used else []
+    labels = [(domain_labels or {}).get(x, x) for x in dict.fromkeys(domains)]
+    source_text = source_names(domains, domain_labels)
     row_count = d.result_row_count
     table = ui_table(env.tables[0] if env.tables else None, row_count if len(env.tables) == 1 else None)
     truncated = bool(table and table["truncated"])
@@ -136,8 +144,8 @@ def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str
         "breakdown": json.dumps([]),
         "table": table,
         "source_message": env.how_calculated or None,
-        "source_label": ", ".join(labels) or None,
-        "source_used": ", ".join(labels) or None,
+        "source_label": source_text,
+        "source_used": source_text,
         # for a clarification the follow-ups are the choices (each is a complete question the UI can send as is)
         "follow_up_questions": json.dumps(list(env.options if env.status == "clarification" and env.options
                                                else env.suggestions), ensure_ascii=False),

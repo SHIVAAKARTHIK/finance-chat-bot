@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from ..api.service import ChatService, Identity
 from ..guardrails.audit import log_request
 from .stream import stream_chat
-from .ui_contract import to_ui_body, usage_body
+from .ui_contract import source_names, to_ui_body, usage_body
 
 log = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ def identity_from_user(user: dict[str, Any], agent_roles: Callable[[dict[str, An
     return Identity(user_id=user_id, groups=[str(r) for r in roles])
 
 
-def history_body(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def history_body(rows: list[dict[str, Any]], domain_labels: dict[str, str] | None = None) -> list[dict[str, Any]]:
     """The UI's FinanceChatHistoryWireItem list (it groups the items itself). Never any SQL (`generated_sql` is null) and
     no KPI explanation (the field is omitted)."""
     out = []
@@ -91,7 +91,7 @@ def history_body(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "message_time": when.isoformat() if hasattr(when, "isoformat") else when,
             "user_question": r.get("question_text") or "",
             "answer": r.get("answer_text") or "",
-            "source_used": None,
+            "source_used": source_names(str(r.get("domain") or "").split(","), domain_labels),
             "resolved_question": r.get("standalone_question"),
             "generated_sql": None,
             "category": None,
@@ -153,7 +153,7 @@ def create_backend_router(
         if threads:
             keep = list(dict.fromkeys(r.get("conversation_id") for r in rows))[:limit_]
             rows = [r for r in rows if r.get("conversation_id") in keep]
-        return history_body(rows)
+        return history_body(rows, service.access.domains)
 
     async def clear_context(request: Request, body: ClearContextRequest, user: dict = Depends(get_current_user)) -> JSONResponse:
         """The UI's "Clear context" button. The conversation and its history stay; only the context used for answering

@@ -318,7 +318,7 @@ class AiopsStore:
 
         def sql(extra: list[str]) -> str:
             return (f"SELECT message_id, conversation_id, turn_index, question_text, standalone_question, "
-                    f"left(answer_text, 8000) AS answer_text, result_row_count, status, created_at, llm_call_count, "
+                    f"left(answer_text, 8000) AS answer_text, domain, result_row_count, status, created_at, llm_call_count, "
                     f"input_tokens, output_tokens, total_latency_ms{''.join(f', {c}' for c in extra)} "
                     f"FROM {self.fqn(table)} WHERE user_id = :uid AND visibility = 'visible' "
                     f"AND status IN ('answered', 'partial', 'clarification') ORDER BY created_at DESC LIMIT {int(limit)}")

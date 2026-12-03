@@ -111,6 +111,8 @@ v3's own time limit is `AGENT_MAX_SECONDS` (300 by default). Set it **below the 
   (`conversation_id`, `message_time`, `user_question`, `answer`, `source_used`, `resolved_question`, `generated_sql`,
   `category`, `citation`, `data_row_count`, `status`, optional `table` / `explanation`). The UI groups the items itself.
   v3 sends exactly that: newest first, `generated_sql` always `null`, `explanation` and `table` omitted.
+  `source_used` is the same business-area text as in the reply, built from the saved `domain` column; it is `null`
+  when no data was read.
 - **Table rows:** objects keyed by column `key`, values are strings. Done.
 - **Explanation without a KPI:** the UI shows nothing (`normalizeExplanation` returns null). Notices are added to the
   answer text instead. Optional UI change: let `chat-explanation.tsx` render steps, filters and caveats when `kpi` is null.
@@ -119,5 +121,4 @@ v3's own time limit is `AGENT_MAX_SECONDS` (300 by default). Set it **below the 
 - **Clarifications:** `Record<string, string>` such as `{"period": "Q3 FY2026", "entity": "US"}`; v3 appends it to the question as text.
 - **Still open:**
   - history order (v3 sends newest first), and what `threads=true` means in the UI (v3 returns the newest `limit` conversations);
-  - `source_used` in history is `null` (the messages table doesn't store the tables used);
   - file links: a plain browser link carries no Bearer token, so the UI must download files through its API client.
