@@ -386,7 +386,7 @@ Also called: profit and loss, p&l, pnl.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| Measure | revenue | Revenue lines. | `SUM(CASE WHEN IS_SECTION = 'Revenue' THEN PL_AMOUNT ELSE 0 END)` |
+| Measure | revenue | Revenue lines, for a named period or a breakdown. | `SUM(CASE WHEN IS_SECTION = 'Revenue' THEN PL_AMOUNT ELSE 0 END)` |
 | Measure | expenses | Expense lines, stored negative. | `SUM(CASE WHEN IS_SECTION = 'Expenses' THEN PL_AMOUNT ELSE 0 END)` |
 | Measure | net income | All lines with their signs. Never use REPORT_AMOUNT, which is always positive. | `SUM(PL_AMOUNT)` |
 | Measure | pre tax income | Revenue and expenses, without income taxes. | `SUM(CASE WHEN IS_SECTION IN ('Revenue', 'Expenses') THEN PL_AMOUNT ELSE 0 END)` |
@@ -424,14 +424,14 @@ Also called: bank cash, cash in bank accounts.
 
 ### business summary figures
 
-Ready-made summary figures per company and posting schema, one figure per row. Margins are already percentages.
+Ready-made summary figures per company and posting schema, one figure per row. Margins are already percentages. The source for total revenue when no period or breakdown is named. Take the year to date amount of the revenue row, under the US_GAAP posting schema unless another is named.
 
 Held in `gold.manage_bus_kpi`.
-Also called: dashboard figures, summary figures, ebitda, working capital, gross margin, operating margin.
+Also called: total revenue, headline revenue, year to date revenue, dashboard figures, summary figures, ebitda, working capital, gross margin, operating margin.
 
 ### subsidiary ledger totals
 
-All-time totals per company. The period name shown does not limit the figures.
+All-time totals per company. The period name shown does not limit the figures. Use only when the user names the subsidiary ledgers.
 
 Held in `gold.vw_subsidiary_ledgers`.
 Also called: subsidiary ledger, subsidiary ledgers.

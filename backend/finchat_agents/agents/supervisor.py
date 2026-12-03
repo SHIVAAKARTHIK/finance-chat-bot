@@ -22,7 +22,7 @@ ROUTE_SPEC = ToolSpec(
         "type": "object",
         "properties": {
             "classification": {"type": "string", "enum": ["general", "simple_data", "complex", "workflow"]},
-            "standalone_question": {"type": "string", "description": "Only when the request refers to earlier turns ('that', 'same period'): the request rewritten to stand alone. Otherwise leave empty."},
+            "standalone_question": {"type": "string", "description": "Only when the request cannot be understood without earlier turns ('that', 'same period'): the request rewritten to stand alone, adding only what it points back to. Leave empty for a request that makes sense on its own."},
             "company": {"type": "string", "enum": ["named", "all_or_by_company", "missing", "not_needed"],
                         "description": "For every data request. named: it, or the earlier question it follows up, says "
                                        "which company. all_or_by_company: it asks for all companies, a split or "

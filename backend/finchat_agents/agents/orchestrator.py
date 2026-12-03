@@ -71,6 +71,10 @@ class ConversationContext(BaseModel):
     earlier_questions: list[str] = Field(default_factory=list)  # older turns not yet in the summary (questions only)
     user_hint: str | None = None  # an instruction set in code for this question, e.g. "all companies were asked for"
 
+    @property
+    def has_history(self) -> bool:
+        return bool(self.turns or self.summary or self.earlier_questions or self.topics)
+
     def as_text(self) -> str:
         parts = []
         if self.user_hint:
@@ -389,6 +393,8 @@ class Orchestrator:
                 env.answer = "Your message is too long for me to process. Please shorten it and ask again."
             return
         route = parse_route(first, message)
+        if not (conversation and conversation.has_history):
+            route.standalone_question = message  # nothing to refer back to: a rewrite could only add words
         env.debug.classification, env.debug.standalone_question = route.classification, route.standalone_question
         await ctx.tracer.emit("route", agent="supervisor", step=1, payload=route.model_dump())
         question = route.standalone_question

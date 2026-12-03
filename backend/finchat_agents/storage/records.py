@@ -59,6 +59,8 @@ def final_message_row(env: Any, *, user_id: str, turn_index: int, question: str,
     d = env.debug
     status = STATUS_MAP.get(env.status, "failed")
     answer_text = env.answer
+    if env.notices:  # shown under the reply, so history keeps them too
+        answer_text = f"{answer_text}\n\n" + "\n".join(f"Note: {n}" for n in env.notices)
     if env.how_calculated:
         answer_text = f"{answer_text}\n\nHow this was calculated: {env.how_calculated}"
     error_code = None

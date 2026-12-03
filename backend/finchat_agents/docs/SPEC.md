@@ -39,6 +39,7 @@ Out of scope: web search, writing to `silver` or `gold`, KPI layer, row-level en
 | Latency targets | General < 10 s; simple data < 30 s; analysis < 2 min; workflows < 5 min. |
 | Answer model | Decided 2026-12-03: `ANSWER_MODEL` = `claude` (default: `BEDROCK_MODEL_SQL` writes the final answer and answers general questions) or `gpt-oss`. Summaries and titles use `BEDROCK_MODEL_RESPONSE` (gpt-oss, or a Claude model id to use no gpt-oss at all). This replaces "gpt-oss for final wording" above. |
 | Silent gpt-oss | Decided 2026-12-03: if gpt-oss has not replied after `ANSWER_TIMEOUT_SECONDS` (default 30, 0 = off), Claude replies instead. Retries are logged as `llm_retry`. The table search stops after `CATALOG_MAX_STEPS` model calls (default 6). |
+| Same question, same answer | Decided 2026-12-04: a request that makes sense on its own is never rewritten (with no earlier turns, code keeps it as typed). Total revenue with no period or breakdown is the year to date figure of the business summary (US_GAAP unless named; confirmed by Karthik); named periods, breakdowns, expenses and net income come from the income statement. Caveats are shown once, as notes, and are saved with the answer. |
 | Users | Internal KPMG only. |
 
 ## 3. Architecture

@@ -1,9 +1,16 @@
 # General ledger and financial statements
 
-- Revenue, expenses and net income come from the income statement. Say which fiscal years or periods are included; when
-  the user names none, show the figures by fiscal year.
-- The business summary and the subsidiary ledger totals can give different figures for the same words. Use them only when
-  asked for those views, and name the source in the answer.
+- Total revenue with no fiscal year, quarter, month or breakdown named (also "year to date"): use the business summary,
+  the year to date amount of the revenue figure, under the US_GAAP posting schema unless the user names another. Say in
+  one line that it is the year to date revenue from the business summary and which standard it is.
+- Revenue for a named fiscal year, quarter or month, or broken down (by line, account or over time), and all expenses and
+  net income: use the income statement. Say which fiscal years or periods are included; when expenses or net income are
+  asked with no period, show them by fiscal year. Say that its revenue is calculated from ledger lines and need not
+  equal the business summary.
+- The business summary, the income statement and the subsidiary ledger totals can give different figures for the same
+  words. Follow the two rules above, use the subsidiary ledger totals only when the user names them, and never add a
+  figure from another source for comparison.
+- The income statement has no split by accounting standard: say so if a standard is asked for with a named period.
 - Balance sheet totals count retained earnings once: leave out the prior-year bucket.
 - The balance sheet holds the entries of each accounting date, not running balances. A balance as of a date adds every
   accounting date on or before it; with no date, add all dates and say the last one.
