@@ -1,4 +1,4 @@
-"""The ontology: checked against the tables and joins, found from the user's words, and given to the agents."""
+"""The concepts layer: checked against the tables and joins, found from the user's words, and given to the agents."""
 from __future__ import annotations
 
 import re
@@ -7,7 +7,7 @@ import pytest
 
 from finchat_agents.agents.fast_path import _context
 from finchat_agents.agents.specialists import KnowledgeAgent, SqlAgent, format_examples
-from finchat_agents.knowledge import ontology as onto
+from finchat_agents.knowledge import concept_map
 from finchat_agents.knowledge.loader import Knowledge
 from finchat_agents.tools.sql_guard import guard_sql
 
@@ -21,12 +21,12 @@ def kb() -> Knowledge:
 
 
 def concept(kb, cid):
-    return next(c for c in kb.ontology if c.id == cid)
+    return next(c for c in kb.concepts if c.id == cid)
 
 
 def test_every_state_and_measure_runs_through_the_sql_checks(kb):
-    assert {c.domain for c in kb.ontology} == {"recon", "fa", "ap", "ar", "cash", "subledger", "gl"}
-    for c in kb.ontology:
+    assert {c.domain for c in kb.concepts} == {"recon", "fa", "ap", "ar", "cash", "subledger", "gl"}
+    for c in kb.concepts:
         table = kb.tables[c.table].meta.fqn
         for s in c.states:
             guard_sql(f"SELECT COUNT(*) FROM {table} WHERE {s.condition}", kb, ALL, 10)
@@ -37,18 +37,18 @@ def test_every_state_and_measure_runs_through_the_sql_checks(kb):
 @pytest.mark.parametrize("change, message", [
     ({"table": "silver.no_such_table"}, "has no page"),
     ({"domain": "fa"}, "belongs to 'recon'"),
-    ({"states": [onto.State(name="x", means="m", condition="NOT_A_COLUMN = 1")]}, "not plain columns"),
-    ({"states": [onto.State(name="x", means="m", condition="COUNT(*) > 1")]}, "must not contain an aggregate"),
-    ({"measures": [onto.Measure(name="x", means="m", expression="BALANCE")]}, "must be an aggregate"),
-    ({"states": [onto.State(name="x", means="m", condition="ACCOUNT_STATUS IN (SELECT 1 FROM y)")]}, "sub-query"),
-    ({"fields": [onto.FieldRef(name="x", means="m", columns=["MISSING"])]}, "no such columns"),
-    ({"relations": [onto.Relation(to="nothing", means="m")]}, "does not exist"),
-    ({"relations": [onto.Relation(to="recon_period", means="m", join="account_fact_to_account")]}, "does not connect"),
+    ({"states": [concept_map.State(name="x", means="m", condition="NOT_A_COLUMN = 1")]}, "not plain columns"),
+    ({"states": [concept_map.State(name="x", means="m", condition="COUNT(*) > 1")]}, "must not contain an aggregate"),
+    ({"measures": [concept_map.Measure(name="x", means="m", expression="BALANCE")]}, "must be an aggregate"),
+    ({"states": [concept_map.State(name="x", means="m", condition="ACCOUNT_STATUS IN (SELECT 1 FROM y)")]}, "sub-query"),
+    ({"fields": [concept_map.FieldRef(name="x", means="m", columns=["MISSING"])]}, "no such columns"),
+    ({"relations": [concept_map.Relation(to="nothing", means="m")]}, "does not exist"),
+    ({"relations": [concept_map.Relation(to="recon_period", means="m", join="account_fact_to_account")]}, "does not connect"),
 ])
 def test_a_concept_that_disagrees_with_the_data_model_is_rejected(kb, change, message):
     broken = concept(kb, "reconciliation").model_copy(update=change)
-    others = [c for c in kb.ontology if c.id != "reconciliation"]
-    assert any(message in e for e in onto.validate([broken, *others], kb)), onto.validate([broken, *others], kb)
+    others = [c for c in kb.concepts if c.id != "reconciliation"]
+    assert any(message in e for e in concept_map.validate([broken, *others], kb)), concept_map.validate([broken, *others], kb)
 
 
 def test_a_term_is_defined_in_one_place_only(kb):
@@ -100,7 +100,7 @@ async def test_agents_and_the_fast_path_receive_the_concepts(kb):
     agent.kb = kb
     ctx = type("Ctx", (), {"user": ALL})()
     text = await KnowledgeAgent.extra_context(agent, "Which reconciliations are outstanding?", ctx)
-    assert "ontology" in text and "lower(trim(ACCOUNT_STATUS)) <> 'approved'" in text
+    assert "Business concepts of this task" in text and "lower(trim(ACCOUNT_STATUS)) <> 'approved'" in text
 
     deps, _ = make_deps(kb=kb)
     question = "Which reconciliations are outstanding?"
@@ -258,7 +258,7 @@ def test_new_fynapse_and_close_terms_are_found(kb, question, concept_id):
     """Shown to the agents; a longer ledger term in the same question may be listed before it."""
     tables = kb.candidate_tables(question, ["*"], k=3)
     assert concept_id in [c.id for c, _ in kb.concepts_for(question, ["*"], tables)][:2], tables
-    assert kb.ontology and concept(kb, concept_id).table in tables
+    assert kb.concepts and concept(kb, concept_id).table in tables
 
 
 def test_a_shorter_term_inside_a_longer_one_does_not_bring_another_area(kb):
@@ -268,10 +268,10 @@ def test_a_shorter_term_inside_a_longer_one_does_not_bring_another_area(kb):
     assert [c.id for c, _ in kb.concepts_for(question, ["*"], tables)] == ["cash_reconciliation"]
 
 
-def test_the_ontology_holds_no_data_snapshot_and_the_map_is_current(kb):
+def test_the_concepts_hold_no_data_snapshot_and_the_map_is_current(kb):
     from finchat_agents.knowledge.loader import KNOWLEDGE_DIR
 
-    text = "".join(p.read_text(encoding="utf-8") for p in (KNOWLEDGE_DIR / "ontology").glob("*.yaml"))
+    text = "".join(p.read_text(encoding="utf-8") for p in (KNOWLEDGE_DIR / "concepts").glob("*.yaml"))
     assert not re.search(r"\d{1,3}(,\d{3})+|\$\d|\d+ rows|20\d\d-\d\d-\d\d|\b(Jan|Feb|Mar|Sep|Oct|Nov) \d\d\b", text)
-    written = (KNOWLEDGE_DIR / "ONTOLOGY.md").read_text(encoding="utf-8")
-    assert written.replace("\r\n", "\n") == onto.markdown(kb.ontology), "run knowledge.loader --write-index"
+    written = (KNOWLEDGE_DIR / "CONCEPTS.md").read_text(encoding="utf-8")
+    assert written.replace("\r\n", "\n") == concept_map.markdown(kb.concepts), "run knowledge.loader --write-index"

@@ -138,7 +138,7 @@ class GlossaryEntry(BaseModel):
     aliases: list[str] = Field(default_factory=list)
     tables: list[str] = Field(default_factory=list)
     status: Literal["approved", "draft"] = "approved"
-    concept: str = ""  # set when the term comes from the ontology
+    concept: str = ""  # set when the term comes from the concepts files
     text: str = ""
 
     @property

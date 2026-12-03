@@ -1,6 +1,6 @@
-"""The ontology: business concepts, how they relate, and what their words mean in the data.
+"""The concepts layer: business concepts, how they relate, and what their words mean in the data.
 
-One YAML file per business area in `knowledge/ontology/`. A concept is a thing the business talks about (a
+One YAML file per business area in `knowledge/concepts/`. A concept is a thing the business talks about (a
 reconciliation, a fixed asset). It says which table holds it, which words name it, which states it can be in (as SQL
 conditions), what can be measured on it (as SQL aggregates), which columns answer common questions and which other
 concepts it relates to (through approved joins).
@@ -86,16 +86,16 @@ def load_concepts(folder: Path) -> tuple[list[Concept], list[str]]:
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except yaml.YAMLError as exc:
-            problems.append(f"ontology/{path.name}: {str(exc)[:200]}")
+            problems.append(f"concepts/{path.name}: {str(exc)[:200]}")
             continue
         for raw in data.get("concepts", []):
             try:
                 concept = Concept.model_validate(raw)
             except ValidationError as exc:
-                problems.append(f"ontology/{path.name} {raw.get('id')}: {exc}")
+                problems.append(f"concepts/{path.name} {raw.get('id')}: {exc}")
                 continue
             if concept.domain != path.stem:
-                problems.append(f"ontology/{path.name} {concept.id}: domain must be '{path.stem}' (the file name)")
+                problems.append(f"concepts/{path.name} {concept.id}: domain must be '{path.stem}' (the file name)")
             concepts.append(concept)
     return concepts, problems
 
@@ -125,11 +125,11 @@ def validate(concepts: list[Concept], kb: "Knowledge") -> list[str]:
     by_id: dict[str, Concept] = {}
     for c in concepts:
         if c.id in by_id:
-            errors.append(f"ontology: duplicate concept id '{c.id}'")
+            errors.append(f"concepts: duplicate concept id '{c.id}'")
         by_id[c.id] = c
     joins = {j.id: j for j in kb.joins}
     for c in concepts:
-        where = f"ontology {c.id}"
+        where = f"concept {c.id}"
         page = kb.tables.get(c.table)
         if page is None:
             errors.append(f"{where}: table '{c.table}' has no page")
@@ -204,7 +204,7 @@ def render(concept: Concept, kb: "Knowledge", asked: set[str] | None = None) -> 
         lines += [f"- {f.name}{mark(f)}: {', '.join(f.columns)}. {f.means}" for f in concept.fields]
     if concept.relations:
         joins = {j.id: j for j in kb.joins}
-        by_id = {c.id: c for c in kb.ontology}
+        by_id = {c.id: c for c in kb.concepts}
         lines.append("Related:")
         for rel in concept.relations:
             other = by_id[rel.to]
@@ -217,11 +217,11 @@ def render(concept: Concept, kb: "Knowledge", asked: set[str] | None = None) -> 
 
 
 def markdown(concepts: list[Concept]) -> str:
-    """A readable map of the ontology (knowledge/ONTOLOGY.md)."""
+    """A readable map of the concepts (knowledge/CONCEPTS.md)."""
     by_id = {c.id: c for c in concepts}
     node = lambda c: c.id.replace("-", "_")  # noqa: E731
-    lines = ["# Ontology map", "",
-             "Generated from `knowledge/ontology/` by `python -m finchat_agents.knowledge.loader --write-index`. Do not edit "
+    lines = ["# Concept map", "",
+             "Generated from `knowledge/concepts/` by `python -m finchat_agents.knowledge.loader --write-index`. Do not edit "
              "by hand.", ""]
     for domain in dict.fromkeys(c.domain for c in concepts):
         own = [c for c in concepts if c.domain == domain]

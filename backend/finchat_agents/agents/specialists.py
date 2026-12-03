@@ -72,7 +72,7 @@ def domain_notes_block(kb: Knowledge, domains: list[str]) -> str:
 
 def concept_block(kb: Knowledge, chosen: list[Any]) -> str:
     text = kb.concept_context(chosen)
-    return ("Business concepts of this task (the ontology: use these tables, conditions, calculations and joins):\n\n"
+    return ("Business concepts of this task (use these tables, conditions, calculations and joins):\n\n"
             + text) if text else ""
 
 

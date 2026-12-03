@@ -1,7 +1,7 @@
 """Load and validate the knowledge layer: table pages, joins, glossary, rules, examples; build the search index.
 
     python -m finchat_agents.knowledge.loader            # validate and print a summary
-    python -m finchat_agents.knowledge.loader --write-index   # also rewrite knowledge/INDEX.md and ONTOLOGY.md
+    python -m finchat_agents.knowledge.loader --write-index   # also rewrite knowledge/INDEX.md and CONCEPTS.md
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from sqlglot import exp
 
 from ..config import PACKAGE_DIR
-from . import ontology as onto
+from . import concept_map
 from .models import Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, TablePage
 from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, parse_page, parse_values,
                    without_sample_data)
@@ -138,11 +138,11 @@ class Knowledge:
         examples: list[Example],
         domains: dict[str, str],
         domain_notes: dict[str, str] | None = None,
-        concepts: list[onto.Concept] | None = None,
+        concepts: list[concept_map.Concept] | None = None,
     ):
         self.tables = tables
         self.joins = joins
-        self.ontology = concepts or []
+        self.concepts = concepts or []
         self.glossary = glossary
         self.rules = rules
         self.examples = examples
@@ -199,9 +199,9 @@ class Knowledge:
 
         notes = {p.stem: p.read_text(encoding="utf-8").strip() for p in sorted((root / "domains").glob("*.md"))}
 
-        concepts, concept_problems = onto.load_concepts(root / "ontology")
+        concepts, concept_problems = concept_map.load_concepts(root / "concepts")
         problems += concept_problems
-        glossary += onto.glossary_entries(concepts)  # a term is defined once, in the ontology or the glossary
+        glossary += concept_map.glossary_entries(concepts)  # a term is defined once, in the concepts files or the glossary
 
         kb = cls(tables, joins, glossary, rules, examples, load_domains(rbac_file), notes, concepts)
         errors, warnings = kb.validate()
@@ -280,7 +280,7 @@ class Knowledge:
             for t in g.tables:
                 if t not in self.tables:
                     errors.append(f"glossary.md '{g.term}': table '{t}' has no page")
-        errors += onto.validate(self.ontology, self)
+        errors += concept_map.validate(self.concepts, self)
         defined: dict[str, str] = {}
         for g in self.glossary:
             key = " ".join(_words(g.term))
@@ -391,17 +391,17 @@ class Knowledge:
         searched = [h.table for h in self.search_tables(text, k=k, domains=allowed)]
         return list(dict.fromkeys(list(dict.fromkeys(named))[:2] + searched))[:k]
 
-    def _askable(self, concept: onto.Concept) -> bool:
+    def _askable(self, concept: concept_map.Concept) -> bool:
         return bool(concept.states or concept.measures) or self.tables[concept.table].meta.type != "dim"
 
-    # ------------------------------------------------------------ ontology
+    # ------------------------------------------------------------ concepts
 
-    def match_concepts(self, text: str, allowed: list[str] | None = None) -> list[tuple[int, onto.Concept, set[str]]]:
+    def match_concepts(self, text: str, allowed: list[str] | None = None) -> list[tuple[int, concept_map.Concept, set[str]]]:
         """(words matched, concept, names of its states / measures / fields used), best match first."""
         words = _words(text)
         allow_all = allowed is None or "*" in allowed
         found = []
-        for order, c in enumerate(self.ontology):
+        for order, c in enumerate(self.concepts):
             if not allow_all and c.domain not in allowed:  # type: ignore[operator]
                 continue
             asked: set[str] = set()
@@ -428,20 +428,20 @@ class Knowledge:
         return [d for d in dict.fromkeys(found) if d][:2]
 
     def concepts_for(self, text: str, allowed: list[str] | None, tables: list[str],
-                     limit: int = 3) -> list[tuple[onto.Concept, set[str]]]:
+                     limit: int = 3) -> list[tuple[concept_map.Concept, set[str]]]:
         """The concepts to show for a question: those held in its first candidate tables (the ones it names first), then
         those whose words it uses, within the business areas of the question."""
         areas = set(self.areas_of(text, allowed, tables))
         matched = {c.id: (c, asked) for _, c, asked in self.match_concepts(text, allowed) if c.domain in areas}
         ok = self.searchable(allowed)
-        held = [c for t in tables[:2] for c in self.ontology if c.table == t and t in ok and c.domain in areas]
+        held = [c for t in tables[:2] for c in self.concepts if c.table == t and t in ok and c.domain in areas]
         held.sort(key=lambda c: (tables.index(c.table), c.id not in matched))
         ordered = [c.id for c in held] + list(matched)
-        by_id = {c.id: c for c in self.ontology}
+        by_id = {c.id: c for c in self.concepts}
         return [matched.get(i, (by_id[i], set())) for i in list(dict.fromkeys(ordered))[:limit]]
 
-    def concept_context(self, chosen: list[tuple[onto.Concept, set[str]]]) -> str:
-        return "\n\n".join(onto.render(c, self, asked) for c, asked in chosen)
+    def concept_context(self, chosen: list[tuple[concept_map.Concept, set[str]]]) -> str:
+        return "\n\n".join(concept_map.render(c, self, asked) for c, asked in chosen)
 
     def domains_for(self, text: str, allowed: list[str] | None = None) -> list[str]:
         """The business areas a task is about. Only areas in `allowed` (None or '*' = all)."""
@@ -504,14 +504,14 @@ def main() -> None:
     ap.add_argument("--write-index", action="store_true")
     args = ap.parse_args()
     kb = Knowledge.load(args.root)
-    print(f"tables: {len(kb.tables)}, joins: {len(kb.joins)}, concepts: {len(kb.ontology)}, glossary: {len(kb.glossary)}, "
+    print(f"tables: {len(kb.tables)}, joins: {len(kb.joins)}, concepts: {len(kb.concepts)}, glossary: {len(kb.glossary)}, "
           f"examples: {len(kb.examples)}")
     for w in kb.warnings:
         print(f"warning: {w}")
     if args.write_index:
         (Path(args.root) / "INDEX.md").write_text(kb.index_markdown(), encoding="utf-8")
-        (Path(args.root) / "ONTOLOGY.md").write_text(onto.markdown(kb.ontology), encoding="utf-8")
-        print("INDEX.md and ONTOLOGY.md written")
+        (Path(args.root) / "CONCEPTS.md").write_text(concept_map.markdown(kb.concepts), encoding="utf-8")
+        print("INDEX.md and CONCEPTS.md written")
 
 
 if __name__ == "__main__":

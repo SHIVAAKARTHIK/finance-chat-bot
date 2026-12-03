@@ -37,23 +37,23 @@ HARD RULES
 
 HOW TO WORK, per question
 A. Read the reference answer and SQL. Say in one line what the business is really asking.
-B. Search the existing knowledge first (tables, ontology/<area>.yaml, domains/<area>.md, glossary.md, examples.yaml).
+B. Search the existing knowledge first (tables, concepts/<area>.yaml, domains/<area>.md, glossary.md, examples.yaml).
 C. Name the gap, then fix it in the matching place:
 
 | Gap | Where to fix |
-| The bot picked the wrong table or did not find it | the table page (purpose, synonyms, notes) and the concept's table in ontology/<area>.yaml |
-| A business word is not understood | synonyms of a measure, state or field in ontology/<area>.yaml (glossary.md only for areas without an ontology) |
-| A figure is calculated differently | the measure expression and its "within" in ontology/<area>.yaml |
-| A status or condition (open, overdue, pending) | the state condition in ontology/<area>.yaml |
+| The bot picked the wrong table or did not find it | the table page (purpose, synonyms, notes) and the concept's table in concepts/<area>.yaml |
+| A business word is not understood | synonyms of a measure, state or field in concepts/<area>.yaml (glossary.md only for areas without a concepts file) |
+| A figure is calculated differently | the measure expression and its "within" in concepts/<area>.yaml |
+| A status or condition (open, overdue, pending) | the state condition in concepts/<area>.yaml |
 | A column's meaning or unit is unclear | the Columns table of the table page (Meaning, Also called) |
-| Two tables must be joined | knowledge/joins_proposed.yaml only (status proposed) plus a relation in the ontology. Never edit joins.yaml |
+| Two tables must be joined | knowledge/joins_proposed.yaml only (status proposed) plus a relation in concepts/<area>.yaml. Never edit joins.yaml |
 | A rule for the whole area | knowledge/domains/<area>.md, short |
 | A good query pattern | knowledge/examples.yaml (verified: false, no company or period literals) |
 
 D. Make the smallest edit. Do not add text that is already there.
 
 FORMAT RULES
-- Ontology YAML: keep the existing structure (concepts, states, measures, fields, relations). Every column you name must
+- Concepts YAML: keep the existing structure (concepts, states, measures, fields, relations). Every column you name must
   exist in the table page.
 - Each knowledge/domains/*.md file must stay under 4,000 characters and contain no thousands separators, $ amounts,
   dates like 2026-11-30, or "N rows". fa.md is almost full: shorten it instead of adding.
@@ -92,7 +92,7 @@ What looked wrong (optional): <for example wrong table, missing meaning, wrong t
 Review my uncommitted changes in backend/finchat_agents/knowledge. List every added line that contains a company code or
 name, person name, account number, amount, date, period, row count, the word Genie, or logic for one specific question.
 Also check that no domains/*.md file is over 4,000 characters, that joins.yaml is unchanged, and that every column named
-in the ontology exists in its table page. Show the problem lines and fix them, then rerun the tests.
+in concepts/*.yaml exists in its table page. Show the problem lines and fix them, then rerun the tests.
 ```
 
 ## Before anything is copied or pushed

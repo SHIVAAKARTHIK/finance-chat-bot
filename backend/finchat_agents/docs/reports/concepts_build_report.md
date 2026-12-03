@@ -1,4 +1,4 @@
-# Ontology build: shared mechanisms, ontology layer and business areas (2026-11-29)
+# Concepts build: shared mechanisms, concepts layer and business areas (2026-11-29)
 
 Source: the approved business domain references. Only definitions, formulas, joins and traps were taken; no figures from
 the data. Nothing was run on Databricks or Bedrock. Nothing is committed or pushed.
@@ -31,25 +31,25 @@ disposals), column meanings and notes for the 8 gold views, glossary terms, join
 including the company, four example queries. `fa_disposal_trends` is no longer used. `MONTHLY_DEPRECIATION` and the
 capitalization amount cannot be summed.
 
-## Ontology layer (added the same day)
+## Concepts layer (added the same day)
 
 Our own layer; no Genie feature is used (decided 2026-11-29).
 
 | Part | Where |
 |---|---|
-| Concepts: table, meaning, words, states (SQL conditions), measures (SQL calculations), fields, relations | `knowledge/ontology/<area>.yaml` |
-| Checks at load: tables, columns, conditions, calculations and joins must agree with the table pages; a term is defined once | `knowledge/ontology.py`, `knowledge/loader.py` |
+| Concepts: table, meaning, words, states (SQL conditions), measures (SQL calculations), fields, relations | `knowledge/concepts/<area>.yaml` |
+| Checks at load: tables, columns, conditions, calculations and joins must agree with the table pages; a term is defined once | `knowledge/concept_map.py`, `knowledge/loader.py` |
 | Concepts of a question are given to the table search step, the SQL step and the fast path, within the user's role | `agents/specialists.py`, `agents/fast_path.py` |
-| Readable map with relationship diagrams (generated) | `knowledge/ONTOLOGY.md` |
+| Readable map with relationship diagrams (generated) | `knowledge/CONCEPTS.md` |
 
 37 concepts: general ledger and statements 8, fixed assets 7, reconciliations 5, payables and
 procurement 5, receivables 5, cash 5, subledger 2; 26 states, 48 measures, 56 fields,
-18 relationships. Terms of these areas moved from `glossary.md` into the ontology; the glossary lookup still finds them.
+18 relationships. Terms of these areas moved from `glossary.md` into the concepts files; the glossary lookup still finds them.
 
 **Audit and controls is not added.** Its tables have no business area, so the bot cannot query them. Adding them changes
 who can see employee access data and needs a decision.
 
-To add an area: create `knowledge/ontology/<area>.yaml`, remove its terms from `glossary.md`, run
+To add an area: create `knowledge/concepts/<area>.yaml`, remove its terms from `glossary.md`, run
 `python -m finchat_agents.knowledge.loader --write-index`, run the tests.
 
 Design choices: a concept guides the agents and routes nothing; measure definitions are part of concepts as hints, which
@@ -57,7 +57,7 @@ needs agreement against the "no KPI registry" rule; companies and periods are re
 
 ## Remaining areas (added after the first two)
 
-- Rules and ontology for payables with procurement, receivables, cash, subledger and general ledger with statements.
+- Rules and concepts for payables with procurement, receivables, cash, subledger and general ledger with statements.
 - New check: a page can require columns that a total must filter or group by (`totals_need`), used for the balance sheet
   and the summary tables, so retained earnings are not counted twice and different figures are not added together.
 - Summary tables that pick figures by name are described without measures: the project rules out KPI features, and a test
@@ -73,7 +73,7 @@ status, which cash view version applies, and which source is the default when th
 ## Tests
 
 `pytest finchat_agents/tests`: 507 passed, 30 skipped (live tests). New: `test_domain_knowledge.py`, `test_compare.py`,
-`test_ontology.py`.
+`test_concepts.py`.
 Updated: three tests that expected no temperature, and three knowledge tests (join count, replaced tables).
 All example queries pass the new checks. The guardrail check was not run here (no guardrail configuration on this machine).
 

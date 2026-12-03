@@ -4,7 +4,7 @@ Business terms users type, and what they mean in the data. One `##` entry per te
 for the same thing. `Status: draft` entries are working definitions not yet confirmed by Finance: use them, and say
 in the answer which definition was used.
 
-Terms of an area that has an ontology (`ontology/<area>.yaml`) are defined there, not here.
+Terms of an area that has a concepts file (`concepts/<area>.yaml`) are defined there, not here.
 
 ## pending with a person
 Aliases: pending with, assigned to, waiting on
