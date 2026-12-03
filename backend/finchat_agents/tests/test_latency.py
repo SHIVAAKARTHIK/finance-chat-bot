@@ -7,13 +7,15 @@ from dataclasses import replace
 
 import pytest
 
+from finchat_agents.agents.orchestrator import Orchestrator
 from finchat_agents.config import Settings
+from finchat_agents.llm.factory import response_model
 from finchat_agents.agents.specialists import SQL_SCHEMA, build_sql_agent, likely_tables
 from finchat_agents.knowledge.loader import Knowledge
 from finchat_agents.llm import fake
 from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.gpt_oss_bedrock import GptOssBedrockProvider
-from finchat_agents.llm.types import LLMError, Message
+from finchat_agents.llm.types import LLMError, Message, ModelHandle
 from finchat_agents.runtime.llm_call import traced_complete
 from finchat_agents.runtime.loop import run_loop
 from finchat_agents.runtime.tools import RunContext
@@ -153,3 +155,24 @@ def test_the_wording_model_keeps_its_connection_alive():
     pytest.importorskip("boto3")
     provider = GptOssBedrockProvider("us-east-1", timeout=5.0)
     assert provider._boto_client().meta.config.tcp_keepalive is True
+
+
+@pytest.mark.parametrize("name, provider", [("us.anthropic.claude-sonnet-5", "ClaudeBedrockProvider"),
+                                            ("openai.gpt-oss-120b-1:0", "GptOssBedrockProvider")])
+def test_the_response_model_follows_its_id(name, provider):
+    handle_ = response_model(Settings(_env_file=None, bedrock_model_response=name))
+    assert type(handle_.provider).__name__ == provider and handle_.model == name
+
+
+def test_a_claude_id_with_the_anthropic_api_uses_an_api_model_name():
+    s = Settings(_env_file=None, claude_provider="anthropic_api", anthropic_api_key="sk-test-not-real",
+                 bedrock_model_response="us.anthropic.claude-sonnet-5")
+    result = response_model(s)
+    assert type(result.provider).__name__ == "ClaudeApiProvider" and result.model == s.anthropic_model_sql
+
+
+def test_a_claude_response_model_gets_no_backup(kb):
+    deps, _ = make_deps(kb=kb)
+    claude = ModelHandle(FakeProvider([]), "us.anthropic.claude-sonnet-5")
+    orch = Orchestrator(deps=deps, sql_llm=handle(FakeProvider([]), "claude-fake"), response_llm=claude)
+    assert orch.response_llm.backup is None and orch.response_llm.model == claude.model

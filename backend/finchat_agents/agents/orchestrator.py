@@ -27,6 +27,7 @@ from ..guardrails.output_checks.answer import check_output
 from ..guardrails.output_checks.filters import Scrubber
 from ..guardrails.replies import refusal_message
 from ..knowledge.loader import Knowledge
+from ..llm.factory import is_claude
 from ..llm.types import LLMError, Message, ModelHandle
 from ..runtime.agent import AgentResult
 from ..runtime.llm_call import traced_complete
@@ -257,7 +258,7 @@ class Orchestrator:
         self.settings: Settings = deps.settings
         self.sql_llm = sql_llm
         wait = self.settings.answer_timeout_seconds
-        if wait > 0:  # a silent wording model must not hold the answer back: Claude writes instead
+        if wait > 0 and not is_claude(response_llm.model):  # a silent gpt-oss must not hold the answer back: Claude writes instead
             response_llm = replace(response_llm, backup=sql_llm, attempt_timeout=wait)
         self.response_llm = response_llm  # summaries and titles
         self.answer_llm = sql_llm if self.settings.answer_model == "claude" else response_llm  # what the user reads
