@@ -229,7 +229,8 @@ class GptOssBedrockProvider:
             import boto3
             from botocore.config import Config
 
-            cfg = Config(read_timeout=self._timeout, connect_timeout=10, retries={"max_attempts": 1})
+            # keep-alive: a connection silently dropped while idle (proxy, VPN) is noticed instead of waited on
+            cfg = Config(read_timeout=self._timeout, connect_timeout=10, retries={"max_attempts": 1}, tcp_keepalive=True)
             c = self._credentials
             if c is not None:
                 session = boto3.Session(aws_access_key_id=c.access_key_id, aws_secret_access_key=c.secret_access_key,

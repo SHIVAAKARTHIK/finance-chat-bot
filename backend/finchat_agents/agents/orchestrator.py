@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import time
 import uuid
+from dataclasses import replace
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -255,19 +256,23 @@ class Orchestrator:
         self.kb: Knowledge = deps.kb
         self.settings: Settings = deps.settings
         self.sql_llm = sql_llm
-        self.response_llm = response_llm
+        wait = self.settings.answer_timeout_seconds
+        if wait > 0:  # a silent wording model must not hold the answer back: Claude writes instead
+            response_llm = replace(response_llm, backup=sql_llm, attempt_timeout=wait)
+        self.response_llm = response_llm  # summaries and titles
+        self.answer_llm = sql_llm if self.settings.answer_model == "claude" else response_llm  # what the user reads
         self.sinks = list(sinks or [])
         self.tools = build_data_tools(deps)
-        self.catalog_agent = build_catalog_agent(sql_llm, self.tools, self.kb)
+        self.catalog_agent = build_catalog_agent(sql_llm, self.tools, self.kb, max_steps=self.settings.catalog_max_steps)
         self.sql_agent = build_sql_agent(sql_llm, self.tools, self.kb)
-        self.knowledge_agent = build_knowledge_agent(response_llm, self.tools)
+        self.knowledge_agent = build_knowledge_agent(self.answer_llm, self.tools)
         self.analyst_agent = build_analyst_agent(sql_llm, self.sql_agent.as_tool(), self.tools, kb=self.kb)
         self.action_agent = build_action_agent(sql_llm, make_action_tools(self.settings.resolve_path(self.settings.output_dir)))
         self.supervisor = build_supervisor(sql_llm, [
             self.catalog_agent.as_tool(), self.sql_agent.as_tool(), self.analyst_agent.as_tool(),
             knowledge_tool(self.knowledge_agent), self.action_agent.as_tool(),
         ])
-        self.writer = AnswerWriter(response_llm)
+        self.writer = AnswerWriter(self.answer_llm)
         # company guardrails: rules added to the prompts, an input check and an output check
         self.guardrails = deps.guardrails
         self.guard_llm = guard_llm or sql_llm

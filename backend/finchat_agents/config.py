@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     # How gpt-oss is called: boto3 Converse (default) or the openai SDK on Bedrock's OpenAI-compatible endpoint.
     gpt_oss_transport: Literal["converse", "openai"] = "converse"
     llm_timeout_seconds: float = 120.0
+    # Who writes the final answer and answers general questions: the Claude model (BEDROCK_MODEL_SQL, default) or gpt-oss
+    # (BEDROCK_MODEL_RESPONSE). Summaries and titles stay on gpt-oss either way.
+    answer_model: Literal["claude", "gpt-oss"] = "claude"
+    # Whenever gpt-oss is called: if it has not replied after this many seconds, the Claude model replies instead. 0 = no
+    # backup.
+    answer_timeout_seconds: float = 30.0
 
     # Databricks (service principal only)
     databricks_server_hostname: str | None = None
@@ -81,6 +87,7 @@ class Settings(BaseSettings):
 
     # Agent budgets
     agent_max_steps: int = 15
+    catalog_max_steps: int = 6  # model calls of the table search; on the last one it must report what it found
     agent_max_seconds: float = 300.0
     # Part of agent_max_seconds kept back for writing the answer: the analysis stops this much earlier, so results that
     # were already read still reach the user. Never more than a quarter of agent_max_seconds.

@@ -133,6 +133,10 @@ class ModelHandle:
 
     provider: LLMProvider
     model: str
+    # A second model for when this one does not reply: it is tried once, for at most `attempt_timeout` seconds, then the
+    # backup answers (runtime/llm_call.py). Both None: this model only, with the usual retries.
+    backup: "ModelHandle | None" = None
+    attempt_timeout: float | None = None
 
     async def complete(
         self, system: str, messages: list[Message], tools: list[ToolSpec], max_tokens: int, temperature: float

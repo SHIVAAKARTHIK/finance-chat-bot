@@ -37,6 +37,8 @@ Out of scope: web search, writing to `silver` or `gold`, KPI layer, row-level en
 | Language | English only. |
 | UI | Existing UI stays; it renders only the final answer. Produce step events anyway (logged, streamable later). |
 | Latency targets | General < 10 s; simple data < 30 s; analysis < 2 min; workflows < 5 min. |
+| Answer model | Decided 2026-12-03: `ANSWER_MODEL` = `claude` (default: `BEDROCK_MODEL_SQL` writes the final answer and answers general questions) or `gpt-oss`. Summaries and titles stay on gpt-oss. This replaces "gpt-oss for final wording" above. |
+| Silent gpt-oss | Decided 2026-12-03: if gpt-oss has not replied after `ANSWER_TIMEOUT_SECONDS` (default 30, 0 = off), Claude replies instead. Retries are logged as `llm_retry`. The table search stops after `CATALOG_MAX_STEPS` model calls (default 6). |
 | Users | Internal KPMG only. |
 
 ## 3. Architecture

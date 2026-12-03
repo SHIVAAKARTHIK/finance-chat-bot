@@ -13,6 +13,7 @@ from ..runtime.tools import RunContext, Tool, ToolContext
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 KNOWLEDGE_EXAMPLES = 3
+LIKELY_TABLES = 4  # named to the SQL agent with each task, so a table search is not needed first
 
 
 # every agent that reads results, table pages or earlier answers gets this rule (the input check has its own wording)
@@ -47,12 +48,11 @@ CATALOG_SCHEMA = {
 SQL_SCHEMA = {
     "type": "object",
     "properties": {
-        "answer": {"type": "string", "description": "The result in plain words, numbers exactly as returned."},
+        "answer": {"type": "string", "description": "The result in one or two sentences, numbers exactly as returned."},
         "status": {"type": "string", "enum": ["ok", "no_data", "failed"]},
         "result_ids": {"type": "array", "items": {"type": "string"}, "description": "run_sql result ids holding the answer."},
-        "sql": {"type": "string", "description": "Final SQL, audit trail only."},
-        "explanation": {"type": "string", "description": "Business-language explanation of the calculation, no SQL words."},
-        "caveats": {"type": "array", "items": {"type": "string"}},
+        "explanation": {"type": "string", "description": "The calculation in at most two business sentences, no SQL words."},
+        "caveats": {"type": "array", "items": {"type": "string"}, "description": "At most three short lines."},
     },
     "required": ["answer", "status", "result_ids", "explanation"],
 }
@@ -98,7 +98,15 @@ class KnowledgeAgent(Agent):
 class SqlAgent(KnowledgeAgent):
     def more_context(self, task: str, allowed: list[str] | None) -> list[str]:
         examples = self.kb.similar_examples(task, k=KNOWLEDGE_EXAMPLES, domains=allowed)
-        return [format_examples(examples)] if examples else []
+        parts = [likely_tables(self.kb, task, allowed)]
+        return [*parts, format_examples(examples)] if examples else parts
+
+
+def likely_tables(kb: Knowledge, task: str, allowed: list[str] | None) -> str:
+    """Names and purposes of the tables the knowledge files rank first for this task."""
+    ids = kb.candidate_tables(task, allowed, k=LIKELY_TABLES)
+    lines = [f"- {kb.tables[i].meta.fqn}: {kb.tables[i].meta.purpose}" for i in ids]
+    return ("Likely tables for this task (use describe_table for their columns):\n" + "\n".join(lines)) if lines else ""
 
 
 def build_catalog_agent(llm: ModelHandle, tools: dict[str, Tool], kb: Knowledge, **kw: Any) -> Agent:
@@ -172,7 +180,7 @@ ANALYST_SCHEMA = {
     "type": "object",
     "properties": {
         "answer": {"type": "string", "description": "The conclusion, numbers exactly as returned or calculated."},
-        "steps": {"type": "array", "items": {"type": "string"}, "description": "Steps taken, in business language."},
+        "steps": {"type": "array", "items": {"type": "string"}, "description": "At most five short business lines."},
         "result_ids": {"type": "array", "items": {"type": "string"}},
         "status": {"type": "string", "enum": ["ok", "partial", "failed"]},
         "caveats": {"type": "array", "items": {"type": "string"}},

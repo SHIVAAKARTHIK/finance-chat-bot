@@ -53,9 +53,19 @@ and no reasoning column**. So per question:
 - Claude prompts go almost fully through the cache, so `input_tokens` of a Claude call can be just a few tokens.
   The question text is then inside the cached tokens. "Cached" does not mean "old".
 - gpt-oss calls normally show their whole prompt as `input_tokens`.
-- With `claude-sonnet-5`, the app turns thinking off, so reasoning comes from gpt-oss only. With the default
+- With `claude-sonnet-5`, the app turns thinking off, so reasoning tokens come from gpt-oss calls only. With the default
   `converse` connection it is an estimate (about 4 characters a token).
 - The app does not read a thinking count from Claude. With a Claude model that thinks, `reasoning_tokens` can be too low.
+
+### Slow or silent model calls
+
+| In the events | Meaning |
+|---|---|
+| `llm_retry` row (status error) | The call failed or timed out and was tried again; the row says why |
+| Model call with status error, then a model call by Claude for the same agent | gpt-oss did not reply in time and Claude replied instead (`ANSWER_TIMEOUT_SECONDS`) |
+
+With `ANSWER_MODEL=claude` (default) the answer writer and general answers show the Claude model, and their prompt is
+mostly in the cached tokens. gpt-oss then appears only for summaries and titles.
 
 ## 3. What is inside a question's tokens
 

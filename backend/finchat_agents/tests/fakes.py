@@ -152,6 +152,7 @@ def data_responder(sql: str) -> Table:
 def make_deps(server: FakeMcpServer | None = None, *, kb: Knowledge | None = None, today: dt.date | None = None,
               **settings: Any) -> tuple[DataDeps, FakeMcpServer]:
     server = server or FakeMcpServer(data_responder)
+    settings.setdefault("answer_model", "gpt-oss")  # tests script the two models apart, so each call is seen
     s = Settings(_env_file=None, **settings)
     deps = DataDeps(kb=kb or Knowledge.load(), mcp=make_client(server), settings=s, cache=TTLCache(3600),
                     today=(lambda: today) if today else None)

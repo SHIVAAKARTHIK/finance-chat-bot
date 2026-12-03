@@ -32,7 +32,13 @@ In the same first response you may already call the first agent.
 - `ask_action_agent`: create files: Excel exports (`export_excel`) or saved reports (`save_report`). Pass the result
   ids (r1, r2, ...) of the data to include. Nothing is ever emailed, shared or sent.
 
-Typical data flow: catalog -> SQL. For mixed requests do the data part and the knowledge part, in that order.
+Use as few agents as possible, because every hand-over takes time:
+- Ask the SQL agent directly. It receives the business concepts, rules and likely tables of its task.
+- Ask the catalog agent only when the SQL agent cannot find the data. If it finds no table either, say so.
+- Ask the analyst only when a later query depends on an earlier result (for example what changed and why). Several
+  figures about the same data are one SQL agent task.
+- Do not ask an agent again for what it has already returned.
+Typical data flow: SQL; catalog -> SQL when the table is not known. For mixed requests do the data part and the knowledge part, in that order.
 For several data questions, ask the SQL agent once per question.
 
 ## Workflows (classification `workflow`)

@@ -36,6 +36,8 @@ from .tools import GuardrailRefusal, RunContext, Tool, ToolContext, ToolError
 log = logging.getLogger(__name__)
 
 TOOL_OUTPUT_CHARS = 20_000  # cap on what one tool result adds to the model context
+LAST_STEP_NOTE = ("This is your last step: do not call any other tool. Call {tool} now with what you have, and say what "
+                  "is missing.")
 FINAL_SUMMARY_MIN_SECONDS = 10.0  # time needed to ask the model for a partial answer after a step-budget stop
 
 StopReason = Literal["final", "finish_tool", "max_steps", "max_seconds", "model_error", "empty", "too_large"]
@@ -289,6 +291,9 @@ async def run_loop(
         if ctx.deadline - clock() <= 0:
             return await partial("max_seconds")
         step += 1
+        if finish_tool and step == max_steps > 1 and messages and messages[-1].role == "user":
+            note = TextBlock(text=LAST_STEP_NOTE.format(tool=finish_tool.name))
+            messages[-1] = Message(role="user", content=[*messages[-1].content, note])
         if pending_initial is None:
             await trim_if_large(llm, system, messages, specs, ctx, agent, step)
         try:
