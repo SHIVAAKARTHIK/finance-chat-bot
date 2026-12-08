@@ -1,0 +1,4 @@
+# Which Databricks group gets which role (role names come from rbac.v3.yaml).
+# Copy to uc_groups.yaml, fill in your real group names, and keep that file out of the public repo.
+groups:
+  "<databricks group name>": <role name from rbac.v3.yaml>

@@ -6,3 +6,4 @@ eval_reports/traces/
 outputs/
 eval_reports/compare_*
 eval_cases/
+config/uc_groups.yaml
