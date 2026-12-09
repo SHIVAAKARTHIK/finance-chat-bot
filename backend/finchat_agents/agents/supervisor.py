@@ -28,6 +28,13 @@ ROUTE_SPEC = ToolSpec(
                                        "which company. all_or_by_company: it asks for all companies, a split or "
                                        "comparison by company, or which company. missing: it does not say which company. "
                                        "not_needed: no company data is asked for."},
+            "finance_part": {"type": "string",
+                             "description": "Only when the message mixes a finance or data request with a part outside "
+                                            "finance (a recipe, a sports result, ...): the message with only the finance "
+                                            "part, written to stand alone. Otherwise leave it out."},
+            "declined_part": {"type": "string",
+                              "description": "With finance_part: a few words naming the part outside finance that is not "
+                                             "answered, e.g. 'a dinner recipe'."},
             "clarify_question": {"type": "string",
                                  "description": "Only when the request is not clear enough to answer correctly: one short "
                                                 "question to the user saying what is needed. The user is asked before "
@@ -77,6 +84,8 @@ class Route(BaseModel):
     clarify_question: str = ""  # what to ask with those options
     company: str = ""  # named | all_or_by_company | missing | not_needed
     refusal: str = ""  # guardrail refusal kind: the request gets the fixed reply
+    finance_part: str = ""  # a mixed message: only its finance part, which is answered
+    declined_part: str = ""  # a mixed message: the part outside finance, named in a few words, which is not answered
     found: bool = False  # False when the model did not call route (then we treat the request as complex)
 
 
@@ -94,6 +103,8 @@ def parse_route(result: LLMResult, question: str) -> Route:
         refusal=str(call.input.get("refusal") or "").strip(),
         clarify_question=str(call.input.get("clarify_question") or "").strip(),
         company=str(call.input.get("company") or "").strip(),
+        finance_part=str(call.input.get("finance_part") or "").strip(),
+        declined_part=str(call.input.get("declined_part") or "").strip()[:120],
         found=True,
     )
 

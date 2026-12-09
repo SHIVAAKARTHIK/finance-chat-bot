@@ -148,3 +148,23 @@ def test_out_of_scope_reply_is_the_company_message_or_the_finance_default():
 
     assert out_of_scope_reply(Guardrails([], {})) == "I can only help with finance questions."
     assert out_of_scope_reply(None) == "I can only help with finance questions."
+
+
+async def test_a_mixed_message_answers_the_finance_part_and_declines_the_rest(kb, folder):
+    mixed = "What is IFRS 16 and what is a good recipe for dinner?"
+    call = ("route", {"classification": "general", "standalone_question": mixed, "reason": "test",
+                      "finance_part": "What is IFRS 16?", "declined_part": "a dinner recipe"})
+    orch, _, resp_p, _, _, sink = build(kb, folder, [fake.tool_calls([call])],
+                                     [fake.text("General knowledge: IFRS 16 covers leases.")], [verdict("allow")])
+    env = await orch.answer(mixed, ALL)
+    assert env.status == "answered" and "IFRS 16 covers leases" in env.answer, (env.answer, env.debug.mode, [e.payload for e in sink.events if e.name in ("scope_check", "input_check", "access_check")])
+    assert "I did not answer the part about a dinner recipe" in env.answer and OUT_OF_SCOPE in env.answer
+    sent = str(resp_p.calls[0]["messages"])
+    assert "IFRS 16" in sent and "recipe" not in sent  # only the finance part reaches the agent
+
+
+def test_the_prompts_allow_a_mixed_message():
+    from finchat_agents.agents.specialists import load_prompt
+
+    assert "mixes a finance or company-data request with a part outside" in load_prompt("input_guard")
+    assert "finance_part" in load_prompt("supervisor") and "declined_part" in load_prompt("supervisor")

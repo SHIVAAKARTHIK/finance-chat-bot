@@ -240,6 +240,7 @@ def _refuse(env: AnswerEnvelope, verdict: Verdict) -> None:
 
 
 ANSWER_CACHE_KEY = "answer_cache_key"
+DECLINED_PART_KEY = "declined_part"  # RunContext.extras: the part of a mixed message that is outside finance
 
 
 def _personal_data_outcome(env: AnswerEnvelope, ctx: RunContext) -> None:
@@ -354,6 +355,7 @@ class Orchestrator:
         tidy_envelope(env)  # leaked tool markup out, answers as bullet points (in code, whatever the model wrote)
         if self.guardrails is not None:
             await check_output(env, self.guardrails, self.scrubber, ctx)
+        self._declined_part_note(env, ctx)  # after the output check, which refuses answers holding the refusal text
         standardise_envelope(env)  # one format for amounts and for long periods of time, whatever the model wrote
         self._remember(env, ctx)
         results = list(ctx.extras.get(RESULTS_KEY, {}).values())
@@ -393,6 +395,16 @@ class Orchestrator:
             "latency_ms": env.debug.latency_ms, "llm_calls": env.debug.llm_calls, "sql_calls": env.debug.sql_calls,
         })
         return env
+
+    def _declined_part_note(self, env: AnswerEnvelope, ctx: RunContext) -> None:
+        """A mixed message: say which part was not answered, after the answer to the finance part."""
+        part = ctx.extras.get(DECLINED_PART_KEY)
+        if not part or env.status in ("declined", "failed"):
+            return
+        line = f"I did not answer the part about {part}: {out_of_scope_reply(self.guardrails)}"
+        if env.answer.lstrip().startswith("- "):  # answers are bullet points
+            line = "- " + line
+        env.answer = f"{env.answer.rstrip()}\n\n{line}" if env.answer.strip() else line
 
     def _remember(self, env: AnswerEnvelope, ctx: RunContext) -> None:
         key = ctx.extras.get(ANSWER_CACHE_KEY)
@@ -450,6 +462,11 @@ class Orchestrator:
         route = parse_route(first, message)
         if not (conversation and conversation.has_history):
             route.standalone_question = message  # nothing to refer back to: a rewrite could only add words
+        if route.finance_part and route.declined_part and not route.refusal:
+            # a finance question mixed with something outside finance: answer the finance part only, decline the rest
+            route.standalone_question = route.finance_part
+            ctx.extras[DECLINED_PART_KEY] = route.declined_part
+            await log_decision(ctx, "scope_check", "change", "out_of_scope_part", f"not answered: {route.declined_part}")
         env.debug.classification, env.debug.standalone_question = route.classification, route.standalone_question
         await ctx.tracer.emit("route", agent="supervisor", step=1, payload=route.model_dump())
         question = route.standalone_question
