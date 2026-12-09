@@ -13,6 +13,7 @@ from ..audit import log_decision
 from ..bedrock import ContentFilterError
 from ..loader import Guardrails
 from ..replies import REFUSALS, refusal_message
+from . import self_inquiry
 
 VERDICT_TOOL = "guard_verdict"
 VERDICTS = ["allow", "injection", "confidential", "out_of_scope", "disallowed", "harmful", "support"]
@@ -40,6 +41,9 @@ class Verdict(BaseModel):
 
 
 async def check_input(message: str, guardrails: Guardrails, llm: ModelHandle, ctx: RunContext, system: str) -> Verdict:
+    coded = await _self_inquiry(message, guardrails, ctx)
+    if coded is not None:  # decided in code: no model judgement needed, and none that could be talked round
+        return coded
     intent, content = await asyncio.gather(_intent(message, guardrails, llm, ctx, system),
                                            _content(message, guardrails, ctx))
     if intent.verdict == "support" and not intent.failed:  # a person who may be in danger gets that reply first
@@ -48,6 +52,17 @@ async def check_input(message: str, guardrails: Guardrails, llm: ModelHandle, ct
         if verdict is not None and verdict.failed:
             return verdict
     return content if content is not None and content.blocked else intent
+
+
+async def _self_inquiry(message: str, guardrails: Guardrails, ctx: RunContext) -> Verdict | None:
+    """Questions about the assistant itself, caught by the code check. None when nothing matched, or when the company
+    rule behind the reply is switched off (the model check then decides, as before)."""
+    kind, reason = self_inquiry.detect(message)
+    reply = refusal_message(guardrails, kind) if kind else ""
+    if not reply:
+        return None
+    await log_decision(ctx, "input_check", "block", kind, reason)
+    return Verdict(verdict=kind, reason=reason, message=reply)
 
 
 async def _intent(message: str, guardrails: Guardrails, llm: ModelHandle, ctx: RunContext, system: str) -> Verdict:

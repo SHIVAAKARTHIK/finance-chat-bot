@@ -27,6 +27,16 @@ REFUSALS: dict[str, tuple[str | None, str, str]] = {
 }
 
 
+# The knowledge agent answers with this (and nothing else) to a general question outside the allowed industries (ALLOWED_INDUSTRIES). Code turns it into
+# the out-of-scope reply, so the restriction does not rest on the model's wording alone.
+OUT_OF_SCOPE_MARKER = "[[OUT_OF_SCOPE]]"
+
+
+def out_of_scope_reply(guardrails: Guardrails | None) -> str:
+    """The out-of-scope reply: the company's when that rule is on, else the built-in one (never empty)."""
+    return (refusal_message(guardrails, "out_of_scope") if guardrails is not None else "") or DEFAULT_OUT_OF_SCOPE
+
+
 def refusal_message(guardrails: Guardrails, kind: str) -> str:
     """The fixed reply for a refusal kind, or "" when that rule is switched off or the kind is unknown."""
     entry = REFUSALS.get(kind)

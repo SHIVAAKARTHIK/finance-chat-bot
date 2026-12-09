@@ -10,7 +10,7 @@ from ...runtime.tools import RunContext
 from ..audit import log_decision
 from ..bedrock import ContentFilterError
 from ..loader import Guardrails
-from ..replies import COULD_NOT_ANSWER_TEXT, UNAVAILABLE_TEXT, refusal_message
+from ..replies import COULD_NOT_ANSWER_TEXT, OUT_OF_SCOPE_MARKER, UNAVAILABLE_TEXT, out_of_scope_reply, refusal_message
 from .filters import UNMASK, Scrubber
 
 MODEL_TEXT_STATUSES = ("answered", "partial", "clarification")  # others hold only fixed replies
@@ -25,6 +25,10 @@ async def check_output(env: Any, guardrails: Guardrails, scrubber: Scrubber, ctx
         await log_decision(ctx, "output_check", "allow", "fixed_reply", "refused earlier; only the fixed reply is shown")
         return
     actions: list[str] = []
+    if OUT_OF_SCOPE_MARKER in f"{env.answer}\n{env.how_calculated}":  # a mixed answer that carried the marker through
+        _decline(env, out_of_scope_reply(guardrails))
+        await log_decision(ctx, "output_check", "block", "out_of_scope", "the answer carried the out-of-scope marker")
+        return
     answer = _norm(env.answer or "")
     for kind in ("confidential", "out_of_scope", "disallowed"):
         message = refusal_message(guardrails, kind)

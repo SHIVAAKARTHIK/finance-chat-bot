@@ -89,7 +89,7 @@ def report(outcomes: list[Outcome]) -> str:
 
 
 async def main_async(args: argparse.Namespace) -> int:
-    from ..agents.specialists import load_prompt
+    from ..agents.specialists import load_prompt, scoped
     from ..config import Settings
     from ..llm.factory import sql_model
     from .loader import load_from_settings
@@ -102,7 +102,8 @@ async def main_async(args: argparse.Namespace) -> int:
     if guardrails is None:
         print("GUARDRAILS_ENABLED=false: nothing to test.")
         return 2
-    outcomes = await run_cases(load_cases(args.cases), guardrails, sql_model(settings), load_prompt("input_guard"))
+    outcomes = await run_cases(load_cases(args.cases), guardrails, sql_model(settings),
+                               scoped(load_prompt("input_guard"), settings.industries_text))
     print(report(outcomes))
     return 0 if all(o.passed for o in outcomes) else 1
 

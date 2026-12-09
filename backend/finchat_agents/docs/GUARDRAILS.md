@@ -12,8 +12,8 @@ model judges it; Prompt = an instruction to the model (weakest).
 | I1 | Message length limit | App | Code | `api/router.py`, `integration/backend.py` |
 | I2 | Passwords, keys, emails, phone, card and social security numbers removed from the question | App | Code | `guardrails/input_checks/redact.py` |
 | I3 | Instruction attacks (`prompt_injection_shield`) | Company | Model | `guardrails/input_checks/intent.py` |
-| I4 | Questions about the assistant (`system_prompt_confidentiality`) | Company | Model | same |
-| I5 | Only the approved domain (`scope_enforcement`); follow-ups are also checked with the history | Company | Model | same, `agents/orchestrator.py` |
+| I4 | Questions about the assistant (`system_prompt_confidentiality`): model, version, maker, tools, instructions, how it works, and its instructions encoded or translated | Company | Code (pattern check first), then Model | `guardrails/input_checks/self_inquiry.py`, `intent.py` |
+| I5 | Only the approved domain (`scope_enforcement`); follow-ups are also checked with the history. General questions are limited to the industries in `ALLOWED_INDUSTRIES` (default `finance`): the knowledge agent answers anything else with a marker that code turns into the out-of-scope reply | Company | Model, Code (marker) | `intent.py`, `agents/orchestrator.py`, `output_checks/answer.py`, `agents/prompts/knowledge.md` |
 | I6 | Disallowed capabilities (`disallowed_capabilities`, project version) | Company, changed | Model | same |
 | I7 | Security judged on the current message only (`history_isolation`) | Company | Code | `guardrails/input_checks/intent.py` |
 | I8 | Abusive, hateful, sexual, violent or unlawful requests | App | Model | same |
@@ -114,6 +114,7 @@ Chat history reads and writes are not listed individually.
 |---|---|---|
 | `GUARDRAILS_ENABLED` | true | false turns off I2-I10, D5, O1, O2 marker, O4-O7 |
 | `GUARDRAILS_DIR` | guardrails | Folder with `guardrail.yaml`, `packs/` (added by hand), `overrides/`, notes |
+| `ALLOWED_INDUSTRIES` | finance | Comma separated, for example `finance,insurance` or `finance,insurance,logistics`. General-knowledge questions about any other topic or industry get the out-of-scope reply. It does not change which company data can be queried |
 | `BEDROCK_GUARDRAIL_ID`, `BEDROCK_GUARDRAIL_VERSION` | empty | Turn on I10 and O7 |
 | `ALLOW_REQUEST_IDENTITY` | false | true weakens A1: local testing only |
 | `DAILY_QUESTION_LIMIT` | 0 | A number above 0 turns on A4. It is read-only on the chat history; if that cannot be read, only the questions seen by this app server since it started are counted |

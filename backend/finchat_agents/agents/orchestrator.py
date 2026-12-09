@@ -25,7 +25,7 @@ from ..guardrails.audit import log_decision
 from ..guardrails.input_checks.intent import Verdict, check_input
 from ..guardrails.output_checks.answer import check_output
 from ..guardrails.output_checks.filters import Scrubber
-from ..guardrails.replies import refusal_message
+from ..guardrails.replies import OUT_OF_SCOPE_MARKER, out_of_scope_reply, refusal_message
 from ..knowledge.loader import Knowledge
 from ..llm.factory import is_claude
 from ..llm.types import LLMError, Message, ModelHandle
@@ -47,7 +47,7 @@ from ..memory.filters import extract_filters
 from ..tools.actions import CONVERSATION_KEY, FILES_KEY, QUESTION_KEY, make_action_tools
 from .specialists import build_action_agent, build_analyst_agent
 from .specialists import KNOWLEDGE_KEY, build_catalog_agent, build_knowledge_agent, build_sql_agent, knowledge_tool
-from .specialists import load_prompt
+from .specialists import load_prompt, scoped
 from .supervisor import PLAN_KEY, SupervisorDraft, build_supervisor, parse_route
 
 Mode = Literal["general", "fast", "react", "fast->react", "clarify", "declined", "failed"]
@@ -278,12 +278,16 @@ class Orchestrator:
             knowledge_tool(self.knowledge_agent), self.action_agent.as_tool(),
         ])
         self.writer = AnswerWriter(self.answer_llm)
+        # the industries general questions may be about (ALLOWED_INDUSTRIES), written into the scope text of the prompts
+        industries = self.settings.industries_text
+        for agent in (self.supervisor, self.knowledge_agent):
+            agent.system_prompt = scoped(agent.system_prompt, industries)
         # company guardrails: rules added to the prompts, an input check and an output check
         self.guardrails = deps.guardrails
         self.guard_llm = guard_llm or sql_llm
         if self.guardrails is not None:
             self.scrubber = Scrubber(self.kb.tables, {c.name for p in self.kb.tables.values() for c in p.columns})
-            self.guard_system = load_prompt("input_guard")
+            self.guard_system = scoped(load_prompt("input_guard"), industries)
             for agent in (self.supervisor, self.knowledge_agent, self.action_agent, self.writer.agent):
                 rules = self.guardrails.prompt_for(agent.name)
                 if rules:
@@ -426,6 +430,10 @@ class Orchestrator:
         if route.classification == "general":
             env.debug.mode = "general"
             result = await self.knowledge_agent.run(question, work)
+            if OUT_OF_SCOPE_MARKER in (result.answer or ""):  # the knowledge agent says it is outside the allowed industries
+                await log_decision(ctx, "scope_check", "block", "out_of_scope", "general question outside the allowed industries (marker)")
+                _refuse(env, Verdict(verdict="out_of_scope", message=out_of_scope_reply(self.guardrails)))
+                return
             env.status = "partial" if result.status == "partial" else "answered"
             env.answer = result.answer
             if result.status == "partial":

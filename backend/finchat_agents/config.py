@@ -4,11 +4,12 @@ Names follow config/.env.example. Secrets are only ever read from the environmen
 """
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -111,6 +112,11 @@ class Settings(BaseSettings):
     # The rolling summary is rewritten when the turns not yet in it pass this many tokens.
     summary_token_threshold: int = 3000
 
+    # Industries the assistant may answer general-knowledge questions about, comma separated (for example
+    # "finance,insurance" or "finance,insurance,logistics"). A general question about anything else is refused. It does not
+    # change which company data can be queried.
+    allowed_industries: str = "finance"
+
     # /v3 routes take the caller from the app's verified login (`identity=`). true = also accept user_id / groups from the
     # request: ONLY for local testing, because anyone who can reach the port could then act as any user.
     allow_request_identity: bool = False
@@ -149,6 +155,26 @@ class Settings(BaseSettings):
             token = self.aws_session_token.get_secret_value() if self.aws_session_token else None
             return AwsCredentials(self.aws_access_key_id.get_secret_value(), self.aws_secret_access_key.get_secret_value(), token)
         return None
+
+    @field_validator("allowed_industries")
+    @classmethod
+    def _industries_are_plain_names(cls, value: str) -> str:
+        names = [n.strip() for n in value.split(",") if n.strip()]
+        if not names:
+            raise ValueError("ALLOWED_INDUSTRIES needs at least one industry, for example: finance,insurance")
+        if len(names) > 8 or any(not re.fullmatch(r"[A-Za-z][A-Za-z &/-]{1,40}", n) for n in names):
+            raise ValueError("ALLOWED_INDUSTRIES: use up to 8 plain names (letters, spaces, & / -) separated by commas")
+        return ",".join(names)
+
+    @property
+    def industries(self) -> list[str]:
+        return [n for n in self.allowed_industries.split(",") if n]
+
+    @property
+    def industries_text(self) -> str:
+        """The industries as one phrase for the prompts: "finance", "finance and insurance", "finance, insurance and logistics"."""
+        names = self.industries
+        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
     def resolve_path(self, value: str) -> Path:
         path = Path(value)
