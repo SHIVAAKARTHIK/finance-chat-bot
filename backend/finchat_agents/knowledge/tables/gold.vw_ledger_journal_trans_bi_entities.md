@@ -35,19 +35,3 @@ reviewed: false
 | `Elimination ID` | string |  |  | `Elimination ID` |
 | `Transaction Type` | string |  |  | `Transaction Type` |
 | `Amount` | string |  |  | `Amount` |
-
-## Values
-
-**Elimination ID**
-- `ELM-000000001`
-- `103-000000001`
-
-**Transaction Type**
-- `Intercompany payable - Due to/from`
-- `Intercompany payable - Due to / from`
-- `Intercompany - Due to/from`
-- `Intercompany - Due to / from`
-
-**Amount**
-- `576000`
-- `341414.82`

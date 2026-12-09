@@ -48,13 +48,3 @@ superseded_by:
 | `STATUS` | string |  |  | `STATUS` |
 | `ACTION` | string |  |  | `ACTION` |
 | `PERIOD_NAME` | string |  |  | `PERIOD_NAME` |
-
-## Values
-
-**DUE**
-- `2026-11-10 00:00:00`
-
-**STATUS**
-- `Not prepared`
-- `Approved`
-- `Prepared`

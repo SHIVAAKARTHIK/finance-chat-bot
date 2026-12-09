@@ -32,8 +32,3 @@ Access screen: legal entity master.
 | `legal_entity_code` | string |  |  | `legal_entity_code` |
 | `legal_entity_name` | string |  |  | `legal_entity_name` |
 | `created_at` | timestamp |  |  | `created_at` |
-
-## Values
-
-**created_at**
-- `2026-11-18 15:44:43.735301+00:00`

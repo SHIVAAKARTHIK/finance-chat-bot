@@ -4,7 +4,7 @@ These rules apply to every query. Table pages add table-specific notes.
 
 ## Writing SQL
 - One read-only statement: a single SELECT or WITH ... SELECT. Databricks SQL dialect.
-- Always use fully qualified names: `lakehouse_mvpai.<schema>.<table>`. Only tables from the catalog.
+- Always use fully qualified names: `__CATALOG__.<schema>.<table>`. Only tables from the catalog.
 - Prefer gold tables over silver when both hold the answer; use silver when gold does not have it.
 - Join only through approved joins (`get_join_path`), always with the FULL composite key. A partial key multiplies rows.
 - Select only the columns you need. Add ORDER BY for "top", "largest", "oldest"; LIMIT for top-N.

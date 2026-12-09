@@ -36,22 +36,3 @@ reviewed: false
 | `COMPANY` | string |  |  | `COMPANY` |
 | `CATEGORY` | string |  |  | `CATEGORY` |
 | `VALUE` | decimal |  |  | `VALUE` |
-
-## Values
-
-**ASSET**
-- `Short Term Bonds - FL State Deposits`
-- `Bonds - State Acct SET1`
-
-**MAIN_ACCOUNT_ID**
-- `121610`
-- `131623`
-
-**CATEGORY**
-- `Short Term Investments`
-
-**VALUE**
-- `830000`
-- `41303`
-- `77999`
-- `52010`

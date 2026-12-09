@@ -29,14 +29,6 @@ def load_prompt(name: str) -> str:
     return f"{text}\n\n{load_prompt('data_rule')}"
 
 
-INDUSTRIES_TOKEN = "{INDUSTRIES}"  # in the scope text of the prompts; filled from ALLOWED_INDUSTRIES
-
-
-def scoped(prompt: str, industries: str) -> str:
-    """The prompt with the allowed industries written in (a phrase such as "finance and insurance")."""
-    return prompt.replace(INDUSTRIES_TOKEN, industries)
-
-
 def with_rules(prompt: str, kb: Knowledge) -> str:
     return f"{prompt}\n\n---\n\n{kb.rules.strip()}" if kb.rules else prompt
 
@@ -167,7 +159,7 @@ def build_knowledge_agent(llm: ModelHandle, tools: dict[str, Tool], **kw: Any) -
         llm,
         _pick(tools, ("get_glossary",)),
         description="Answer a general question (concepts, standards, regulation, how-to) from model knowledge, only about "
-                    "the allowed industries. No company data, no web.",
+                    "finance and accounting. No company data, no web.",
         max_steps=4,
         **kw,
     )

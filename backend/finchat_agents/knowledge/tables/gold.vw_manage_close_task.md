@@ -43,36 +43,3 @@ superseded_by:
 | `TASK_STATE` | string |  |  | `TASK_STATE` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `PERIOD_NAME` | string |  |  | `PERIOD_NAME` |
-
-## Values
-
-**TASK_FOLDER_NAME**
-- `Adjustments`
-- `Pre-Close`
-- `Sign-off`
-- `Sub-ledgers`
-- `Review`
-- `Pre-close`
-- `Reconciliation`
-- `Management Reporting`
-- `Accounts Receivable`
-- `Accounts Payable`
-- `Revenue`
-
-**TASK_STATUS**
-- `Not Started`
-- `Approved`
-- `Prepared`
-- `In Progress`
-
-**TASK_IS_FINALIZED**
-- `False`
-- `True`
-
-**TASK_STATE**
-- `Upcoming`
-- `Done`
-- `In Progress`
-
-**PERIOD_NAME**
-- `None`

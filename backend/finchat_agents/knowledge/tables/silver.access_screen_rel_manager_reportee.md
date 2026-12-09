@@ -43,42 +43,6 @@ Access screen: manager -> reportee link (email), SCD2.
 | `created_at` | timestamp |  |  | `created_at` |
 | `updated_at` | timestamp |  |  | `updated_at` |
 
-## Values
-
-**relationship_id**
-- `17`
-- `5`
-- `3`
-- `6`
-- `4`
-- `12`
-- `15`
-- `13`
-- `1`
-- `2`
-- `8`
-- `7`
-- `10`
-
-**effective_from**
-- `2025-11-01 09:00:00+00:00`
-
-**effective_to**
-- `None`
-
-**source_batch_id**
-- `BATCH-20251101-01`
-
-**created_at**
-- `2026-11-18 15:44:47.999243+00:00`
-- `2026-11-20 06:14:38.815602+00:00`
-- `2026-11-19 11:02:17.233564+00:00`
-
-**updated_at**
-- `2026-11-18 15:44:47.999243+00:00`
-- `2026-11-20 06:14:38.815602+00:00`
-- `2026-11-19 11:02:17.233564+00:00`
-
 ## Empty columns
 
 Empty in every row: `effective_to`. Do not filter or group on them.

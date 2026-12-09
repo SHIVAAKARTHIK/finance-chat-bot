@@ -47,24 +47,6 @@ no_sum_columns:
 | `CAPITALIZATION_DATE` | date |  |  | `CAPITALIZATION_DATE` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 
-## Values
-
-**JOURNAL_ID**
-- `None`
-- `100-000135`
-- `100-000131`
-- `100-000224`
-- `100-000214`
-
-**AMOUNT**
-- `0`
-
-**STATUS**
-- `Ready to Capitalize`
-
-**CAPITALIZATION_DATE**
-- `2026-10-16 00:00:00`
-
 ## Notes
 
 - Count distinct company and asset, and take each amount once.

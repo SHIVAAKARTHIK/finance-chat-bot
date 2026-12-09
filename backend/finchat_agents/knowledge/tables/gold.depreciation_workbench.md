@@ -55,49 +55,6 @@ no_sum_columns:
 | `MONTHLY_DEPRECIATION` | decimal | Multiplied by the view's joins: never sum it. |  | `MONTHLY_DEPRECIATION` |
 | `STATUS` | string | Scheduled, Pending Approval, Not Posted or Posted. |  | `STATUS` |
 
-## Values
-
-**JOURNAL_ID**
-- `100-000004`
-- `100-000006`
-- `100-000010`
-- `100-000009`
-- `100-000011`
-- `100-000012`
-- `100-000008`
-- `100-000007`
-- `100-000205`
-- `100-000204`
-- `100-000203`
-- `100-000013`
-- `100-000128`
-- `100-000206`
-- `100-000213`
-- `100-000211`
-- `100-000212`
-- `100-000132`
-- `100-000210`
-
-**ASSET_CATEGORY**
-- `AUTO`
-- `COMPUTER`
-- `FURNITURE`
-- `BUILDINGS`
-
-**DEPRECIATION_METHOD**
-- `SLM`
-
-**USEFUL_LIFE**
-- `5`
-- `10`
-- `39`
-
-**STATUS**
-- `Posted`
-- `Scheduled`
-- `Not Posted`
-- `Pending Approval`
-
 ## Notes
 
 - Not used: amounts are in fa_monthly_depreciation_trend, statuses and counts in fact_asset_journal.

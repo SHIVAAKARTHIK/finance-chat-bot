@@ -31,25 +31,3 @@ reviewed: false
 | `KPI_COUNT` | long |  |  | `KPI_COUNT` |
 | `TOTAL_COUNT` | long |  |  | `TOTAL_COUNT` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
-
-## Values
-
-**KPI**
-- `Pipeline Success Rate`
-
-**PERCENTAGE**
-- `100`
-- `99.68`
-- `99.43`
-- `99.03`
-
-**KPI_COUNT**
-- `173`
-- `174`
-- `205`
-- `314`
-
-**TOTAL_COUNT**
-- `174`
-- `315`
-- `207`

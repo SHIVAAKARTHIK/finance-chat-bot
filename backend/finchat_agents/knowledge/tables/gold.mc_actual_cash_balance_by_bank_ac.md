@@ -33,39 +33,3 @@ reviewed: false
 | `CURRENCY` | string |  |  | `CURRENCY` |
 | `BALANCE` | string |  |  | `BALANCE` |
 | `BANK_ACCOUNT_ID` | string |  |  | `BANK_ACCOUNT_ID` |
-
-## Values
-
-**BANK**
-- `IBA Bank Account USD`
-- `IBA Bank Account GBP`
-- `IBA Bank Account EUR`
-- `IBA Bank Account CAD`
-- `IBA Bank Account AUD`
-- `IBA Bank Account SEK`
-
-**CURRENCY**
-- `GBP`
-
-**BALANCE**
-- `42.73`
-- `1039788.83`
-- `528437.11`
-- `0`
-- `147570.53`
-- `108372.15`
-- `560905.98`
-- `4426082.47`
-- `269825.59`
-- `15050.74`
-- `173305.14`
-- `2123.19`
-- `511.96`
-
-**BANK_ACCOUNT_ID**
-- `IBA E`
-- `IBA G`
-- `IBA U`
-- `IBA C`
-- `IBA A`
-- `IBA S`

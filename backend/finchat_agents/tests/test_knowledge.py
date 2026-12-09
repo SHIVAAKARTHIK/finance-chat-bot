@@ -120,7 +120,7 @@ def test_statuses_and_codes_are_kept(column, value):
     assert not is_sample_amount_or_date(column, "string", value)
 
 
-def test_agents_never_see_sample_amounts_or_dates(kb):
+def test_agents_never_see_stored_values_from_the_pages(kb):
     kept = 0
     for tid, page in kb.tables.items():
         types = {c.name: c.type for c in page.columns}
@@ -132,7 +132,7 @@ def test_agents_never_see_sample_amounts_or_dates(kb):
             assert not bad, f"{tid}.{column}: {bad[:3]}"
         for c in page.columns:
             assert not [v for v in c.values if is_sample_amount_or_date(c.name, c.type, v)], f"{tid}.{c.name}"
-    assert kept > 500  # statuses and categories are still there
+    assert kept == 0  # the pages hold no stored data values; agents read them live (get_column_values)
 
 
 def test_removing_samples_keeps_the_rest_of_the_page():
@@ -303,7 +303,10 @@ def test_similar_examples(kb):
     assert all(e.tables == ["silver.fact_fynapse_slr_journals"] for e in kb.similar_examples("fynapse journals", domains=["subledger"]))
 
 
-def test_index_md_is_in_sync(kb):
+def test_index_md_is_in_sync():
+    from finchat_agents.config import CATALOG_TOKEN
+
+    kb = Knowledge.load(catalog=CATALOG_TOKEN)  # the generated file keeps the catalog token
     assert (KNOWLEDGE_DIR / "INDEX.md").read_text(encoding="utf-8") == kb.index_markdown(), (
         "INDEX.md is stale: run python -m finchat_agents.knowledge.loader --write-index"
     )

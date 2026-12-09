@@ -16,12 +16,12 @@ examples:
     sql: |
       SELECT trim(a.ACCOUNT_NUMBER) AS account_number, trim(a.ACCOUNT_NAME) AS account_name,
              trim(f.ACCOUNT_STATUS) AS account_status
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_account_dimensions a
         ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25' AND trim(a.ACCOUNT_NUMBER) = '103300'
 
@@ -34,12 +34,12 @@ examples:
     sql: |
       SELECT trim(a.ACCOUNT_NUMBER) AS account_number, trim(f.ACCOUNT_STATUS) AS account_status,
              lower(trim(f.IS_FINALIZED)) = 'true' AS is_finalized
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_account_dimensions a
         ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25' AND trim(a.ACCOUNT_NUMBER) = '103300'
 
@@ -52,8 +52,8 @@ examples:
       SELECT trim(p.PERIOD_NAME) AS period_name,
              COUNT(*) AS reconciliations,
              SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END) AS not_finalized
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      LEFT JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      FROM __CATALOG__.silver.adra_account_facts f
+      LEFT JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       GROUP BY trim(p.PERIOD_NAME)
       ORDER BY MAX(TRY_CAST(p.PERIOD_END AS TIMESTAMP)) DESC
@@ -66,17 +66,17 @@ examples:
     sql: |
       WITH latest AS (
         SELECT MAX(TRY_CAST(p.PERIOD_END AS TIMESTAMP)) AS period_end
-        FROM lakehouse_mvpai.silver.adra_account_facts f
-        JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+        FROM __CATALOG__.silver.adra_account_facts f
+        JOIN __CATALOG__.silver.adra_period_dimensions p
           ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       )
       SELECT trim(p.PERIOD_NAME) AS period_name,
              COALESCE(trim(le.ENTITY_CODE), 'no company record') AS company,
              COUNT(*) AS open_reconciliations
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
-      LEFT JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      LEFT JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
       WHERE TRY_CAST(p.PERIOD_END AS TIMESTAMP) = (SELECT period_end FROM latest)
         AND lower(trim(f.IS_FINALIZED)) = 'false'
@@ -91,16 +91,16 @@ examples:
     sql: |
       WITH latest AS (
         SELECT MAX(TRY_CAST(p.PERIOD_END AS TIMESTAMP)) AS period_end
-        FROM lakehouse_mvpai.silver.adra_account_facts f
-        JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+        FROM __CATALOG__.silver.adra_account_facts f
+        JOIN __CATALOG__.silver.adra_period_dimensions p
           ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       )
       SELECT trim(p.PERIOD_NAME) AS period_name,
              trim(f.ACCOUNT_STATUS) AS account_status,
              lower(trim(f.IS_FINALIZED)) AS finalized,
              COUNT(*) AS reconciliations
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE TRY_CAST(p.PERIOD_END AS TIMESTAMP) = (SELECT period_end FROM latest)
         AND lower(trim(f.ACCOUNT_STATUS)) <> 'approved'
@@ -116,10 +116,10 @@ examples:
       SELECT SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END) AS not_finalized,
              SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'true' THEN 1 ELSE 0 END) AS finalized,
              COUNT(*) AS total_accounts
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25'
 
@@ -131,12 +131,12 @@ examples:
     sql: |
       SELECT trim(a.ACCOUNT_NUMBER) AS account_number, trim(a.ACCOUNT_NAME) AS account_name,
              TRY_CAST(f.UNIDENTIFIED_BALANCE AS DECIMAL(38,2)) AS unidentified_balance
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_account_dimensions a
         ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '561' AND trim(p.PERIOD_NAME) = 'Oct 26' AND trim(a.ACCOUNT_NUMBER) = '213130'
 
@@ -148,10 +148,10 @@ examples:
     notes: '"Total" unidentified balance uses the absolute column UNIDENTIFIED_BALANCE_ABS; say so in how_calculated.'
     sql: |
       SELECT SUM(TRY_CAST(f.UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2))) AS total_unidentified_abs
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '561' AND trim(p.PERIOD_NAME) = 'Oct 26'
 
@@ -166,8 +166,8 @@ examples:
     sql: |
       WITH latest AS (
         SELECT MAX(TRY_CAST(p.PERIOD_END AS TIMESTAMP)) AS period_end
-        FROM lakehouse_mvpai.silver.adra_account_facts f
-        JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+        FROM __CATALOG__.silver.adra_account_facts f
+        JOIN __CATALOG__.silver.adra_period_dimensions p
           ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       )
       SELECT trim(p.PERIOD_NAME) AS period_name,
@@ -176,11 +176,11 @@ examples:
              SUM(CASE WHEN COALESCE(TRY_CAST(f.UNIDENTIFIED_BALANCE AS DECIMAL(38,2)), 0) <> 0 THEN 1 ELSE 0 END) AS accounts_with_difference,
              SUM(TRY_CAST(f.UNIDENTIFIED_BALANCE_ENGAGEMENT_ABS AS DECIMAL(38,2))) AS difference_engagement_currency,
              (SELECT array_join(sort_array(collect_set(trim(EngagementCurrencyCode))), ', ')
-              FROM lakehouse_mvpai.silver.adra_engagement_dimensions) AS engagement_currency
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+              FROM __CATALOG__.silver.adra_engagement_dimensions) AS engagement_currency
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
-      LEFT JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      LEFT JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
       WHERE TRY_CAST(p.PERIOD_END AS TIMESTAMP) = (SELECT period_end FROM latest)
       GROUP BY trim(p.PERIOD_NAME), coalesce(trim(le.ENTITY_NAME), 'no company record')
@@ -193,10 +193,10 @@ examples:
     verified: false
     sql: |
       SELECT trim(f.ACCOUNT_STATUS) AS account_status, COUNT(*) AS accounts
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25'
       GROUP BY trim(f.ACCOUNT_STATUS)
@@ -211,10 +211,10 @@ examples:
       SELECT ROUND(100.0 * SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'true' THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS pct_finalized,
              SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'true' THEN 1 ELSE 0 END) AS finalized,
              COUNT(*) AS total_accounts
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE lower(le.ENTITY_NAME) LIKE '%cars usa shipping%' AND trim(p.PERIOD_NAME) = 'Oct 26'
 
@@ -226,12 +226,12 @@ examples:
     sql: |
       SELECT trim(a.ACCOUNT_NUMBER) AS account_number, trim(a.ACCOUNT_NAME) AS account_name,
              TRY_CAST(f.BALANCE_ABS AS DECIMAL(38,2)) AS balance_abs
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_account_dimensions a
         ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '561' AND trim(p.PERIOD_NAME) = 'Oct 26'
       ORDER BY balance_abs DESC
@@ -245,12 +245,12 @@ examples:
     notes: Account attributes live on the account dimension; count the period's fact rows joined to it.
     sql: |
       SELECT trim(a.RISK_TYPE) AS risk_type, COUNT(*) AS accounts
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_account_dimensions a
         ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25'
       GROUP BY trim(a.RISK_TYPE)
@@ -262,10 +262,10 @@ examples:
     verified: false
     sql: |
       SELECT SUM(CASE WHEN coalesce(TRY_CAST(f.NO_OF_DOCUMENTS AS INT), 0) = 0 THEN 1 ELSE 0 END) AS accounts_without_documents
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25'
 
@@ -276,10 +276,10 @@ examples:
     verified: false
     sql: |
       SELECT COUNT(*) AS approved_not_finalized
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25'
         AND lower(trim(f.ACCOUNT_STATUS)) = 'approved' AND lower(trim(f.IS_FINALIZED)) = 'false'
@@ -293,12 +293,12 @@ examples:
     sql: |
       SELECT trim(a.ACCOUNT_NUMBER) AS account_number, trim(f.ACCOUNT_STATUS) AS account_status,
              f.APPROVED_BY_NAME, TRY_CAST(f.APPROVED_DATE AS TIMESTAMP) AS approved_date, f.APPROVER_NAME
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_account_dimensions a
         ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE lower(le.ENTITY_NAME) LIKE '%cars usa shipping%' AND trim(p.PERIOD_NAME) = 'Oct 26'
         AND trim(a.ACCOUNT_NUMBER) = '213130'
@@ -310,10 +310,10 @@ examples:
     verified: false
     sql: |
       SELECT trim(p.PERIOD_NAME) AS period_name, TRY_CAST(p.PERIOD_END AS DATE) AS period_end, COUNT(*) AS accounts
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE lower(le.ENTITY_NAME) LIKE '%cars usa shipping%'
       GROUP BY trim(p.PERIOD_NAME), TRY_CAST(p.PERIOD_END AS DATE)
@@ -327,10 +327,10 @@ examples:
     verified: false
     sql: |
       SELECT trim(t.TRANSACTION_STATUS) AS transaction_status, COUNT(*) AS transactions
-      FROM lakehouse_mvpai.silver.adra_transaction_facts t
-      JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+      FROM __CATALOG__.silver.adra_transaction_facts t
+      JOIN __CATALOG__.silver.adra_account_dimensions a
         ON t.ACCOUNT_KEY = a.ACCOUNT_KEY AND t.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND t.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON t.PERIOD_KEY = p.PERIOD_KEY AND t.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND t.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(p.PERIOD_NAME) = 'Oct 26' AND trim(a.ACCOUNT_NUMBER) = '153300'
       GROUP BY trim(t.TRANSACTION_STATUS)
@@ -342,12 +342,12 @@ examples:
     verified: false
     sql: |
       SELECT COUNT(*) AS transactions
-      FROM lakehouse_mvpai.silver.adra_transaction_facts t
-      JOIN lakehouse_mvpai.silver.adra_account_dimensions a
+      FROM __CATALOG__.silver.adra_transaction_facts t
+      JOIN __CATALOG__.silver.adra_account_dimensions a
         ON t.ACCOUNT_KEY = a.ACCOUNT_KEY AND t.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND t.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON t.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND t.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON t.PERIOD_KEY = p.PERIOD_KEY AND t.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND t.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25' AND trim(a.ACCOUNT_NUMBER) = '222120'
 
@@ -358,10 +358,10 @@ examples:
     verified: false
     sql: |
       SELECT MAX(TRY_CAST(t.AGE_DAYS AS INT)) AS max_age_days
-      FROM lakehouse_mvpai.silver.adra_transaction_facts t
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_transaction_facts t
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON t.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND t.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON t.PERIOD_KEY = p.PERIOD_KEY AND t.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND t.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_CODE) = '100' AND trim(p.PERIOD_NAME) = 'Feb 25'
 
@@ -373,10 +373,10 @@ examples:
     sql: |
       SELECT trim(t.AGE_GROUP) AS age_group, COUNT(*) AS transactions,
              SUM(TRY_CAST(t.AMOUNT_ABS AS DECIMAL(38,2))) AS amount_abs
-      FROM lakehouse_mvpai.silver.adra_transaction_facts t
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_transaction_facts t
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON t.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND t.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON t.PERIOD_KEY = p.PERIOD_KEY AND t.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND t.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE lower(le.ENTITY_NAME) LIKE '%cars usa shipping%' AND trim(p.PERIOD_NAME) = 'Oct 26'
       GROUP BY trim(t.AGE_GROUP)
@@ -392,7 +392,7 @@ examples:
       SELECT SOURCE_SYSTEM, COUNT(*) AS journal_lines,
              ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS share_pct,
              SUM(REPORTING_AMOUNT) AS net_reporting_amount
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       GROUP BY SOURCE_SYSTEM
       ORDER BY journal_lines DESC
 
@@ -404,7 +404,7 @@ examples:
     sql: |
       SELECT FISCAL_YEAR, PERIOD, MIN(CORE_DATE) AS period_date, COUNT(*) AS journal_lines,
              SUM(REPORTING_AMOUNT) AS net_reporting_amount
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       GROUP BY FISCAL_YEAR, PERIOD
       ORDER BY FISCAL_YEAR, PERIOD
 
@@ -416,7 +416,7 @@ examples:
     notes: Sep 26 was mapped to FISCAL_YEAR 2026, PERIOD 9 from CORE_DATE first; check the mapping, do not assume it.
     sql: |
       SELECT JOURNAL_TYPE, COUNT(*) AS journal_lines
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       WHERE FISCAL_YEAR = 2026 AND PERIOD = 9
       GROUP BY JOURNAL_TYPE
       ORDER BY journal_lines DESC
@@ -428,7 +428,7 @@ examples:
     verified: true
     sql: |
       SELECT COUNT(DISTINCT JOURNAL_ID) AS journals
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       WHERE FISCAL_YEAR = 2026 AND PERIOD = 9
 
   - id: fynapse_top_business_events
@@ -438,7 +438,7 @@ examples:
     verified: true
     sql: |
       SELECT BUSINESS_EVENT, COUNT(*) AS journal_lines
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       GROUP BY BUSINESS_EVENT
       ORDER BY journal_lines DESC
       LIMIT 5
@@ -451,7 +451,7 @@ examples:
     sql: |
       SELECT PARENT_ENTITY, COUNT(*) AS journal_lines,
              ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1) AS share_pct
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       GROUP BY PARENT_ENTITY
       ORDER BY journal_lines DESC
 
@@ -462,7 +462,7 @@ examples:
     verified: true
     sql: |
       SELECT SUM(CASE WHEN CHILD_ENTITY IS NULL OR trim(CHILD_ENTITY) = '' THEN 1 ELSE 0 END) AS lines_without_child_entity
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
 
   - id: fynapse_lines_by_currency
     question: How many Fynapse lines are there per transaction currency, and what is the transaction amount in each?
@@ -471,7 +471,7 @@ examples:
     verified: true
     sql: |
       SELECT TRANSACTION_CURRENCY, COUNT(*) AS journal_lines, SUM(TRANSACTION_AMOUNT) AS transaction_amount
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       GROUP BY TRANSACTION_CURRENCY
       ORDER BY journal_lines DESC
 
@@ -483,7 +483,7 @@ examples:
     notes: Map both months to FISCAL_YEAR + PERIOD from CORE_DATE first.
     sql: |
       SELECT FISCAL_YEAR, PERIOD, COUNT(*) AS journal_lines, SUM(REPORTING_AMOUNT) AS net_reporting_amount
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       WHERE FISCAL_YEAR = 2026 AND PERIOD IN (8, 9)
       GROUP BY FISCAL_YEAR, PERIOD
       ORDER BY PERIOD
@@ -496,7 +496,7 @@ examples:
     notes: Outstanding leaves out paid invoices. AMOUNT is text.
     sql: |
       SELECT LEGAL_ENTITY AS company, COUNT(*) AS invoices, SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2))) AS outstanding_amount
-      FROM lakehouse_mvpai.gold.fact_ap_invoices
+      FROM __CATALOG__.gold.fact_ap_invoices
       WHERE STATUS <> 'Paid'
       GROUP BY LEGAL_ENTITY
       ORDER BY outstanding_amount DESC
@@ -511,7 +511,7 @@ examples:
                   WHEN AGE <= 30 THEN '0-30 days' WHEN AGE <= 60 THEN '31-60 days' WHEN AGE <= 90 THEN '61-90 days'
                   ELSE 'over 90 days' END AS age_bucket,
              COUNT(*) AS invoices, SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2))) AS amount
-      FROM lakehouse_mvpai.gold.fact_ap_invoices
+      FROM __CATALOG__.gold.fact_ap_invoices
       WHERE STATUS <> 'Paid'
       GROUP BY 1
       ORDER BY MIN(AGE)
@@ -525,8 +525,8 @@ examples:
       SELECT h.DATA_AREA_ID AS company,
              COUNT(DISTINCT struct(h.DATA_AREA_ID, h.PURCHASE_ORDER_NUMBER)) AS open_orders,
              SUM(TRY_CAST(l.LINE_AMOUNT AS DECIMAL(38,2))) AS open_value
-      FROM lakehouse_mvpai.silver.fact_purchase_order_headers h
-      JOIN lakehouse_mvpai.silver.fact_purchase_order_lines l
+      FROM __CATALOG__.silver.fact_purchase_order_headers h
+      JOIN __CATALOG__.silver.fact_purchase_order_lines l
         ON l.DATA_AREA_ID = h.DATA_AREA_ID AND l.PURCHASE_ORDER_NUMBER = h.PURCHASE_ORDER_NUMBER
       WHERE h.PURCHASE_ORDER_STATUS = 'Backorder'
       GROUP BY h.DATA_AREA_ID
@@ -539,7 +539,7 @@ examples:
     notes: Overdue is worked out from today's date; say how many items the figure is based on.
     sql: |
       SELECT LEGAL_ENTITY AS company, COUNT(*) AS items, SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2))) AS overdue_amount
-      FROM lakehouse_mvpai.gold.managed_coll_overdue
+      FROM __CATALOG__.gold.managed_coll_overdue
       GROUP BY LEGAL_ENTITY
       ORDER BY overdue_amount DESC
 
@@ -552,7 +552,7 @@ examples:
       entry date, and no total across companies.
     sql: |
       SELECT ENTITY_ID AS company, SUM(BS_AMOUNT) AS actual_cash, MAX(ACCOUNTING_DATE) AS last_entry_date
-      FROM lakehouse_mvpai.gold.vw_balance_sheet
+      FROM __CATALOG__.gold.vw_balance_sheet
       WHERE MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS' AND ACCOUNTING_DATE <= DATE'2026-03-31'
       GROUP BY ENTITY_ID
       ORDER BY company
@@ -566,7 +566,7 @@ examples:
       and do not add variances of different companies.
     sql: |
       SELECT ENTITY AS company, RECON_STATUS, COUNT(*) AS lines, SUM(SLR_VS_GL_VARIANCE) AS variance
-      FROM lakehouse_mvpai.gold.vw_cash_reconciliation
+      FROM __CATALOG__.gold.vw_cash_reconciliation
       WHERE RECON_STATUS <> 'Matched'
       GROUP BY ENTITY, RECON_STATUS
       ORDER BY ABS(SUM(SLR_VS_GL_VARIANCE)) DESC
@@ -580,7 +580,7 @@ examples:
       SELECT upper(trim(slr_entity)) AS company, matching_status, COUNT(*) AS account_dates,
              SUM(ABS(mdp_slr_amount)) AS subledger_amount, SUM(ABS(d365_amount)) AS ledger_amount,
              SUM(ABS(slr_gl_difference)) AS difference
-      FROM lakehouse_mvpai.gold.vw_slr_gl_reconciliation
+      FROM __CATALOG__.gold.vw_slr_gl_reconciliation
       GROUP BY upper(trim(slr_entity)), matching_status
       ORDER BY company, difference DESC
 
@@ -593,9 +593,9 @@ examples:
       SELECT Legal_Entity AS company, Posting_Year, Posting_Month,
              SUM(Incurred_Loss) AS incurred_loss, SUM(Incurred_LAE) AS incurred_lae,
              SUM(IBNR_Loss) AS ibnr_loss, SUM(IBNR_LAE) AS ibnr_lae, SUM(Ultimates) AS ultimates
-      FROM lakehouse_mvpai.gold.vw_ultimates_analysis
+      FROM __CATALOG__.gold.vw_ultimates_analysis
       WHERE Posting_Year * 100 + Posting_Month = (
-        SELECT MAX(Posting_Year * 100 + Posting_Month) FROM lakehouse_mvpai.gold.vw_ultimates_analysis)
+        SELECT MAX(Posting_Year * 100 + Posting_Month) FROM __CATALOG__.gold.vw_ultimates_analysis)
       GROUP BY Legal_Entity, Posting_Year, Posting_Month
       ORDER BY company
 
@@ -609,7 +609,7 @@ examples:
              SUM(CASE WHEN IS_SECTION = 'Revenue' THEN PL_AMOUNT ELSE 0 END) AS revenue,
              SUM(CASE WHEN IS_SECTION = 'Expenses' THEN PL_AMOUNT ELSE 0 END) AS expenses,
              SUM(PL_AMOUNT) AS net_income
-      FROM lakehouse_mvpai.gold.vw_income_statement
+      FROM __CATALOG__.gold.vw_income_statement
       GROUP BY LEGAL_ENTITY_CODE, FISCAL_YEAR
       ORDER BY company, FISCAL_YEAR
 
@@ -630,8 +630,8 @@ examples:
                SUM(TRY_CAST(t.AMOUNT AS DECIMAL(38,2))) AS book_value,
                SUM(CASE WHEN t.TRANSACTION_TYPE IN ('Depreciation', 'Depreciation adjustment')
                         THEN TRY_CAST(t.AMOUNT AS DECIMAL(38,2)) ELSE 0 END) AS depreciation
-        FROM lakehouse_mvpai.silver.dim_fixed_asset_books b
-        LEFT JOIN lakehouse_mvpai.silver.fact_asset_master_transactions t
+        FROM __CATALOG__.silver.dim_fixed_asset_books b
+        LEFT JOIN __CATALOG__.silver.fact_asset_master_transactions t
           ON t.ENTITY_ID = b.DATA_AREA_ID AND t.ASSET_ID = b.FIXED_ASSET_NUMBER
         WHERE b.STATUS = 'Open'
         GROUP BY b.DATA_AREA_ID, b.FIXED_ASSET_NUMBER, b.BOOK_ID
@@ -640,7 +640,7 @@ examples:
              -SUM(depreciation) AS accumulated_depreciation, COUNT(*) AS assets,
              array_join(sort_array(collect_set(trim(company))), ', ') AS companies_included,
              (SELECT array_join(sort_array(collect_set(CURRENCY_CODE)), ', ')
-              FROM lakehouse_mvpai.silver.fact_asset_journal) AS journal_currencies
+              FROM __CATALOG__.silver.fact_asset_journal) AS journal_currencies
       FROM per_asset
       GROUP BY asset_class
       ORDER BY book_value DESC
@@ -662,8 +662,8 @@ examples:
                    / NULLIF(TRY_CAST(b.DEPRECIATION_PERIODS AS DOUBLE), 0)
                    * TRY_CAST(b.SERVICE_LIFE AS DOUBLE)) AS remaining_years,
                SUM(TRY_CAST(t.AMOUNT AS DECIMAL(38,2))) AS book_value
-        FROM lakehouse_mvpai.silver.dim_fixed_asset_books b
-        LEFT JOIN lakehouse_mvpai.silver.fact_asset_master_transactions t
+        FROM __CATALOG__.silver.dim_fixed_asset_books b
+        LEFT JOIN __CATALOG__.silver.fact_asset_master_transactions t
           ON t.ENTITY_ID = b.DATA_AREA_ID AND t.ASSET_ID = b.FIXED_ASSET_NUMBER
         WHERE b.STATUS = 'Open'
         GROUP BY b.DATA_AREA_ID, b.FIXED_ASSET_NUMBER, b.BOOK_ID
@@ -672,7 +672,7 @@ examples:
              ROUND(AVG(remaining_years), 1) AS average_remaining_years,
              array_join(sort_array(collect_set(trim(company))), ', ') AS companies_included,
              (SELECT array_join(sort_array(collect_set(CURRENCY_CODE)), ', ')
-              FROM lakehouse_mvpai.silver.fact_asset_journal) AS journal_currencies
+              FROM __CATALOG__.silver.fact_asset_journal) AS journal_currencies
       FROM per_asset
       GROUP BY asset_class
       ORDER BY average_remaining_years
@@ -685,7 +685,7 @@ examples:
     sql: |
       SELECT DATA_AREA_ID AS company, FIXED_ASSET_GROUP_ID AS asset_class,
              COUNT(DISTINCT FIXED_ASSET_NUMBER) AS assets
-      FROM lakehouse_mvpai.silver.dim_fixed_asset_books
+      FROM __CATALOG__.silver.dim_fixed_asset_books
       WHERE STATUS = 'Open'
       GROUP BY DATA_AREA_ID, FIXED_ASSET_GROUP_ID
       ORDER BY company, assets DESC
@@ -697,7 +697,7 @@ examples:
     notes: Includes draft and unapproved journal lines; say so.
     sql: |
       SELECT TRANSACTION_YEAR_MONTH AS month, LEGAL_ENTITY AS company, SUM(DEPRECIATION) AS depreciation
-      FROM lakehouse_mvpai.gold.fa_monthly_depreciation_trend
+      FROM __CATALOG__.gold.fa_monthly_depreciation_trend
       GROUP BY TRANSACTION_YEAR_MONTH, LEGAL_ENTITY
       ORDER BY month
 
@@ -715,7 +715,7 @@ examples:
                   WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'PendingApproval' THEN 'Pending Approval'
                   WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'Approved' THEN 'Not Posted' END AS status,
              COUNT(DISTINCT ACCOUNT_DISPLAY_VALUE) AS assets
-      FROM lakehouse_mvpai.silver.fact_asset_journal
+      FROM __CATALOG__.silver.fact_asset_journal
       WHERE TRANSACTION_TYPE IN ('DisposalSale', 'DisposalScrap')
       GROUP BY 1, 2, 3, 4
       ORDER BY month, company
@@ -732,7 +732,7 @@ examples:
                   WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'PendingApproval' THEN 'Pending Approval'
                   WHEN IS_POSTED = 'No' AND WORKFLOW_APPROVAL_STATUS = 'Approved' THEN 'Not Posted' END AS status,
              COUNT(*) AS journal_lines
-      FROM lakehouse_mvpai.silver.fact_asset_journal
+      FROM __CATALOG__.silver.fact_asset_journal
       WHERE TRANSACTION_TYPE = 'Depreciation'
       GROUP BY 1, 2
       ORDER BY company, status
@@ -745,6 +745,6 @@ examples:
     sql: |
       SELECT STATUS, COUNT(DISTINCT struct(DATA_AREA_ID, FIXED_ASSET_NUMBER)) AS assets,
              array_join(sort_array(collect_set(trim(DATA_AREA_ID))), ', ') AS companies_included
-      FROM lakehouse_mvpai.silver.dim_fixed_asset_books
+      FROM __CATALOG__.silver.dim_fixed_asset_books
       GROUP BY STATUS
       ORDER BY assets DESC

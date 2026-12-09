@@ -64,7 +64,7 @@ class SummaryConfig(BaseModel):
 def load_config(path: Path | str, catalog: str | None = None) -> SummaryConfig:
     """`catalog`: this environment's Databricks catalog; the queries are written with one name and rewritten to it."""
     text = Path(path).read_text(encoding="utf-8")
-    cfg = SummaryConfig.model_validate(yaml.safe_load(with_catalog(text, catalog) if catalog else text))
+    cfg = SummaryConfig.model_validate(yaml.safe_load(with_catalog(text, catalog)))
     missing = [m.id for m in cfg.metrics if m.periods not in cfg.period_sets]
     if missing:
         raise ValueError(f"metrics refer to unknown period sets: {missing}")

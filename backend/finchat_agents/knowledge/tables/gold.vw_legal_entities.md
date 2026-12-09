@@ -29,21 +29,3 @@ reviewed: false
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `DESCRIPTION` | string |  |  | `DESCRIPTION` |
 | `CURRENCY` | string |  |  | `CURRENCY` |
-
-## Values
-
-**DESCRIPTION**
-- `INS28`
-- `INS14`
-- `HWKGL`
-- `Node`
-- `CIBL`
-- `Evergreen Solutions`
-- `CAN`
-- `RBJ`
-- `HKEUR`
-- `INSHOLDING`
-
-**CURRENCY**
-- `GBP`
-- `USD`

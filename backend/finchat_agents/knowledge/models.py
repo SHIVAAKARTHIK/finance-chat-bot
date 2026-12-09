@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from ..config import CATALOG_TOKEN
+
 KnownIssueCode = Literal[
     "duplicates",  # source loaded more than once; check duplicates at the grain
     "orphans",  # fact keys without a dimension row
@@ -16,7 +18,7 @@ KnownIssueCode = Literal[
     "other",
 ]
 
-DEFAULT_CATALOG = "lakehouse_mvpai"
+DEFAULT_CATALOG = CATALOG_TOKEN  # replaced by the configured catalog when the knowledge is loaded
 
 
 class KnownIssue(BaseModel):

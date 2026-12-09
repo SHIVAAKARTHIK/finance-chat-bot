@@ -40,26 +40,3 @@ reviewed: false
 | `MDP_CREATED_DATE` | timestamp |  |  | `MDP_CREATED_DATE` |
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
-
-## Values
-
-**Extract**
-- `Subledger Detail`
-
-**Source_system**
-- `Fynapse`
-
-**Format**
-- `CSV`
-
-**Action**
-- `https://web-use-journalviewer-dev.azurewebsites.net/home`
-
-**source_file_name**
-- `audit_extraction_toolkit.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-04 10:50:56.004614+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-04 10:50:56.004614+00:00`

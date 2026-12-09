@@ -17,7 +17,7 @@ import yaml
 from pydantic import ValidationError
 from sqlglot import exp
 
-from ..config import PACKAGE_DIR, with_catalog
+from ..config import CATALOG_TOKEN, PACKAGE_DIR, get_settings, with_catalog
 from . import concept_map
 from .models import DEFAULT_CATALOG, Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, TablePage
 from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, parse_page, parse_values,
@@ -56,16 +56,15 @@ def load_domains(rbac_file: Path | None) -> dict[str, str]:
 
 
 def _text(path: Path, catalog: str | None) -> str:
-    """A knowledge file; the catalog name it was written with is replaced by the configured catalog when one is given."""
-    text = path.read_text(encoding="utf-8")
-    return with_catalog(text, catalog) if catalog else text
+    """A knowledge file with the catalog token replaced by the catalog name."""
+    return with_catalog(path.read_text(encoding="utf-8"), catalog)
 
 
 def _load_page(path: Path, catalog: str | None = None) -> TablePage:
     doc = parse_page(_text(path, catalog))
     meta = TableMeta.model_validate(doc.front)
-    if catalog and meta.catalog == DEFAULT_CATALOG:
-        meta.catalog = catalog
+    if meta.catalog == DEFAULT_CATALOG:
+        meta.catalog = catalog or get_settings().databricks_catalog
     cols_section = doc.section("Columns")
     values_section = doc.section("Values")
     values = parse_values(values_section.content) if values_section else {}
@@ -168,9 +167,10 @@ class Knowledge:
 
     @classmethod
     def load(cls, root: Path | str = KNOWLEDGE_DIR, *, rbac_file: Path | None = None, strict: bool = True,
-             catalog: str | None = None) -> "Knowledge":
+             catalog: str | None = None, examples: bool = True) -> "Knowledge":
         """`catalog`: the Databricks catalog of this environment (DATABRICKS_CATALOG). The pages are written with one catalog
-        name; it is replaced by this one everywhere they are read. None keeps the pages as written."""
+        token; it is replaced by this catalog everywhere they are read (default: DATABRICKS_CATALOG).
+        `examples`: False skips examples.yaml (SQL_EXAMPLES_ENABLED=false), so no client-specific example reaches a prompt."""
         root = Path(root)
         problems: list[str] = []
         tables: dict[str, TablePage] = {}
@@ -200,7 +200,7 @@ class Knowledge:
 
         glossary = parse_glossary(_text(root / "glossary.md", catalog)) if (root / "glossary.md").exists() else []
         rules = _text(root / "rules.md", catalog) if (root / "rules.md").exists() else ""
-        ex_data = yaml.safe_load(_text(root / "examples.yaml", catalog)) if (root / "examples.yaml").exists() else {}
+        ex_data = yaml.safe_load(_text(root / "examples.yaml", catalog)) if examples and (root / "examples.yaml").exists() else {}
         examples = []
         for e in (ex_data or {}).get("examples", []):
             try:
@@ -516,7 +516,7 @@ def main() -> None:
     ap.add_argument("--root", default=str(KNOWLEDGE_DIR))
     ap.add_argument("--write-index", action="store_true")
     args = ap.parse_args()
-    kb = Knowledge.load(args.root)
+    kb = Knowledge.load(args.root, catalog=CATALOG_TOKEN)  # generated files keep the token
     print(f"tables: {len(kb.tables)}, joins: {len(kb.joins)}, concepts: {len(kb.concepts)}, glossary: {len(kb.glossary)}, "
           f"examples: {len(kb.examples)}")
     for w in kb.warnings:

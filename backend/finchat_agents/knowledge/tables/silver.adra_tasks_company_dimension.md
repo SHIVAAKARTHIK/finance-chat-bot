@@ -39,14 +39,3 @@ reviewed: false
 | `MDP_CREATED_DATE` | timestamp |  |  | `MDP_CREATED_DATE` |
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
-
-## Values
-
-**SOURCE_FILE_NAME**
-- `companydimension__20261116_174302.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-16 17:52:12.136372+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-16 17:52:12.136372+00:00`

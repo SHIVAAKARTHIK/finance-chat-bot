@@ -41,31 +41,3 @@ reviewed: false
 | `MDP_CREATED_DATE` | timestamp |  |  | `MDP_CREATED_DATE` |
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
-
-## Values
-
-**JournalBatchNumber**
-- `100-000227`
-- `100-000234`
-
-**JournalName**
-- `CPJ`
-
-**OverrideSalesTax**
-- `No`
-
-**Description**
-- `Customer payment journal`
-
-**IsPosted**
-- `Yes`
-- `No`
-
-**source_file_name**
-- `customerpaymentjournalheaders__20261116_105417.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-16 11:43:08.189448+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-16 11:43:08.189448+00:00`

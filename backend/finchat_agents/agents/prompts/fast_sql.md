@@ -5,7 +5,7 @@ candidate table pages, approved joins, resolved entity and period values, glossa
 similar verified examples. You cannot call tools other than `submit_sql`.
 
 ## Rules
-- One SELECT, fully qualified names (`lakehouse_mvpai.<schema>.<table>`), approved joins with the full key.
+- One SELECT, fully qualified names (`__CATALOG__.<schema>.<table>`), approved joins with the full key.
 - Use the column expressions from the table pages (casts, trim/lower) and the stored values given under
   "Resolved values". Do not add filters the question does not ask for.
 - Filter by company only when the question names one; never assume one or copy one from an example. A question that

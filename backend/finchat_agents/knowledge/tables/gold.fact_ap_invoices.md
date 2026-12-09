@@ -49,37 +49,6 @@ reviewed: false
 | `PO_NUMBER` | string |  |  | `PO_NUMBER` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 
-## Values
-
-**SOURCE_TYPE**
-- `JOURNAL`
-- `HEADER`
-
-**STATUS**
-- `Ready For Payment`
-- `Awaiting Processing`
-- `Pending Approval`
-- `Approved`
-- `MATCHED`
-- `Paid`
-
-**PAYMENT_DATE**
-- `None`
-
-**CATEGORY**
-- `NA`
-- `Office Rent`
-- `Building`
-- `Computer/Laptop`
-- `Furniture`
-
-**PO_NUMBER**
-- `NA`
-- `None`
-- `100-000059`
-- `100-000057`
-- `100-000058`
-
 ## Empty columns
 
 Empty in every row: `PAYMENT_DATE`. Do not filter or group on them.

@@ -32,26 +32,3 @@ Access screen: applications in scope.
 | `application_name` | string |  |  | `application_name` |
 | `source_system_code` | string |  |  | `source_system_code` |
 | `created_at` | timestamp |  |  | `created_at` |
-
-## Values
-
-**application_id**
-- `1`
-- `3`
-- `2`
-- `4`
-
-**application_name**
-- `D365`
-- `Fynapse`
-- `Power BI`
-- `UI`
-
-**source_system_code**
-- `D365`
-- `FYNAPSE`
-- `UI`
-- `POWERBI`
-
-**created_at**
-- `2026-11-18 15:44:35.503623+00:00`

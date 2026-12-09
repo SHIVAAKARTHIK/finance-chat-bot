@@ -19,16 +19,16 @@ period_sets:
     sql: |
       SELECT DISTINCT trim(le.ENTITY_NAME) AS scope, trim(p.PERIOD_NAME) AS label,
              TRY_CAST(p.PERIOD_END AS DATE) AS sort_key
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
   fynapse_periods:
     sql: |
       SELECT FISCAL_YEAR, PERIOD, concat('FY', CAST(FISCAL_YEAR AS STRING), ' P', CAST(PERIOD AS STRING)) AS label,
              MAX(CORE_DATE) AS sort_key
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       WHERE FISCAL_YEAR IS NOT NULL AND PERIOD IS NOT NULL
       GROUP BY FISCAL_YEAR, PERIOD
   fa_posting_months:
@@ -36,7 +36,7 @@ period_sets:
       SELECT CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) AS month_start,
              date_format(date_trunc('MONTH', POSTING_DATE), 'MMM yy') AS label,
              CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) AS sort_key
-      FROM lakehouse_mvpai.silver.fact_asset_master_transactions
+      FROM __CATALOG__.silver.fact_asset_master_transactions
       WHERE POSTING_DATE IS NOT NULL
       GROUP BY CAST(date_trunc('MONTH', POSTING_DATE) AS DATE), date_format(date_trunc('MONTH', POSTING_DATE), 'MMM yy')
 
@@ -50,10 +50,10 @@ metrics:
     min_abs: 1
     sql: |
       SELECT SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END) AS value
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) = {label}
 
@@ -65,10 +65,10 @@ metrics:
     min_abs: 1000
     sql: |
       SELECT SUM(TRY_CAST(f.UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2))) AS value
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) = {label}
 
@@ -80,10 +80,10 @@ metrics:
     min_abs: 1
     sql: |
       SELECT trim(f.ACCOUNT_STATUS) AS grp, COUNT(*) AS value
-      FROM lakehouse_mvpai.silver.adra_account_facts f
-      JOIN lakehouse_mvpai.silver.adra_legal_entity_dimensions le
+      FROM __CATALOG__.silver.adra_account_facts f
+      JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
-      JOIN lakehouse_mvpai.silver.adra_period_dimensions p
+      JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) = {label}
       GROUP BY trim(f.ACCOUNT_STATUS)
@@ -97,7 +97,7 @@ metrics:
     min_abs: 10
     sql: |
       SELECT SOURCE_SYSTEM AS grp, COUNT(*) AS value
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       WHERE FISCAL_YEAR = {FISCAL_YEAR} AND PERIOD = {PERIOD}
       GROUP BY SOURCE_SYSTEM
 
@@ -109,7 +109,7 @@ metrics:
     min_abs: 1000
     sql: |
       SELECT SUM(REPORTING_AMOUNT) AS value
-      FROM lakehouse_mvpai.silver.fact_fynapse_slr_journals
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
       WHERE FISCAL_YEAR = {FISCAL_YEAR} AND PERIOD = {PERIOD}
 
   # ------------------------------------------------------------------ fixed assets (duplicate warning comes from run_sql)
@@ -121,6 +121,6 @@ metrics:
     min_abs: 5
     sql: |
       SELECT TRANSACTION_TYPE AS grp, COUNT(*) AS value
-      FROM lakehouse_mvpai.silver.fact_asset_master_transactions
+      FROM __CATALOG__.silver.fact_asset_master_transactions
       WHERE CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) = CAST({month_start} AS DATE)
       GROUP BY TRANSACTION_TYPE

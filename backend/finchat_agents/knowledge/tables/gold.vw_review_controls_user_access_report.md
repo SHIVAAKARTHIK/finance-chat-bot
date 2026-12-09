@@ -41,28 +41,3 @@ reviewed: false
 | `MDP_CREATED_DATE` | timestamp |  |  | `MDP_CREATED_DATE` |
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
-
-## Values
-
-**Role**
-- `AR Clerk`
-- `CFO`
-- `Controller`
-- `AP Clerk`
-
-**Areas_with_access**
-- `10`
-- `1`
-
-**Areas_they_can_change**
-- `10`
-- `1`
-
-**Access**
-- `Review Access`
-
-**MDP_CREATED_DATE**
-- `2026-11-04 10:51:39.204030+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-04 10:51:39.204030+00:00`

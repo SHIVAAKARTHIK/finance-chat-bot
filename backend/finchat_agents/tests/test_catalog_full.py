@@ -166,7 +166,7 @@ def test_compact_pages_are_smaller_and_keep_what_the_agents_use():
     import re
 
     from finchat_agents.knowledge.loader import Knowledge
-    from finchat_agents.tools.catalog import VALUES_PER_COLUMN, compact_page
+    from finchat_agents.tools.catalog import compact_page
 
     kb = Knowledge.load()
     full = sum(len(p.body) for p in kb.tables.values())
@@ -179,11 +179,10 @@ def test_compact_pages_are_smaller_and_keep_what_the_agents_use():
     assert "`FISCAL_YEAR`" in fy and "Empty in every row" in fy
     adra = kb.resolve_table("silver.adra_account_facts").body
     small_adra = compact_page(adra)
-    for section in ("## Columns", "## Values", "## Joins", "## Named metrics", "## Notes"):
+    for section in ("## Columns", "## Joins", "## Named metrics", "## Notes"):
         assert section in small_adra, section
-    assert "Not prepared" in small_adra  # stored values the SQL needs for filters stay
-    for block in small_adra.split("## Values", 1)[1].split("## ", 1)[0].split("**")[2::2]:
-        assert block.count("\n- ") <= VALUES_PER_COLUMN + 1
+    # no stored data values in the pages (they belong to one client's data); agents read them live with get_column_values
+    assert all("## Values" not in p.body for p in kb.tables.values())
 
 
 async def test_describe_table_is_compact_by_default_and_full_on_request():
@@ -197,8 +196,8 @@ async def test_describe_table_is_compact_by_default_and_full_on_request():
     tool = build_data_tools(deps)["describe_table"]
     run = RunContext(tracer=Tracer([MemorySink()]), user=UserAccess(user_id="u", role=Role(name="all", domains=["*"])))
     tctx = ToolContext(run=run, agent="t", step=1, call_id="c")
-    table = "silver.adra_tasks_task_settings_dimension"  # a page with long lists of stored values
+    table = "silver.adra_tasks_task_settings_dimension"
     compact = await tool.handler({"table": table}, tctx)
     full = await tool.handler({"table": table, "detail": "full"}, tctx)
-    assert len(compact["page"]) < len(full["page"]) and full["page"] == deps.kb.resolve_table(table).body
+    assert len(compact["page"]) <= len(full["page"]) and full["page"] == deps.kb.resolve_table(table).body
     assert "detail" in tool.spec.input_schema["properties"]

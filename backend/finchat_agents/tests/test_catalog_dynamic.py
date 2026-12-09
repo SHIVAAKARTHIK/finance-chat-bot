@@ -1,15 +1,15 @@
 """The Databricks catalog comes from DATABRICKS_CATALOG: knowledge, prompts, summary queries and filters follow it."""
 from __future__ import annotations
 
-from finchat_agents.config import LEGACY_CATALOG, with_catalog
+from finchat_agents.config import CATALOG_TOKEN, with_catalog
 from finchat_agents.knowledge.loader import Knowledge
 
 NEW = "lakehouse_other_env"
 
 
-def test_with_catalog_replaces_the_written_name_only_when_it_differs():
-    assert with_catalog(f"FROM {LEGACY_CATALOG}.gold.t", NEW) == f"FROM {NEW}.gold.t"
-    assert with_catalog(f"FROM {LEGACY_CATALOG}.gold.t", LEGACY_CATALOG) == f"FROM {LEGACY_CATALOG}.gold.t"
+def test_with_catalog_fills_in_the_token():
+    assert with_catalog(f"FROM {CATALOG_TOKEN}.gold.t", NEW) == f"FROM {NEW}.gold.t"
+    assert with_catalog("FROM somewhere_else.gold.t", NEW) == "FROM somewhere_else.gold.t"
 
 
 def test_knowledge_follows_the_configured_catalog_everywhere():
@@ -17,9 +17,9 @@ def test_knowledge_follows_the_configured_catalog_everywhere():
     assert all(p.meta.catalog == NEW for p in kb.tables.values())
     assert all(p.meta.fqn.startswith(NEW + ".") for p in kb.tables.values())
     blob = "\n".join([kb.rules, *(p.body for p in kb.tables.values()), *(e.sql for e in kb.examples if getattr(e, "sql", None))])
-    assert LEGACY_CATALOG not in blob
-    # untouched when no catalog is given
-    assert all(p.meta.catalog == LEGACY_CATALOG for p in Knowledge.load().tables.values())
+    assert CATALOG_TOKEN not in blob
+    # no catalog given: the configured one (DATABRICKS_CATALOG); the token never reaches the agents
+    assert all(CATALOG_TOKEN not in p.meta.fqn for p in Knowledge.load().tables.values())
 
 
 def test_prompts_and_summary_queries_follow_the_configured_catalog(monkeypatch):
@@ -30,11 +30,11 @@ def test_prompts_and_summary_queries_follow_the_configured_catalog(monkeypatch):
     monkeypatch.setattr(config.get_settings(), "databricks_catalog", NEW)
     load_prompt.cache_clear()
     try:
-        assert LEGACY_CATALOG not in load_prompt("fast_sql") and NEW in load_prompt("fast_sql")
+        assert CATALOG_TOKEN not in load_prompt("fast_sql") and NEW in load_prompt("fast_sql")
     finally:
         load_prompt.cache_clear()
     cfg = load_config(config.get_settings().resolve_path("config/summary_metrics.yaml"), NEW)
-    assert LEGACY_CATALOG not in "".join(m.sql for m in cfg.metrics) and NEW in "".join(m.sql for m in cfg.metrics)
+    assert CATALOG_TOKEN not in "".join(m.sql for m in cfg.metrics) and NEW in "".join(m.sql for m in cfg.metrics)
 
 
 def test_a_query_on_the_configured_catalog_passes_the_guard_and_the_old_name_does_not():
@@ -49,4 +49,13 @@ def test_a_query_on_the_configured_catalog_passes_the_guard_and_the_old_name_doe
     col = next(c.name for c in page.columns if c.type.upper().startswith("STRING"))
     guard_sql(f"SELECT {col} FROM {page.meta.fqn}", kb, ALL, 100)
     with pytest.raises(GuardError):
-        guard_sql(f"SELECT {col} FROM {page.meta.fqn.replace(NEW, LEGACY_CATALOG)}", kb, ALL, 100)
+        guard_sql(f"SELECT {col} FROM {page.meta.fqn.replace(NEW, "lakehouse_old_name")}", kb, ALL, 100)
+
+
+def test_examples_can_be_switched_off():
+    from finchat_agents.config import Settings
+
+    assert Settings(_env_file=None).sql_examples_enabled is False  # off by default: examples hold one client's values
+    off = Knowledge.load(examples=False)
+    assert off.examples == [] and off.similar_examples("reconciliation status of an account") == []
+    assert Knowledge.load().examples  # still loadable when switched on

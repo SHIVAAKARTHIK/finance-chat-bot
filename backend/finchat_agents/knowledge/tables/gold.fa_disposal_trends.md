@@ -45,32 +45,6 @@ superseded_by:
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `POSTING_SCHEMA` | string |  |  | `POSTING_SCHEMA` |
 
-## Values
-
-**YEAR**
-- `2026`
-
-**MONTH**
-- `May`
-- `April`
-- `August`
-- `July`
-- `June`
-- `September`
-- `October`
-
-**DISPOSAL_COUNT**
-- `85`
-- `92`
-- `34`
-- `45`
-- `68`
-- `80`
-- `57`
-
-**POSTING_SCHEMA**
-- `GAAP`
-
 ## Notes
 
 - Do not use. Use disposal_workbench and count distinct assets.

@@ -47,26 +47,3 @@ reviewed: false
 | `APPLICATION` | string |  |  | `APPLICATION` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `ACCESS_TYPE` | string |  |  | `ACCESS_TYPE` |
-
-## Values
-
-**DEPARTMENT**
-- `Finance`
-
-**NUMBER_OF_REPORTEES**
-- `2`
-
-**APPLICATION**
-- `D365`
-- `UI`
-- `FYNAPSE`
-- `POWERBI`
-
-**ACCESS_TYPE**
-- `No Access`
-- `Approver`
-- `Read`
-- `Admin`
-- `AR Analyst`
-- `AP Analyst`
-- `Read/Write`

@@ -38,24 +38,3 @@ totals_need:
 | `Amount` | double |  |  | `Amount` |
 | `Count` | long |  |  | `Count` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
-
-## Values
-
-**Section**
-- `Receivables overview`
-- `Overdue`
-- `Early payment discounts`
-
-**KPI**
-- `Invoice Count`
-- `Overdue`
-- `Total receivables`
-- `Overdue value`
-- `Early payment discounts value`
-
-**Amount**
-- `1000`
-- `None`
-
-**Count**
-- `1`

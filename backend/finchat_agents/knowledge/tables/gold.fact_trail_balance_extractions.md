@@ -31,37 +31,3 @@ reviewed: false
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `DESCRIPTION` | string |  |  | `DESCRIPTION` |
 | `AMOUNT` | double |  |  | `AMOUNT` |
-
-## Values
-
-**DESCRIPTION**
-- `Consolidated Assets`
-- `Consolidated Expenses`
-- `Consolidated Revenue`
-- `Consolidated Liabilities`
-- `Consolidated Equity`
-
-**AMOUNT**
-- `2609.07`
-- `-2719983.55`
-- `-15653913.44`
-- `-77879.35`
-- `8901.99`
-- `-1880270.17`
-- `3026.89`
-- `-2609.07`
-- `17652134.2`
-- `-408931.82`
-- `64172478.6`
-- `2794545.04`
-- `-63540340.98`
-- `1345.47`
-- `3329957.27`
-- `3317.86`
-- `-103910859.8`
-- `-2929927.44`
-- `-1345.47`
-- `-3087.54`
-- `7326.16`
-- `136088672.4`
-- `-2005546.92`

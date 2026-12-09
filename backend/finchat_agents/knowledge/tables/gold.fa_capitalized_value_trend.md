@@ -40,16 +40,6 @@ reviewed:
 | `STATUS` | string | Book status (always Open). |  | `STATUS` |
 | `ACQUISITION_PRICE` | decimal | Acquisition price. |  | `ACQUISITION_PRICE` |
 
-## Values
-
-**ACQUISITION_DATE**
-- `2026-01-01 00:00:00`
-- `2026-10-01 00:00:00`
-- `2026-10-23 00:00:00`
-
-**STATUS**
-- `Open`
-
 ## Notes
 
 - Only open assets: sold and scrapped assets drop out, so earlier months are understated.

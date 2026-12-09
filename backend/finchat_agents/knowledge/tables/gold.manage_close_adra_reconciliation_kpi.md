@@ -35,26 +35,3 @@ superseded_by:
 | `FINALIZED` | long |  |  | `FINALIZED` |
 | `NOT_PREPARED` | long |  |  | `NOT_PREPARED` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
-
-## Values
-
-**PREPARED**
-- `0`
-- `6`
-- `9`
-- `1`
-
-**FINALIZED**
-- `0`
-- `3`
-- `6`
-- `4`
-- `2`
-
-**NOT_PREPARED**
-- `1`
-- `7`
-- `24`
-- `6`
-- `11`
-- `0`

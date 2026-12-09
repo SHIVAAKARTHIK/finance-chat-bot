@@ -23,10 +23,10 @@ def kind(message: str) -> str:
     return "thanks" if _THANKS.match(text) else "greeting"
 
 
-def reply(which: str, industries: str) -> str:
+def reply(which: str) -> str:
     if which == "farewell":
         return "- Goodbye! Come back any time you have a finance question."
     if which == "thanks":
-        return "- You're welcome! Ask me anything else about your finance data or about " + industries + "."
-    return ("- Hello! I can answer questions about your finance data, and general questions about " + industries + ".\n"
+        return "- You're welcome! Ask me anything else about your finance data or about finance."
+    return ("- Hello! I can answer questions about your finance data, and general questions about finance.\n"
             "- What would you like to know?")

@@ -49,43 +49,6 @@ reviewed: false
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
 
-## Values
-
-**ACCOUNTING_CURRENCY**
-- `USD`
-- `GBP`
-- `EUR`
-
-**JOURNAL_NAME**
-- `GJV`
-- `FYNAPSE`
-- `GJV_S`
-- `InterCom`
-- `Intercom`
-
-**POSTING_LAYER**
-- `Current`
-- `Operations`
-
-**IS_POSTED**
-- `Yes`
-- `No`
-
-**WORKFLOW_APPROVAL_STATUS**
-- `None`
-- `Approved`
-- `PendingApproval`
-- `NotSubmitted`
-
-**SOURCE_FILE_NAME**
-- `ledgerjournalheaders__20261116_105417.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-16 11:42:09.155715+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-16 11:42:09.155715+00:00`
-
 ## Empty columns
 
 Empty in every row: `INTEGRATION_KEY`. Do not filter or group on them.

@@ -37,34 +37,3 @@ reviewed: false
 | `TOTAL_EQUITY` | double |  |  | `TOTAL_EQUITY` |
 | `TOTAL_REVENUE` | double |  |  | `TOTAL_REVENUE` |
 | `TOTAL_EXPENSES` | double |  |  | `TOTAL_EXPENSES` |
-
-## Values
-
-**DUE_DATE**
-- `2026-11-11 00:00:00`
-
-**NAME**
-- `Period 10`
-
-**STATUS**
-- `Open`
-
-**TOTAL_ASSET**
-- `None`
-- `136088672.4`
-
-**TOTAL_LIABILITIES**
-- `None`
-- `-103910859.8`
-
-**TOTAL_EQUITY**
-- `None`
-- `-1880270.17`
-
-**TOTAL_REVENUE**
-- `None`
-- `-63540340.98`
-
-**TOTAL_EXPENSES**
-- `None`
-- `64172478.6`

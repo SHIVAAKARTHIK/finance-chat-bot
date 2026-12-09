@@ -49,23 +49,3 @@ reviewed: false
 | `MDP_CREATED_DATE` | timestamp |  |  | `MDP_CREATED_DATE` |
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
-
-## Values
-
-**CASH_DISC_DATE**
-- `1900-01-01 12:00:00.0000000 +00:00`
-
-**CASH_DISC_AMOUNT_CUR**
-- `0`
-
-**CASH_DISC_CALCULATION_DATE**
-- `1900-01-01 12:00:00.0000000 +00:00`
-
-**SOURCE_FILE_NAME**
-- `kpmg_vendpaymentbivendtransopen__20261116_105417.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-16 11:43:23.516910+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-16 11:43:23.516910+00:00`

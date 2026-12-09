@@ -37,21 +37,3 @@ reviewed: false
 | `MDP_CREATED_DATE` | timestamp |  |  | `MDP_CREATED_DATE` |
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
-
-## Values
-
-**Name**
-- `Request Bridge Letter`
-- `Download SOC 1 report`
-
-**Link**
-- `https://kpmgus.sharepoint.com/sites/US-Digital_Finance_and_AI/Shared%20Documents/Forms/AllItems.aspx?id=%2Fsites%2FUS...`
-
-**source_file_name**
-- `audit_soc_report_deeplinks.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-04 10:51:15.137620+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-04 10:51:15.137620+00:00`

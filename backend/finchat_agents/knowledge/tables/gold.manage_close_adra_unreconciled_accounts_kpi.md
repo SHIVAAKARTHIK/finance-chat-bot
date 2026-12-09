@@ -35,18 +35,3 @@ superseded_by:
 | `Accounts` | long |  |  | `Accounts` |
 | `Aged > 60 days` | long |  |  | `Aged > 60 days` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
-
-## Values
-
-**Accounts**
-- `208`
-- `1612`
-- `104`
-- `48`
-- `972`
-- `224`
-- `10`
-- `526`
-
-**Aged > 60 days**
-- `0`

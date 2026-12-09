@@ -53,67 +53,6 @@ Ultimates analysis (Incurred Loss/LAE, IBNR Loss/LAE, Ultimates) on LTD balances
 | `IBNR_LAE` | decimal |  |  | `IBNR_LAE` |
 | `Ultimates` | decimal |  |  | `Ultimates` |
 
-## Values
-
-**LOB**
-- `Broker`
-- `Direct_Customer`
-- `Corporate`
-
-**CAT_Code**
-- `CAT-014`
-- `CAT-015`
-- `CAT-002`
-- `CAT-004`
-- `NON CAT`
-- `CAT-009`
-- `CAT-011`
-- `CAT-005`
-- `CAT-007`
-- `CAT-001`
-- `CAT-008`
-- `CAT-006`
-- `CAT-003`
-- `CAT-010`
-- `CAT-013`
-- `CAT-012`
-
-**Business_Indicator**
-- `New Business`
-- `Claims Activity`
-- `Customer Retention`
-
-**Accident_Year**
-- `2025`
-
-**Posting_Year**
-- `2025`
-
-**Posting_Month**
-- `2`
-
-**ASLOB**
-- `Property & Casualty`
-- `Health Insurance`
-- `Life Insurance`
-
-**Treaty_Business_Type**
-- `None`
-
-**IBNR_Loss**
-- `0`
-- `699`
-- `887`
-- `2906`
-- `1209`
-
-**IBNR_LAE**
-- `0`
-- `1801`
-- `612`
-- `361`
-- `1977`
-
 ## Empty columns
 
 Empty in every row: `Treaty_Business_Type`. Do not filter or group on them.

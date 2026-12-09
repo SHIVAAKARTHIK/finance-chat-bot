@@ -44,32 +44,6 @@ reviewed: false
 | `EMAIL` | string |  |  | `EMAIL` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 
-## Values
-
-**REFERENCE**
-- `100-000001`
-
-**CUSTOMER**
-- `None`
-
-**INVOICE_NUMBER**
-- `100-000003`
-
-**AMOUNT**
-- `1000`
-
-**INVOICE_DATE**
-- `2026-09-26 00:00:00`
-
-**DUE_DATE**
-- `2026-10-26 00:00:00`
-
-**AGING**
-- `25 days overdue`
-
-**ACTION**
-- `Reminder 1`
-
 ## Empty columns
 
 Empty in every row: `CUSTOMER`. Do not filter or group on them.

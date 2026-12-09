@@ -35,31 +35,6 @@ reviewed: false
 | `AMOUNT` | decimal |  |  | `AMOUNT` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 
-## Values
-
-**SECTION**
-- `Liquidity`
-- `Investment Portfolio`
-- `Actual Cash Balances By Bank Ac`
-
-**KPI**
-- `Actual cash`
-- `13-week low`
-- `Liquid assets`
-- `Current ratio`
-- `Quick ratio`
-- `Portfolio value`
-- `Invested this month`
-- `Liquid asset %`
-
-**AMOUNT**
-- `0`
-- `5821852.77`
-- `33490614`
-- `1.28`
-- `1.15`
-- `0.8519082304`
-
 ## Empty columns
 
 Empty in every row: `LEGAL_ENTITY`. Do not filter or group on them.

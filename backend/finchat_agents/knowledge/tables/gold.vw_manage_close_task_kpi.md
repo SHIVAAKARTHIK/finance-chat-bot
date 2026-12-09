@@ -36,23 +36,3 @@ superseded_by:
 | `FINALIZED_TASKS` | long |  |  | `FINALIZED_TASKS` |
 | `COMPLETION_PERCENTAGE` | int |  |  | `COMPLETION_PERCENTAGE` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
-
-## Values
-
-**TOTAL_OPEN_TASKS**
-- `10`
-- `3`
-- `6`
-- `4`
-- `116`
-
-**FINALIZED_TASKS**
-- `2`
-- `0`
-- `21`
-
-**COMPLETION_PERCENTAGE**
-- `0`
-- `20`
-- `67`
-- `18`

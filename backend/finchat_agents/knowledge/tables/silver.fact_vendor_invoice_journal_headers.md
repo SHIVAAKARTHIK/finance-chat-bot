@@ -46,36 +46,3 @@ reviewed: false
 | `MDP_CREATED_DATE` | timestamp |  |  | `MDP_CREATED_DATE` |
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
-
-## Values
-
-**JOURNAL_NAME**
-- `VIJ`
-
-**OVERRIDE_SALES_TAX**
-- `No`
-
-**DESCRIPTION**
-- `Vendor invoice journal`
-
-**IS_POSTED**
-- `Yes`
-- `No`
-
-**SALES_TAX_INCLUDED**
-- `No`
-
-**WORKFLOW_APPROVAL_STATUS**
-- `Approved`
-- `NotSubmitted`
-- `Rejected`
-- `PendingApproval`
-
-**SOURCE_FILE_NAME**
-- `vendinvoicejournalheaders__20261116_105417.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-16 11:41:51.305364+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-16 11:41:51.305364+00:00`

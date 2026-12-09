@@ -4,12 +4,11 @@ Names follow config/.env.example. Secrets are only ever read from the environmen
 """
 from __future__ import annotations
 
-import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, NamedTuple
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -68,6 +67,9 @@ class Settings(BaseSettings):
     # A finished answer is given again for the same question (any wording) for this many seconds, so repeats never differ.
     # 0 turns it off. Data that changes during the day needs a short time.
     answer_cache_seconds: float = 3600.0
+    # Use knowledge/examples.yaml (verified question -> SQL pairs) as few-shot examples for the SQL writers. Off by default:
+    # the examples hold one client's data values (accounts, entities, periods), which mislead on another client's data.
+    sql_examples_enabled: bool = False
 
     # Databricks (service principal only)
     databricks_server_hostname: str | None = None
@@ -118,11 +120,6 @@ class Settings(BaseSettings):
     # The rolling summary is rewritten when the turns not yet in it pass this many tokens.
     summary_token_threshold: int = 3000
 
-    # Industries the assistant may answer general-knowledge questions about, comma separated (for example
-    # "finance,insurance" or "finance,insurance,logistics"). A general question about anything else is refused. It does not
-    # change which company data can be queried.
-    allowed_industries: str = "finance"
-
     # /v3 routes take the caller from the app's verified login (`identity=`). true = also accept user_id / groups from the
     # request: ONLY for local testing, because anyone who can reach the port could then act as any user.
     allow_request_identity: bool = False
@@ -162,26 +159,6 @@ class Settings(BaseSettings):
             return AwsCredentials(self.aws_access_key_id.get_secret_value(), self.aws_secret_access_key.get_secret_value(), token)
         return None
 
-    @field_validator("allowed_industries")
-    @classmethod
-    def _industries_are_plain_names(cls, value: str) -> str:
-        names = [n.strip() for n in value.split(",") if n.strip()]
-        if not names:
-            raise ValueError("ALLOWED_INDUSTRIES needs at least one industry, for example: finance,insurance")
-        if len(names) > 8 or any(not re.fullmatch(r"[A-Za-z][A-Za-z &/-]{1,40}", n) for n in names):
-            raise ValueError("ALLOWED_INDUSTRIES: use up to 8 plain names (letters, spaces, & / -) separated by commas")
-        return ",".join(names)
-
-    @property
-    def industries(self) -> list[str]:
-        return [n for n in self.allowed_industries.split(",") if n]
-
-    @property
-    def industries_text(self) -> str:
-        """The industries as one phrase for the prompts: "finance", "finance and insurance", "finance, insurance and logistics"."""
-        names = self.industries
-        return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-
     def resolve_path(self, value: str) -> Path:
         path = Path(value)
         return path if path.is_absolute() else PACKAGE_DIR / path
@@ -194,12 +171,11 @@ def get_settings() -> Settings:
 
 # One catalog for the whole chat: DATABRICKS_CATALOG in backend/.env. Different Databricks instances use different catalog
 # names; the table names are the same in every catalog. Knowledge pages, prompts and the summary queries are written with
-# LEGACY_CATALOG and are rewritten to the configured name whenever they are loaded (with_catalog).
+# CATALOG_TOKEN in place of the catalog name and it is filled in whenever they are loaded (with_catalog).
 CATALOG = get_settings().databricks_catalog
-LEGACY_CATALOG = "lakehouse_mvpai"
+CATALOG_TOKEN = "__CATALOG__"
 
 
 def with_catalog(text: str, catalog: str | None = None) -> str:
-    """Text written with the legacy catalog name, with the configured catalog (or the one given) in its place."""
-    name = catalog or get_settings().databricks_catalog
-    return text if name == LEGACY_CATALOG else text.replace(LEGACY_CATALOG, name)
+    """Text written with CATALOG_TOKEN, with the configured catalog (or the one given) in its place."""
+    return text.replace(CATALOG_TOKEN, catalog or get_settings().databricks_catalog)

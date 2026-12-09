@@ -52,41 +52,6 @@ reviewed: false
 | `APPROVED_TIMESTAMP` | timestamp |  |  | `APPROVED_TIMESTAMP` |
 | `CERTIFY_ENABLED` | boolean |  |  | `CERTIFY_ENABLED` |
 
-## Values
-
-**DEPARTMENT**
-- `Finance`
-- `Testing`
-- `Risk`
-- `IT Controls`
-
-**NO_OF_REPORTEES**
-- `3`
-- `2`
-
-**APPLICATION**
-- `D365`
-- `Fynapse`
-- `Power BI`
-- `UI`
-- `None`
-
-**ACCESS_TYPE**
-- `Admin`
-- `Approver`
-- `Viewer`
-- `Read`
-- `User`
-- `No Access`
-- `Contributor`
-- `Read / Write`
-
-**APPROVED_TIMESTAMP**
-- `None`
-
-**CERTIFY_ENABLED**
-- `True`
-
 ## Empty columns
 
 Empty in every row: `APPROVED_BY`, `APPROVED_TIMESTAMP`. Do not filter or group on them.

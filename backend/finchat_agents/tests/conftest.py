@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Any
 
 import pytest
+
+# The tests write table names with this catalog; the app takes it from DATABRICKS_CATALOG (set before settings load).
+os.environ["DATABRICKS_CATALOG"] = "lakehouse_mvpai"
 
 from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.types import ModelHandle

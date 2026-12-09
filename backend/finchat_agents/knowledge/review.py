@@ -12,6 +12,7 @@ from typing import Any
 
 import yaml
 
+from ..config import CATALOG_TOKEN
 from .generator import CatalogTable, GenerateReport
 from .loader import Knowledge
 
@@ -207,13 +208,13 @@ def review_markdown(kb: Knowledge, report: GenerateReport, joins: list[dict[str,
 
 def write_review(root: Path, report: GenerateReport) -> str:
     root = Path(root)
-    kb = Knowledge.load(root, strict=False)
+    kb = Knowledge.load(root, strict=False, catalog=CATALOG_TOKEN)
     joins = propose_joins(kb, report.catalog)
     header = ("# Proposed joins from the catalog export (knowledge/review.py). Not used by get_join_path.\n"
               "# Approve: move an entry to joins.yaml and set status: approved (check cardinality and the full key).\n")
     body = yaml.safe_dump({"joins": joins}, sort_keys=False, allow_unicode=True, width=200) if joins else "joins: []\n"
     (root / "joins_proposed.yaml").write_text(header + body, encoding="utf-8")
-    kb = Knowledge.load(root, strict=False)  # reload with the proposals, to validate them
+    kb = Knowledge.load(root, strict=False, catalog=CATALOG_TOKEN)  # reload with the proposals, to validate them
     lin = lineage(kb)
     (root / "REVIEW.md").write_text(review_markdown(kb, report, joins, lin), encoding="utf-8")
     (root / "INDEX.md").write_text(kb.index_markdown(), encoding="utf-8")

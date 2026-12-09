@@ -154,9 +154,9 @@ def test_only_a_bare_greeting_is_a_greeting(text, kind):
     assert _greeting.kind(text) == kind
 
 
-def test_the_greeting_reply_names_the_industries_and_is_bullets():
-    out = _greeting.reply("greeting", "finance and insurance")
-    assert "finance and insurance" in out and all(line.startswith("- ") for line in out.splitlines())
+def test_the_greeting_reply_is_finance_and_bullets():
+    out = _greeting.reply("greeting")
+    assert out.startswith("- Hello! I can answer questions about your finance data, and general questions about finance.") and all(line.startswith("- ") for line in out.splitlines())
 
 
 # ---- one number format ----------------------------------------------------------------------------------------------

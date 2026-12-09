@@ -35,21 +35,3 @@ superseded_by:
 | `ACCOUNTS_RECONCILED` | decimal |  |  | `ACCOUNTS_RECONCILED` |
 | `EXCEPTIONS_OVER_THRESHOLD` | decimal |  |  | `EXCEPTIONS_OVER_THRESHOLD` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
-
-## Values
-
-**ACCOUNTS_RECONCILED**
-- `0`
-- `5`
-- `26.1`
-- `36.4`
-- `33.3`
-- `30`
-
-**EXCEPTIONS_OVER_THRESHOLD**
-- `0`
-- `13`
-- `32.5`
-- `20`
-- `33.3`
-- `27.3`

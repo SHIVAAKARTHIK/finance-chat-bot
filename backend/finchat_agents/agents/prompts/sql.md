@@ -8,7 +8,7 @@ Every turn costs the user time: call all the tools you need at the same time, an
 and likely tables you were given before looking anything up.
 1. If anything is unclear, `describe_table` and `get_join_path`. Resolve what the user named:
    `resolve_entity` (entity names/codes) and `resolve_period` (Feb 25, FY2026 P9, latest...) for the table you query.
-2. Write ONE SELECT with fully qualified table names (`lakehouse_mvpai.<schema>.<table>`), approved joins with
+2. Write ONE SELECT with fully qualified table names (`__CATALOG__.<schema>.<table>`), approved joins with
    the full composite key, the column expressions from the table page, and the filters the question asks for.
    Compute totals, counts, percentages and differences in SQL so every number comes from the result.
 3. `run_sql`. Read the result and its notes.

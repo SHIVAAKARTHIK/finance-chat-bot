@@ -50,32 +50,6 @@ ADRA engagements (client tenants) that legal entities belong to, with name and r
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
 
-## Values
-
-**EngagementName**
-- `KPMG Digital Finance Demo`
-
-**EngagementCurrencyCode**
-- `USD`
-
-**EngagementCurrencyName**
-- `US Dollar`
-
-**EngagementGuid**
-- `949e65cb-7216-4cb5-9840-4bc138a1921b`
-
-**ShortGuid**
-- `y2WelBZytUyYQEvBOKGSGw`
-
-**source_file_name**
-- `engagementdimensions__20261116_194202.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-16 19:45:18.855041+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-16 19:45:18.855041+00:00`
-
 ## Joins (approved, use the full key)
 
 | Join | To table | Cardinality |

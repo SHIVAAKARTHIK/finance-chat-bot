@@ -39,18 +39,6 @@ reviewed:
 | `DEPRECIATION` | decimal | Sum of journal credit amounts of type Depreciation. |  | `DEPRECIATION` |
 | `LEGAL_ENTITY` | string | Company code. |  | `LEGAL_ENTITY` |
 
-## Values
-
-**TRANSACTION_TYPE**
-- `Depreciation`
-
-**DEPRECIATION**
-- `23170.95`
-- `22423.5`
-- `29479.76`
-- `20928.6`
-- `18609.6`
-
 ## Notes
 
 - Includes draft and unapproved journal lines, and excludes depreciation adjustments: say so.

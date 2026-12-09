@@ -67,37 +67,6 @@ Use it to turn the entity a user names into LEGAL_ENTITY_KEY values.
 | `MDP_MODIFIED_BY` | string |  |  | `MDP_MODIFIED_BY` |
 | `MDP_MODIFIED_DATE` | timestamp |  |  | `MDP_MODIFIED_DATE` |
 
-## Values
-
-**STATUS**
-- `Deactivated`
-- `Active`
-
-**ADDRESS_1**
-- `None`
-
-**ADDRESS_2**
-- `None`
-
-**ZIP_CODE**
-- `None`
-
-**CITY**
-- `None`
-
-**COUNTRY**
-- `240`
-- `239`
-
-**SOURCE_FILE_NAME**
-- `legalentitydimensions__20261116_194202.csv`
-
-**MDP_CREATED_DATE**
-- `2026-11-16 19:45:18.855503+00:00`
-
-**MDP_MODIFIED_DATE**
-- `2026-11-16 19:45:18.855503+00:00`
-
 ## Empty columns
 
 Empty in every row: `ADDRESS_1`, `ADDRESS_2`, `ZIP_CODE`, `CITY`, `IS_CROSS_ENTITY`, `ENTITY_INFORMATION`. Do not filter or group on them.

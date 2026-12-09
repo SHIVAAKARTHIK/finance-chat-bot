@@ -33,24 +33,6 @@ reviewed: false
 | `TOTAL_COUNT` | long |  |  | `TOTAL_COUNT` |
 | `LEGAL_ENTITY` | null |  |  | `LEGAL_ENTITY` |
 
-## Values
-
-**KPI**
-- `System processing completed without exception`
-- `Count of Anomalies`
-
-**PERCENTAGE**
-- `99.54`
-- `18`
-
-**KPI_COUNT**
-- `866`
-- `18`
-
-**TOTAL_COUNT**
-- `870`
-- `31`
-
 ## Empty columns
 
 Empty in every row: `LEGAL_ENTITY`. Do not filter or group on them.

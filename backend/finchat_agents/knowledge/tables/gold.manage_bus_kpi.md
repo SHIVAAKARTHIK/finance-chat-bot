@@ -42,22 +42,3 @@ totals_need:
 | `YTD_AMOUNT` | string | Year to date amount, stored as text. |  | `YTD_AMOUNT` |
 | `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
 | `POSTING_SCHEMA` | string | Accounting standard of the figure. |  | `POSTING_SCHEMA` |
-
-## Values
-
-**SECTION**
-- `Reports and Insights Overview`
-
-**KPI**
-- `Revenue`
-- `Cash Position`
-- `Net Income`
-- `EBITDA`
-- `Working Capital`
-- `Operating Expense`
-- `Gross Margin`
-- `Operating Margin`
-
-**POSTING_SCHEMA**
-- `US_GAAP`
-- `US_STAT`

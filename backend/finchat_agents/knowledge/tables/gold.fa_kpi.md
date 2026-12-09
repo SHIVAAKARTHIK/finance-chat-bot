@@ -39,50 +39,6 @@ reviewed:
 | `LEGAL_ENTITY` | string | Company code. |  | `LEGAL_ENTITY` |
 | `POSTING_SCHEMA` | string |  |  | `POSTING_SCHEMA` |
 
-## Values
-
-**SECTION**
-- `Asset Lifecycle`
-- `Capitalization workflow`
-- `In service`
-
-**KPI**
-- `Capitalized`
-- `Draft`
-- `Depreciation: Exceptions`
-- `Disposal pending`
-- `Review`
-- `In service`
-- `Depreciation: Calculated`
-- `Depreciation: Pending Approval`
-- `Approval`
-- `Retired`
-- `Depreciation: Posted`
-
-**AMOUNT**
-- `2166600`
-- `1848641.72`
-- `2035900`
-- `14217.86`
-- `18900`
-- `1000`
-- `-314.03`
-- `-303.8`
-- `100`
-- `-31900`
-- `-298.84`
-- `-228803.04`
-
-**COUNT**
-- `1`
-- `9`
-- `189`
-- `199`
-- `1763`
-
-**POSTING_SCHEMA**
-- `GAAP`
-
 ## Notes
 
 - Workflow counts are journal lines, not assets.

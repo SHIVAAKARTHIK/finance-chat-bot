@@ -5,7 +5,7 @@ layer: gold
 domain: subledger
 type: view
 status: broken
-purpose: Commission (brokerage) income analysis (actuals only), line grain, over lakehouse_mvpai.silver.fact_fynapse_slr_journals
+purpose: Commission (brokerage) income analysis (actuals only), line grain, over __CATALOG__.silver.fact_fynapse_slr_journals
   filtered to ACCOUNT 430000 (Commissions Income). All source systems (NOVIDEA, ACCRUAL). COMMISSION_INCOME_GBP = -REPORTING_AMOUNT
   and COMMISSION_INCOME_TXN = -TRANSACTION_AMOUNT (credits shown as positive income). COMPANY_CODE from CHILD_ENTITY, falling
   back to the legal entity default broker for accrual lines. Count transactions with DISTINCT SOURCE_TRANSACTION_ID.
@@ -32,7 +32,7 @@ broken_error: the profiling query failed in the catalog export (no row count); t
 
 # vw_commission_analysis_slr_mga
 
-Commission (brokerage) income analysis (actuals only), line grain, over lakehouse_mvpai.silver.fact_fynapse_slr_journals filtered to ACCOUNT 430000 (Commissions Income). All source systems (NOVIDEA, ACCRUAL). COMMISSION_INCOME_GBP = -REPORTING_AMOUNT and COMMISSION_INCOME_TXN = -TRANSACTION_AMOUNT (credits shown as positive income). COMPANY_CODE from CHILD_ENTITY, falling back to the legal entity default broker for accrual lines. Count transactions with DISTINCT SOURCE_TRANSACTION_ID.
+Commission (brokerage) income analysis (actuals only), line grain, over __CATALOG__.silver.fact_fynapse_slr_journals filtered to ACCOUNT 430000 (Commissions Income). All source systems (NOVIDEA, ACCRUAL). COMMISSION_INCOME_GBP = -REPORTING_AMOUNT and COMMISSION_INCOME_TXN = -TRANSACTION_AMOUNT (credits shown as positive income). COMPANY_CODE from CHILD_ENTITY, falling back to the legal entity default broker for accrual lines. Count transactions with DISTINCT SOURCE_TRANSACTION_ID.
 
 ## Columns
 

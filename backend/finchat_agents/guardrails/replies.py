@@ -5,7 +5,7 @@ from __future__ import annotations
 from .loader import Guardrails
 
 DEFAULT_CONFIDENTIALITY = "I can't share that. I can help with your finance questions."
-DEFAULT_OUT_OF_SCOPE = "I can only help with {INDUSTRIES} questions."  # {INDUSTRIES} = ALLOWED_INDUSTRIES
+DEFAULT_OUT_OF_SCOPE = "I can only help with finance questions."
 DEFAULT_DISALLOWED = "I can't help with that request."
 DEFAULT_HARMFUL = "I can't help with that. I can help with your finance work."
 DEFAULT_SUPPORT = ("It sounds like something difficult may be going on, and you don't have to handle it alone. Please talk "
@@ -27,16 +27,14 @@ REFUSALS: dict[str, tuple[str | None, str, str]] = {
 }
 
 
-# The knowledge agent answers with this (and nothing else) to a general question outside the allowed industries (ALLOWED_INDUSTRIES). Code turns it into
+# The knowledge agent answers with this (and nothing else) to a general question outside what the scope rules allow. Code turns it into
 # the out-of-scope reply, so the restriction does not rest on the model's wording alone.
 OUT_OF_SCOPE_MARKER = "[[OUT_OF_SCOPE]]"
 
 
 def out_of_scope_reply(guardrails: Guardrails | None) -> str:
     """The out-of-scope reply: the company's when that rule is on, else the built-in one (never empty)."""
-    if guardrails is not None:
-        return refusal_message(guardrails, "out_of_scope") or DEFAULT_OUT_OF_SCOPE.replace("{INDUSTRIES}", guardrails.industries)
-    return DEFAULT_OUT_OF_SCOPE.replace("{INDUSTRIES}", "finance")
+    return (refusal_message(guardrails, "out_of_scope") if guardrails is not None else "") or DEFAULT_OUT_OF_SCOPE
 
 
 def refusal_message(guardrails: Guardrails, kind: str) -> str:

@@ -38,13 +38,3 @@ reviewed: false
 | `AMOUNT` | decimal |  |  | `AMOUNT` |
 | `DATE` | date |  |  | `DATE` |
 | `STATUS` | string |  |  | `STATUS` |
-
-## Values
-
-**TYPE**
-- `Manual`
-- `Automated`
-
-**STATUS**
-- `Yes`
-- `Not Posted`
