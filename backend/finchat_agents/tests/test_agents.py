@@ -16,7 +16,8 @@ from finchat_agents.llm import fake
 from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.types import ModelHandle
 from finchat_agents.tools.run_sql import SqlResult
-from finchat_agents.tracing import MemorySink
+from finchat_agents.runtime.tools import Budget, RunContext
+from finchat_agents.tracing import MemorySink, Tracer
 
 from .fakes import L, S, FakeMcpServer, data_responder, make_deps
 
@@ -245,3 +246,24 @@ def test_no_kpi_code_anywhere():
              and p.name not in generated and "tables" not in p.parts]
     hits = [str(p) for p in files if re.search(r"\bkpi", p.read_text(encoding="utf-8"), re.I)]
     assert files and hits == []
+
+
+async def test_hi_gets_a_fixed_reply_with_no_model_call_and_no_data(kb):
+    orch, sql_p, resp_p, server, sink = make_orch(kb, [], [])
+    env = await orch.answer("Hi", ALL)
+    assert env.status == "answered" and env.debug.mode == "general"
+    assert env.answer.startswith("- Hello!") and "finance" in env.answer
+    assert sql_p.calls == [] and resp_p.calls == [] and server.queries == []
+
+
+async def test_a_query_that_databricks_rejects_is_kept_as_not_run(kb):
+    from finchat_agents.agents.fast_path import _run
+    from finchat_agents.runtime.tools import ToolError
+    from finchat_agents.tools.run_sql import FAILED_KEY
+
+    deps, server = make_deps(FakeMcpServer(data_responder), kb=kb)
+    ctx = RunContext(tracer=Tracer([MemorySink()], message_id="m"), budget=Budget.from_settings(deps.settings), user=ALL)
+    sql = f"SELECT error_me FROM {FACTS}"
+    with pytest.raises(ToolError, match="Databricks rejected"):
+        await _run(sql, deps, ALL, ctx, 1)
+    assert [q for q, _ in ctx.extras[FAILED_KEY]][0] == sql

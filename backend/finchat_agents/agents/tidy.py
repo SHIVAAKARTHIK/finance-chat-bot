@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal
 from typing import Any
 
 # markup that is only ever a model writing a tool call as text; ordinary "<" and ">" in finance text do not match
@@ -103,3 +104,75 @@ def tidy_envelope(env: Any) -> None:
     env.options = [s for s in (strip_tags(split_leaked(o)[0]) for o in env.options) if s]
     if env.status in ("answered", "partial") and not env.options:
         env.answer = bulletize(env.answer)
+
+
+# ---------------------------------------------------------------------------------------------------- number format
+
+_SCALE = {"thousand": 1_000, "k": 1_000, "million": 1_000_000, "mn": 1_000_000, "m": 1_000_000,
+          "billion": 1_000_000_000, "bn": 1_000_000_000}
+_AMOUNT = re.compile(
+    r"(?<![\w.,/-])(?P<cur>[$€£₹])?(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+    r"(?:\s?(?P<scale>million|billion|thousand|mn|bn)\b|(?P<scale1>[mk])\b)?(?![\w%]|[-/]\d|\.\d|,\d)",
+    re.I,
+)
+_DAYS = re.compile(r"(?<![\w.,/-])(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s?days?\b", re.I)
+_YEARS_DUP = re.compile(r"(?P<y>\d+(?:\.\d+)?) years?(?P<old> old)? \((?P=y) years?\)")
+DAYS_PER_YEAR = Decimal("365.25")
+MIN_DAYS_FOR_YEARS = 730  # two years or more
+
+
+_ID_WORDS = frozenset("account accounts acct code codes entity entities id ids no number numbers invoice invoices journal po order "
+                      "ledger customer vendor supplier period posting".split())
+
+
+def _grouped(raw: str, value: Decimal, scaled: bool) -> str:
+    """12345678.5 -> 12,345,678.5. A scaled figure keeps at most two decimals; others keep what was written (minus .00)."""
+    if scaled:
+        text = f"{value.quantize(Decimal('0.01')):,.2f}" if value != value.to_integral() else f"{value:,.0f}"
+    else:
+        whole, _, frac = raw.replace(",", "").partition(".")
+        text = f"{int(whole):,}" + (("." + frac) if frac.strip("0") else "")
+    return text.rstrip("0").rstrip(".") if "." in text else text
+
+
+def _amount(m: re.Match) -> str:
+    raw, cur = m.group("num"), m.group("cur") or ""
+    scale = (m.group("scale") or m.group("scale1") or "").lower()
+    value = Decimal(raw.replace(",", ""))
+    if scale:
+        return cur + _grouped(raw, value * _SCALE[scale], True)
+    if not cur:
+        before = re.findall(r"[A-Za-z#]+", m.string[max(0, m.start() - 20): m.start()])
+        if value < 1000 or (before and before[-1].lower() in _ID_WORDS):
+            return m.group(0)  # small numbers, and numbers that name something (account 109010, entity 10001)
+        if "," not in raw and "." not in raw and 1900 <= value <= 2100:
+            return m.group(0)  # a year
+    return cur + _grouped(raw, value, False)
+
+
+def _years(m: re.Match) -> str:
+    days = Decimal(m.group("num").replace(",", ""))
+    if days < MIN_DAYS_FOR_YEARS:
+        return m.group(0)
+    years = (days / DAYS_PER_YEAR).quantize(Decimal("0.1"))
+    text = f"{years:f}".rstrip("0").rstrip(".") if years != years.to_integral() else f"{years:.0f}"
+    return f"{text} year" + ("" if text == "1" else "s")
+
+
+def standardise_numbers(text: str) -> str:
+    """One format for amounts: 540000, 540k and 0.54 million all become 540,000; 5.4M becomes 5,400,000. Periods of a year or
+    more written in days become years ("14,235 days" -> "39 years"). Years, codes, percentages and small numbers are left."""
+    if not text:
+        return text
+    text = _DAYS.sub(_years, text)
+    text = _YEARS_DUP.sub(lambda m: m.group(0).split(" (")[0], text)
+    return _AMOUNT.sub(_amount, text)
+
+
+def standardise_envelope(env: Any) -> None:
+    """Applied to answers only (fixed company replies and the could-not-answer texts stay exactly as written)."""
+    if env.status not in ("answered", "partial"):
+        return
+    env.answer = standardise_numbers(env.answer)
+    env.how_calculated = standardise_numbers(env.how_calculated)
+    env.suggestions = [standardise_numbers(s) for s in env.suggestions]

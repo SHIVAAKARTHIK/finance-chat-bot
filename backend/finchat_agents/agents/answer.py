@@ -77,7 +77,7 @@ def _facts(question: str, draft: SupervisorDraft, results: list[SqlResult], file
 class AnswerWriter:
     def __init__(self, llm: ModelHandle, *, max_tokens: int = 2000):
         self.agent = Agent("answer_writer", load_prompt("answer_writer"), llm, [], output_schema=WRITER_SCHEMA,
-                           max_steps=2, max_tokens=max_tokens, temperature=0.2)
+                           max_steps=2, max_tokens=max_tokens, temperature=0.0)
 
     async def _write(self, facts: str, ctx: RunContext, feedback: str | None) -> WrittenAnswer:
         result = await self.agent.run(facts, ctx, context=feedback)

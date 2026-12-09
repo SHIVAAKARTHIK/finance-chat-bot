@@ -49,7 +49,9 @@ from .specialists import build_action_agent, build_analyst_agent
 from .specialists import KNOWLEDGE_KEY, build_catalog_agent, build_knowledge_agent, build_sql_agent, knowledge_tool
 from .specialists import load_prompt, scoped
 from .supervisor import PLAN_KEY, SupervisorDraft, build_supervisor, parse_route
-from .tidy import tidy_envelope
+from . import greeting
+from .answer_cache import AnswerCache
+from .tidy import standardise_envelope, tidy_envelope
 
 Mode = Literal["general", "fast", "react", "fast->react", "clarify", "declined", "failed"]
 Status = Literal["answered", "partial", "clarification", "declined", "failed"]
@@ -99,6 +101,7 @@ class AnswerDebug(BaseModel):
     classification: str = ""
     standalone_question: str = ""
     latency_ms: float = 0.0
+    cache_hit: bool = False  # the answer was given again from an earlier identical question (same words, same access)
     stop_reason: str = ""  # set when the analysis was stopped before finishing: max_seconds, max_steps, too_large, ...
     context_ms: float = 0.0  # loading the conversation and user memory, before the agents start (ChatService)
     llm_calls: int = 0
@@ -235,6 +238,20 @@ def _refuse(env: AnswerEnvelope, verdict: Verdict) -> None:
     env.status, env.debug.mode, env.answer = "declined", "declined", verdict.message
 
 
+ANSWER_CACHE_KEY = "answer_cache_key"
+
+
+def _restore(env: AnswerEnvelope, ctx: RunContext, hit: dict[str, Any]) -> None:
+    """Fill the answer from a kept one. The query results go back into the run, so the stored SQL, tables and filters follow."""
+    env.status = "answered"
+    env.answer, env.how_calculated, env.suggestions = hit["answer"], hit["how_calculated"], hit["suggestions"]
+    env.tables, env.notices = hit["tables"], hit["notices"]
+    env.debug.mode, env.debug.cache_hit = hit["mode"], True
+    ctx.extras[RESULTS_KEY] = hit["results"]
+    if hit["knowledge"]:
+        ctx.extras[KNOWLEDGE_KEY] = True
+
+
 def supervisor_input(message: str, conversation: ConversationContext | None) -> str:
     history = conversation.as_text() if conversation else ""
     if not history:
@@ -262,6 +279,7 @@ class Orchestrator:
         self.deps = deps
         self.kb: Knowledge = deps.kb
         self.settings: Settings = deps.settings
+        self.answer_cache = AnswerCache(self.settings.answer_cache_seconds)
         self.sql_llm = sql_llm
         wait = self.settings.answer_timeout_seconds
         if wait > 0 and not is_claude(response_llm.model):  # a silent gpt-oss must not hold the answer back: Claude writes instead
@@ -325,6 +343,8 @@ class Orchestrator:
         tidy_envelope(env)  # leaked tool markup out, answers as bullet points (in code, whatever the model wrote)
         if self.guardrails is not None:
             await check_output(env, self.guardrails, self.scrubber, ctx)
+        standardise_envelope(env)  # one format for amounts and for long periods of time, whatever the model wrote
+        self._remember(env, ctx)
         results = list(ctx.extras.get(RESULTS_KEY, {}).values())
         env.debug.sql = [r.sql for r in results]
         env.debug.sql_not_run = [f"-- NOT RUN: {why[:300]}\n{sql}" for sql, why in ctx.extras.get(FAILED_KEY, [])]
@@ -363,6 +383,18 @@ class Orchestrator:
         })
         return env
 
+    def _remember(self, env: AnswerEnvelope, ctx: RunContext) -> None:
+        key = ctx.extras.get(ANSWER_CACHE_KEY)
+        if (key is None or env.status != "answered" or env.files or env.debug.cache_hit or env.debug.unsupported_numbers
+                or env.options or env.debug.mode in ("clarify", "declined", "failed")):
+            return
+        self.answer_cache.put(key, {
+            "answer": env.answer, "how_calculated": env.how_calculated, "suggestions": list(env.suggestions),
+            "tables": env.tables, "notices": list(env.notices), "mode": env.debug.mode,
+            "classification": env.debug.classification, "standalone_question": env.debug.standalone_question,
+            "knowledge": bool(ctx.extras.get(KNOWLEDGE_KEY)), "results": dict(ctx.extras.get(RESULTS_KEY, {})),
+        })
+
     async def _answer(self, message: str, user: UserAccess, conversation: ConversationContext | None,
                       ctx: RunContext, env: AnswerEnvelope) -> None:
         if not user.has_access:
@@ -371,6 +403,10 @@ class Orchestrator:
             env.answer = "You do not have access to Finance Chat data yet. Please ask an administrator to assign you a role."
             return
         await log_decision(ctx, "access_check", "allow", "role_access", f"role {user.role.name}")
+        if which := greeting.kind(message):  # "Hi", "thanks", "bye": a fixed reply, nothing is read and nothing is refused
+            env.status, env.debug.mode = "answered", "general"
+            env.answer = greeting.reply(which, self.settings.industries_text)
+            return
         # the analysis stops early enough to leave time for writing the answer from what was found
         total = ctx.budget.max_seconds
         work = ctx.child(total - min(self.settings.answer_reserve_seconds, total * 0.25))
@@ -429,6 +465,18 @@ class Orchestrator:
                 env.answer, env.options = ask
                 await ctx.tracer.emit("tool_call", agent="clarify", name="ask_company", started_at=started,
                                       ended_at=utcnow(), payload={"input": question, "output": env.options})
+                return
+
+        cache_key = None
+        if route.classification != "workflow" and not route.clarify_question:
+            role = user.role
+            scope = (role.name, tuple(sorted(role.domains)), role.pii_allowed) if role else ()
+            cache_key = self.answer_cache.key(question, scope, conversation.user_hint if conversation else None)
+        if cache_key is not None:
+            ctx.extras[ANSWER_CACHE_KEY] = cache_key
+            if (hit := self.answer_cache.get(cache_key)) is not None:
+                _restore(env, ctx, hit)
+                await log_decision(ctx, "answer_cache", "allow", "same_question", "the same question was answered before: same answer")
                 return
 
         if route.classification == "general":

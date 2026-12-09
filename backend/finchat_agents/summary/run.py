@@ -30,7 +30,7 @@ async def main_async(args: argparse.Namespace) -> int:
 
     s = get_settings()
     cfg = load_config(s.resolve_path(s.summary_metrics_file))
-    kb = Knowledge.load_for(s)
+    kb = Knowledge.load()
     deps = DataDeps(kb=kb, mcp=build_mcp_client(s), settings=s, cache=TTLCache(s.column_values_cache_seconds),
                     guardrails=load_from_settings(s))
     access = AccessConfig.load(s.resolve_path(s.rbac_file)).service_access()

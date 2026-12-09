@@ -18,7 +18,7 @@ from ..tools.deps import DataDeps
 from ..tools.resolve import resolve_entity, resolve_period
 from ..tracing.databricks import called_by
 from ..guardrails.audit import log_decision
-from ..tools.run_sql import SqlResult, audit_query, execute_guarded, register_result
+from ..tools.run_sql import FAILED_KEY, SqlResult, audit_query, execute_guarded, register_result
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
 from .specialists import concept_block, domain_notes_block, format_examples, load_prompt, with_rules
@@ -160,6 +160,7 @@ async def _run(sql: str, deps: DataDeps, access: UserAccess, ctx: RunContext, st
         with called_by(f"{AGENT}:run_sql"):
             result = await execute_guarded(sql, deps, access)
     except ToolError as exc:
+        ctx.extras.setdefault(FAILED_KEY, []).append((sql, str(exc)))  # the audit trail keeps the query that was tried
         await ctx.tracer.emit("tool_call", agent=AGENT, step=step, name="run_sql", status="error", started_at=started,
                               ended_at=utcnow(), payload={"input": preview(sql, 2000), "output": preview(str(exc), 1000)})
         if isinstance(exc, GuardrailRefusal):

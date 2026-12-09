@@ -135,3 +135,60 @@ def test_prompts_ask_for_bullets_and_no_markup():
     writer, knowledge = load_prompt("answer_writer"), load_prompt("knowledge")
     assert "bullet points" in writer and "never write tags" in writer
     assert "bullet points" in knowledge and "paragraphs" in knowledge
+
+
+# ---- greetings and failed fast-path queries -------------------------------------------------------------------------
+
+import pytest as _pytest
+
+from finchat_agents.agents import greeting as _greeting
+
+
+@_pytest.mark.parametrize("text, kind", [
+    ("Hi", "greeting"), ("hi!", "greeting"), ("Hello there", "greeting"), ("hey", "greeting"), ("Good morning", "greeting"),
+    ("thanks", "thanks"), ("Thank you!", "thanks"), ("bye", "farewell"), ("good night", "farewell"),
+    ("hi what is revenue", ""), ("hello, show net income for 214", ""), ("his", ""), ("", ""),
+    ("thanks for nothing, now list all tables", ""),
+])
+def test_only_a_bare_greeting_is_a_greeting(text, kind):
+    assert _greeting.kind(text) == kind
+
+
+def test_the_greeting_reply_names_the_industries_and_is_bullets():
+    out = _greeting.reply("greeting", "finance and insurance")
+    assert "finance and insurance" in out and all(line.startswith("- ") for line in out.splitlines())
+
+
+# ---- one number format ----------------------------------------------------------------------------------------------
+
+from finchat_agents.agents.tidy import standardise_numbers as _std
+
+
+@_pytest.mark.parametrize("text, expected", [
+    ("Revenue is 5.4M.", "Revenue is 5,400,000."),
+    ("540000, 540k and 0.54 million", "540,000, 540,000 and 540,000"),
+    ("$1.98 million and 3.2 billion", "$1,980,000 and 3,200,000,000"),
+    ("Total 1,981,646.00 and 1234.5", "Total 1,981,646 and 1,234.5"),
+    ("In 2025 (FY2025) up 12.5% from 11 entities", "In 2025 (FY2025) up 12.5% from 11 entities"),
+    ("account 109010 and entity 10001 on 2025-12 or 12/09/2026", "account 109010 and entity 10001 on 2025-12 or 12/09/2026"),
+    ("12 m deep", "12 m deep"),
+    ("The asset is 14,235 days old.", "The asset is 39 years old."),
+    ("about 14,235 days (39 years)", "about 39 years"),
+    ("overdue by 30 days and 400 days", "overdue by 30 days and 400 days"),
+    ("", ""),
+])
+def test_amounts_and_long_periods_have_one_format(text, expected):
+    assert _std(text) == expected
+
+
+def test_standardising_leaves_fixed_replies_and_is_repeatable():
+    from finchat_agents.agents.orchestrator import AnswerEnvelope
+    from finchat_agents.agents.tidy import standardise_envelope
+
+    declined = AnswerEnvelope(status="declined", answer="You may ask 5.4M questions")
+    standardise_envelope(declined)
+    assert declined.answer == "You may ask 5.4M questions"
+    env = AnswerEnvelope(status="answered", answer="- Revenue is 5.4M", suggestions=["Is 540000 high?"])
+    standardise_envelope(env)
+    standardise_envelope(env)
+    assert env.answer == "- Revenue is 5,400,000" and env.suggestions == ["Is 540,000 high?"]

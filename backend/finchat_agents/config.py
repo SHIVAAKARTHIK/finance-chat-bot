@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     # Whenever gpt-oss is called: if it has not replied after this many seconds, the Claude model replies instead. 0 = no
     # backup.
     answer_timeout_seconds: float = 30.0
+    # A finished answer is given again for the same question (any wording) for this many seconds, so repeats never differ.
+    # 0 turns it off. Data that changes during the day needs a short time.
+    answer_cache_seconds: float = 3600.0
 
     # Databricks (service principal only)
     databricks_server_hostname: str | None = None
@@ -117,10 +120,6 @@ class Settings(BaseSettings):
     # change which company data can be queried.
     allowed_industries: str = "finance"
 
-    # Tables the knowledge describes that do not exist in this environment, comma separated, for example
-    # "gold.vw_income_statement,gold.vw_income_statement_logistics". They are treated as broken: never searched, shown or queried.
-    unavailable_tables: str = ""
-
     # /v3 routes take the caller from the app's verified login (`identity=`). true = also accept user_id / groups from the
     # request: ONLY for local testing, because anyone who can reach the port could then act as any user.
     allow_request_identity: bool = False
@@ -169,18 +168,6 @@ class Settings(BaseSettings):
         if len(names) > 8 or any(not re.fullmatch(r"[A-Za-z][A-Za-z &/-]{1,40}", n) for n in names):
             raise ValueError("ALLOWED_INDUSTRIES: use up to 8 plain names (letters, spaces, & / -) separated by commas")
         return ",".join(names)
-
-    @field_validator("unavailable_tables")
-    @classmethod
-    def _tables_are_plain_names(cls, value: str) -> str:
-        bad = [n for n in (x.strip() for x in value.split(",")) if n and not re.fullmatch(r"[A-Za-z0-9_`]+(\.[A-Za-z0-9_`]+){0,2}", n)]
-        if bad:
-            raise ValueError(f"UNAVAILABLE_TABLES must be table names such as gold.vw_income_statement, comma separated (got {bad[0]!r})")
-        return value
-
-    @property
-    def unavailable(self) -> list[str]:
-        return [n.strip() for n in self.unavailable_tables.split(",") if n.strip()]
 
     @property
     def industries(self) -> list[str]:
