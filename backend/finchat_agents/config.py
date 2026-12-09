@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     # Databricks (service principal only)
     databricks_server_hostname: str | None = None
     databricks_http_path: str | None = None
-    databricks_catalog: str = "lakehouse_mvpai"
+    databricks_catalog: str = "lakehouse_ins_dev"
     # The aiops schema is fixed in code (storage.aiops.ALLOWED_SCHEMA). DATABRICKS_SCHEMA in a shared backend/.env
     # (the backend uses "silver") is deliberately ignored by v3.
     databricks_auth: str = "azure_spn"
@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     # Entra scope of the Azure Databricks resource (public application id, not a secret)
     azure_databricks_scope: str = "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default"
     sql_timeout_seconds: float = 60.0
+    # Loading a conversation's history from aiops (Databricks): after this many seconds the question is answered without
+    # history. A SQL warehouse that is starting up can take longer than a few seconds.
+    context_timeout_seconds: float = 20.0
     mcp_poll_interval_seconds: float = 1.0
     column_values_cache_seconds: float = 21600.0  # 6 h; stored values and period lists change rarely
 
@@ -187,3 +190,13 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
+
+
+# One catalog for the whole chat: DATABRICKS_CATALOG in backend/.env (table names are the same in every catalog).
+CATALOG = get_settings().databricks_catalog
+LEGACY_CATALOG = "lakehouse_mvpai"  # the name written in prompts and knowledge files; replaced when they are loaded
+
+
+def with_catalog(text: str) -> str:
+    """Prompt or knowledge text with the written catalog name replaced by the configured catalog."""
+    return text if CATALOG == LEGACY_CATALOG else text.replace(LEGACY_CATALOG, CATALOG)

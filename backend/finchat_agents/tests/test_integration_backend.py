@@ -288,7 +288,7 @@ def test_shared_databricks_schema_env_is_ignored(monkeypatch):
     from finchat_agents.storage.aiops import build_store
 
     monkeypatch.setenv("DATABRICKS_SCHEMA", "silver")
-    s = Settings(_env_file=None, databricks_server_hostname="h", databricks_http_path="/p", azure_tenant_id="t",
+    s = Settings(_env_file=None, databricks_catalog="lakehouse_mvpai", databricks_server_hostname="h", databricks_http_path="/p", azure_tenant_id="t",
                  azure_client_id="c", azure_client_secret="x")
     store = build_store(s)
     assert store is not None and store.schema == "aiops"
