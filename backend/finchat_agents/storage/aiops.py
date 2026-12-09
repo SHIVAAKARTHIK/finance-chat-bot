@@ -335,6 +335,27 @@ class AiopsStore:
 
 # ---------------------------------------------------------------- databricks-sql-connector executor
 
+class _OnceTokenExchangeWarning(logging.Filter):
+    """databricks-sql-connector tries to swap every Entra token for a Databricks token and, when that is not set up, logs a
+    warning on each new connection before it uses the original token (which works). Keep the first line, drop the repeats."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.seen = False
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if "Token exchange failed, using external token" not in record.getMessage():
+            return True
+        first, self.seen = not self.seen, True
+        return first
+
+
+_federation_log = logging.getLogger("databricks.sql.auth.token_federation")
+if not any(isinstance(f, _OnceTokenExchangeWarning) for f in _federation_log.filters):
+    _federation_log.addFilter(_OnceTokenExchangeWarning())
+
+
+
 POOL_SIZE = 4  # connections kept open for reuse (aiops reads and background writes)
 MAX_CONNECTION_AGE_S = 45 * 60  # reopen well before the service-principal token (about 1 hour) expires
 

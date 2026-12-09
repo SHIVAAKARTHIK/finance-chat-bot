@@ -466,3 +466,18 @@ async def test_retries_do_not_delay_the_submitter():
     w.submit("never", never)
     assert time.perf_counter() - t0 < 0.05
     w._task.cancel()
+
+
+def test_the_repeated_token_exchange_warning_is_logged_once():
+    import logging
+
+    from finchat_agents.storage.aiops import _OnceTokenExchangeWarning
+
+    f = _OnceTokenExchangeWarning()
+
+    def rec(msg):
+        return logging.LogRecord("x", logging.WARNING, __file__, 1, msg, None, None)
+
+    msg = "Token exchange failed, using external token: 'access_token'"
+    assert [f.filter(rec(msg)) for _ in range(3)] == [True, False, False]
+    assert f.filter(rec("something else")) is True
