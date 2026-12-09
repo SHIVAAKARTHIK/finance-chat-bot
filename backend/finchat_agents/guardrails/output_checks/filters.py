@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
+from ...config import LEGACY_CATALOG, get_settings
 from ..patterns import EMAIL, MODEL, PATH, PHONE, REMOVED, SECRET
 
 INTERNAL_DATA = "finance data"
@@ -39,7 +40,8 @@ class Scrubber:
         ) if p is not None]
         # short names with an underscore are certainly identifiers; single words ("joins") could be normal language
         short = sorted({t.split(".")[-1] for t in table_ids if "_" in t.split(".")[-1]}, key=len, reverse=True)
-        names = [r"\blakehouse_mvpai(?:\.\w+)*", r"\b(?:silver|gold|aiops)\.\w+_\w+"]
+        catalogs = sorted({LEGACY_CATALOG, get_settings().databricks_catalog})  # the name in the pages and the configured one
+        names = [r"\b(?:" + "|".join(re.escape(c) for c in catalogs) + r")(?:\.\w+)*", r"\b(?:silver|gold|aiops)\.\w+_\w+"]
         if short:
             names.append(r"\b(?:" + "|".join(re.escape(s) for s in short) + r")\b")
         self._tables = re.compile("|".join(names), re.I)

@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 def build_service(settings: Settings | None = None) -> ChatService:
     s = settings or get_settings()
     guardrails = load_from_settings(s)  # first: a missing or incomplete guardrail folder stops the start
-    deps = DataDeps(kb=Knowledge.load(), mcp=build_mcp_client(s), settings=s, cache=TTLCache(s.column_values_cache_seconds),
+    deps = DataDeps(kb=Knowledge.load(catalog=s.databricks_catalog), mcp=build_mcp_client(s), settings=s, cache=TTLCache(s.column_values_cache_seconds),
                     guardrails=guardrails)
     sinks = [JsonlFileSink(s.resolve_path(s.trace_dir) / "events.jsonl")]
     orch = Orchestrator(deps=deps, sql_llm=sql_model(s), response_llm=response_model(s), sinks=sinks)

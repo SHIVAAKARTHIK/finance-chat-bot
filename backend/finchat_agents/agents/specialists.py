@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..access.rbac import UserAccess
+from ..config import with_catalog
 from ..knowledge.loader import Knowledge
 from ..llm.types import ModelHandle
 from ..runtime.agent import Agent
@@ -22,7 +23,7 @@ NO_DATA_RULE = ("data_rule", "input_guard")
 
 @lru_cache(maxsize=None)
 def load_prompt(name: str) -> str:
-    text = (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8").strip()
+    text = with_catalog((PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")).strip()
     if name in NO_DATA_RULE:
         return text
     return f"{text}\n\n{load_prompt('data_rule')}"

@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 
 from ..access.rbac import AccessConfig
-from ..config import PACKAGE_DIR
+from ..config import PACKAGE_DIR, get_settings
 from ..knowledge.loader import KNOWLEDGE_DIR, Knowledge
 from ..knowledge.models import TablePage
 
@@ -112,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     try:
         access = AccessConfig(yaml.safe_load(args.rbac_file.read_text(encoding="utf-8")) or {})
-        kb = Knowledge.load(args.knowledge_dir, rbac_file=args.rbac_file, strict=False)
+        kb = Knowledge.load(args.knowledge_dir, rbac_file=args.rbac_file, strict=False,
+                            catalog=get_settings().databricks_catalog)
         lines = build_grants(kb.tables, access, load_group_roles(args.groups_file))
     except (GrantInputError, OSError, ValueError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -192,11 +192,14 @@ def get_settings() -> Settings:
     return Settings()
 
 
-# One catalog for the whole chat: DATABRICKS_CATALOG in backend/.env (table names are the same in every catalog).
+# One catalog for the whole chat: DATABRICKS_CATALOG in backend/.env. Different Databricks instances use different catalog
+# names; the table names are the same in every catalog. Knowledge pages, prompts and the summary queries are written with
+# LEGACY_CATALOG and are rewritten to the configured name whenever they are loaded (with_catalog).
 CATALOG = get_settings().databricks_catalog
-LEGACY_CATALOG = "lakehouse_mvpai"  # the name written in prompts and knowledge files; replaced when they are loaded
+LEGACY_CATALOG = "lakehouse_mvpai"
 
 
-def with_catalog(text: str) -> str:
-    """Prompt or knowledge text with the written catalog name replaced by the configured catalog."""
-    return text if CATALOG == LEGACY_CATALOG else text.replace(LEGACY_CATALOG, CATALOG)
+def with_catalog(text: str, catalog: str | None = None) -> str:
+    """Text written with the legacy catalog name, with the configured catalog (or the one given) in its place."""
+    name = catalog or get_settings().databricks_catalog
+    return text if name == LEGACY_CATALOG else text.replace(LEGACY_CATALOG, name)

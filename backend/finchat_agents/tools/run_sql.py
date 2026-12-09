@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ..access.rbac import UserAccess
+from ..config import get_settings
 from ..guardrails.audit import log_decision
 from ..guardrails.output_checks.filters import Scrubber
 from ..runtime.tools import GuardrailRefusal, RunContext, Tool, ToolContext, ToolError
@@ -140,7 +141,7 @@ def make_run_sql_tool(deps: DataDeps) -> Tool:
         name="run_sql",
         description=(
             "Run ONE read-only Databricks SQL query (SELECT or WITH ... SELECT) against catalog tables. "
-            "Use fully qualified names (lakehouse_mvpai.<schema>.<table>) and approved joins with the full key. "
+            "Use fully qualified names (" + get_settings().databricks_catalog + ".<schema>.<table>) and approved joins with the full key. "
             "Returns columns, up to 50 rows, row_count, notes and a result_id usable in calculate. "
             "Refusals and database errors come back as plain messages: read them, fix the SQL and retry."
         ),

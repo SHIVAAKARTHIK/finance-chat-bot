@@ -1,0 +1,52 @@
+"""The Databricks catalog comes from DATABRICKS_CATALOG: knowledge, prompts, summary queries and filters follow it."""
+from __future__ import annotations
+
+from finchat_agents.config import LEGACY_CATALOG, with_catalog
+from finchat_agents.knowledge.loader import Knowledge
+
+NEW = "lakehouse_other_env"
+
+
+def test_with_catalog_replaces_the_written_name_only_when_it_differs():
+    assert with_catalog(f"FROM {LEGACY_CATALOG}.gold.t", NEW) == f"FROM {NEW}.gold.t"
+    assert with_catalog(f"FROM {LEGACY_CATALOG}.gold.t", LEGACY_CATALOG) == f"FROM {LEGACY_CATALOG}.gold.t"
+
+
+def test_knowledge_follows_the_configured_catalog_everywhere():
+    kb = Knowledge.load(catalog=NEW)
+    assert all(p.meta.catalog == NEW for p in kb.tables.values())
+    assert all(p.meta.fqn.startswith(NEW + ".") for p in kb.tables.values())
+    blob = "\n".join([kb.rules, *(p.body for p in kb.tables.values()), *(e.sql for e in kb.examples if getattr(e, "sql", None))])
+    assert LEGACY_CATALOG not in blob
+    # untouched when no catalog is given
+    assert all(p.meta.catalog == LEGACY_CATALOG for p in Knowledge.load().tables.values())
+
+
+def test_prompts_and_summary_queries_follow_the_configured_catalog(monkeypatch):
+    from finchat_agents import config
+    from finchat_agents.agents.specialists import load_prompt
+    from finchat_agents.summary.facts import load_config
+
+    monkeypatch.setattr(config.get_settings(), "databricks_catalog", NEW)
+    load_prompt.cache_clear()
+    try:
+        assert LEGACY_CATALOG not in load_prompt("fast_sql") and NEW in load_prompt("fast_sql")
+    finally:
+        load_prompt.cache_clear()
+    cfg = load_config(config.get_settings().resolve_path("config/summary_metrics.yaml"), NEW)
+    assert LEGACY_CATALOG not in "".join(m.sql for m in cfg.metrics) and NEW in "".join(m.sql for m in cfg.metrics)
+
+
+def test_a_query_on_the_configured_catalog_passes_the_guard_and_the_old_name_does_not():
+    import pytest
+
+    from finchat_agents.tools.sql_guard import GuardError, guard_sql
+
+    from .test_data_tools import ALL
+
+    kb = Knowledge.load(catalog=NEW)
+    page = kb.tables["silver.adra_account_facts"]
+    col = next(c.name for c in page.columns if c.type.upper().startswith("STRING"))
+    guard_sql(f"SELECT {col} FROM {page.meta.fqn}", kb, ALL, 100)
+    with pytest.raises(GuardError):
+        guard_sql(f"SELECT {col} FROM {page.meta.fqn.replace(NEW, LEGACY_CATALOG)}", kb, ALL, 100)

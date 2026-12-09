@@ -17,9 +17,9 @@ import yaml
 from pydantic import ValidationError
 from sqlglot import exp
 
-from ..config import PACKAGE_DIR
+from ..config import PACKAGE_DIR, with_catalog
 from . import concept_map
-from .models import Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, TablePage
+from .models import DEFAULT_CATALOG, Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, TablePage
 from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, parse_page, parse_values,
                    without_sample_data)
 from .search import BM25Index, tokenize
@@ -55,9 +55,17 @@ def load_domains(rbac_file: Path | None) -> dict[str, str]:
     return {str(k): str(v) for k, v in (data.get("domains") or {}).items()}
 
 
-def _load_page(path: Path) -> TablePage:
-    doc = parse_page(path.read_text(encoding="utf-8"))
+def _text(path: Path, catalog: str | None) -> str:
+    """A knowledge file; the catalog name it was written with is replaced by the configured catalog when one is given."""
+    text = path.read_text(encoding="utf-8")
+    return with_catalog(text, catalog) if catalog else text
+
+
+def _load_page(path: Path, catalog: str | None = None) -> TablePage:
+    doc = parse_page(_text(path, catalog))
     meta = TableMeta.model_validate(doc.front)
+    if catalog and meta.catalog == DEFAULT_CATALOG:
+        meta.catalog = catalog
     cols_section = doc.section("Columns")
     values_section = doc.section("Values")
     values = parse_values(values_section.content) if values_section else {}
@@ -67,7 +75,7 @@ def _load_page(path: Path) -> TablePage:
                values=[v for v, _ in values.get(c["name"], []) if not is_sample_amount_or_date(c["name"], c["type"], v)])
         for c in (parse_columns(cols_section.content) if cols_section else [])
     ]
-    body = path.read_text(encoding="utf-8").split("\n---", 2)[-1].lstrip("-\n")
+    body = _text(path, catalog).split("\n---", 2)[-1].lstrip("-\n")
     body = without_sample_data(body, {c.name: c.type for c in columns})  # agents read live data, not old samples
     return TablePage(meta=meta, columns=columns, body=body.strip(), path=str(path))
 
@@ -159,13 +167,16 @@ class Knowledge:
     # ------------------------------------------------------------ loading
 
     @classmethod
-    def load(cls, root: Path | str = KNOWLEDGE_DIR, *, rbac_file: Path | None = None, strict: bool = True) -> "Knowledge":
+    def load(cls, root: Path | str = KNOWLEDGE_DIR, *, rbac_file: Path | None = None, strict: bool = True,
+             catalog: str | None = None) -> "Knowledge":
+        """`catalog`: the Databricks catalog of this environment (DATABRICKS_CATALOG). The pages are written with one catalog
+        name; it is replaced by this one everywhere they are read. None keeps the pages as written."""
         root = Path(root)
         problems: list[str] = []
         tables: dict[str, TablePage] = {}
         for path in sorted((root / "tables").glob("*.md")):
             try:
-                page = _load_page(path)
+                page = _load_page(path, catalog)
             except (PageFormatError, ValidationError, yaml.YAMLError) as exc:
                 problems.append(f"{path.name}: {exc}")
                 continue
@@ -175,7 +186,7 @@ class Knowledge:
 
         joins = []
         for fname in ("joins.yaml", "joins_proposed.yaml"):  # proposals are never used by get_join_path
-            data = yaml.safe_load((root / fname).read_text(encoding="utf-8")) if (root / fname).exists() else {}
+            data = yaml.safe_load(_text(root / fname, catalog)) if (root / fname).exists() else {}
             for j in (data or {}).get("joins", []):
                 try:
                     join = Join.model_validate(j)
@@ -187,9 +198,9 @@ class Knowledge:
                     continue
                 joins.append(join)
 
-        glossary = parse_glossary((root / "glossary.md").read_text(encoding="utf-8")) if (root / "glossary.md").exists() else []
-        rules = (root / "rules.md").read_text(encoding="utf-8") if (root / "rules.md").exists() else ""
-        ex_data = yaml.safe_load((root / "examples.yaml").read_text(encoding="utf-8")) if (root / "examples.yaml").exists() else {}
+        glossary = parse_glossary(_text(root / "glossary.md", catalog)) if (root / "glossary.md").exists() else []
+        rules = _text(root / "rules.md", catalog) if (root / "rules.md").exists() else ""
+        ex_data = yaml.safe_load(_text(root / "examples.yaml", catalog)) if (root / "examples.yaml").exists() else {}
         examples = []
         for e in (ex_data or {}).get("examples", []):
             try:
@@ -197,7 +208,7 @@ class Knowledge:
             except ValidationError as exc:
                 problems.append(f"examples.yaml {e.get('id')}: {exc}")
 
-        notes = {p.stem: p.read_text(encoding="utf-8").strip() for p in sorted((root / "domains").glob("*.md"))}
+        notes = {p.stem: _text(p, catalog).strip() for p in sorted((root / "domains").glob("*.md"))}
 
         concepts, concept_problems = concept_map.load_concepts(root / "concepts")
         problems += concept_problems

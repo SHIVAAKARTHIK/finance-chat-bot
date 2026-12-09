@@ -17,6 +17,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 from ..access.rbac import UserAccess
+from ..config import with_catalog
 from ..runtime.tools import ToolError
 from ..tools.deps import DataDeps
 from ..tools.run_sql import execute_guarded
@@ -60,8 +61,10 @@ class SummaryConfig(BaseModel):
         return list(dict.fromkeys(m.domain for m in self.metrics))
 
 
-def load_config(path: Path | str) -> SummaryConfig:
-    cfg = SummaryConfig.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+def load_config(path: Path | str, catalog: str | None = None) -> SummaryConfig:
+    """`catalog`: this environment's Databricks catalog; the queries are written with one name and rewritten to it."""
+    text = Path(path).read_text(encoding="utf-8")
+    cfg = SummaryConfig.model_validate(yaml.safe_load(with_catalog(text, catalog) if catalog else text))
     missing = [m.id for m in cfg.metrics if m.periods not in cfg.period_sets]
     if missing:
         raise ValueError(f"metrics refer to unknown period sets: {missing}")
