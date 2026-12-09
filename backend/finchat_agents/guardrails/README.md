@@ -6,6 +6,7 @@ By default the app reads its guardrail content from this folder (`GUARDRAILS_DIR
 |---|---|
 | `packs/` | **You add it:** the company guardrails repository's `packs/` folder, unchanged |
 | `guardrail.yaml` | **You add it:** your project's values file from that repository, renamed |
+| `guardrail.yaml.example` | In the code: the shape of that file with generic wording; `{INDUSTRIES}` in a value follows `ALLOWED_INDUSTRIES` |
 | `overrides/` | In the code: finance versions that replace the company packs with the same `id` |
 | `application_notes.md` | In the code: notes about this application, added after the packs |
 
