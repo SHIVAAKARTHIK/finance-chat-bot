@@ -127,7 +127,7 @@ async def test_the_marker_is_caught_without_company_guardrails(kb):
     sql_p, resp_p = FakeProvider([fake.tool_calls([route("general", "What medicine for a headache?")])]), FakeProvider([fake.text(OUT_OF_SCOPE_MARKER)])
     orch = Orchestrator(deps=deps, sql_llm=ModelHandle(sql_p, "claude-fake"), response_llm=ModelHandle(resp_p, "oss-fake"))
     env = await orch.answer("What medicine should I take for a headache?", ALL)
-    assert env.status == "declined" and env.answer == DEFAULT_OUT_OF_SCOPE and server.queries == []
+    assert env.status == "declined" and env.answer == DEFAULT_OUT_OF_SCOPE.replace("{INDUSTRIES}", "finance") and server.queries == []
 
 
 def test_the_prompts_restrict_scope_and_forbid_disclosure():
@@ -184,3 +184,17 @@ async def test_the_chosen_industries_reach_every_scope_prompt(kb, folder):
     orch = Orchestrator(deps=deps, sql_llm=p, response_llm=p, guard_llm=p)
     for text in (orch.supervisor.system_prompt, orch.knowledge_agent.system_prompt, orch.guard_system):
         assert "finance, insurance and logistics" in text and "{INDUSTRIES}" not in text
+
+
+def test_out_of_scope_reply_follows_allowed_industries(tmp_path):
+    from finchat_agents.guardrails.loader import Guardrails
+    from finchat_agents.guardrails.replies import out_of_scope_reply
+
+    g = Guardrails([], {"OUT_OF_SCOPE_MESSAGE": "I can only help with {INDUSTRIES} questions."})
+    assert out_of_scope_reply(g) == "I can only help with finance questions."
+    g.set_industries("finance and insurance")
+    assert out_of_scope_reply(g) == "I can only help with finance and insurance questions."
+    # no company message: the built-in one follows the setting too
+    bare = Guardrails([], {})
+    bare.set_industries("insurance")
+    assert out_of_scope_reply(bare) == "I can only help with insurance questions."

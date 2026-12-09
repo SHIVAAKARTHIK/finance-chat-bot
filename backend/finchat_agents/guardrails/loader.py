@@ -92,7 +92,13 @@ class Guardrails:
         self.lists = {k: [str(i).strip() for i in v] for k, v in (lists or {}).items() if v}
         self.notes = notes.strip()
         self.content_filter: Any = None  # optional Bedrock Guardrail (bedrock.BedrockContentFilter)
+        self.industries = "finance"  # ALLOWED_INDUSTRIES as a phrase; fills {INDUSTRIES} in replies and packs
         self.packs = sorted(packs, key=lambda p: (p.order, p.id))
+        self._rendered = {p.id: self._render(p) for p in self.packs}
+
+    def set_industries(self, text: str) -> None:
+        """Use the industries from ALLOWED_INDUSTRIES wherever {INDUSTRIES} appears in a value, reply or pack."""
+        self.industries = text or "finance"
         self._rendered = {p.id: self._render(p) for p in self.packs}
 
     # ------------------------------------------------------------ loading
@@ -151,7 +157,9 @@ class Guardrails:
             if name in self.lists:
                 return "\n".join(f"- {item}" for item in self.lists[name])
             if name in self.values:
-                return self.values[name]
+                return self.values[name].replace("{INDUSTRIES}", self.industries)
+            if name == "INDUSTRIES":
+                return self.industries
             raise GuardrailError(f"pack '{pack.id}' uses {{{name}}}, which has no value in {CONFIG_FILE}")
 
         return PLACEHOLDER.sub(fill, pack.body)
@@ -166,7 +174,7 @@ class Guardrails:
         return pack_id in self._rendered
 
     def value(self, name: str, default: str = "") -> str:
-        return self.values.get(name) or default
+        return (self.values.get(name) or default).replace("{INDUSTRIES}", self.industries)
 
     def packs_for(self, audience: str) -> list[str]:
         wanted = AUDIENCE.get(audience, ())
@@ -194,6 +202,7 @@ def load_from_settings(settings: Any) -> Guardrails | None:
         log.warning("GUARDRAILS_ENABLED=false: company guardrails are NOT applied")
         return None
     guardrails = Guardrails.load(settings.resolve_path(settings.guardrails_dir))
+    guardrails.set_industries(settings.industries_text)
     if settings.bedrock_guardrail_id:
         if not settings.bedrock_guardrail_version:
             raise GuardrailError("BEDROCK_GUARDRAIL_ID is set: also set BEDROCK_GUARDRAIL_VERSION (a number, or DRAFT)")
