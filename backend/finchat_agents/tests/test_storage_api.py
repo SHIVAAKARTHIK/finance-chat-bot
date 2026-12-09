@@ -204,7 +204,7 @@ def make_service(kb, executor=None, sql_script=None, resp_script=None):
     # these tests call /v3 directly with a user id in the request (the local-testing setting)
     orch, sql_p, resp_p, server, sink = make_orch(kb, sql_script or s, resp_script or r, allow_request_identity=True)
     store = AiopsStore(executor) if executor is not None else None
-    return ChatService(orch, ACCESS, store=store, writer=BackgroundWriter() if store else None), sql_p
+    return ChatService(orch, ACCESS, store=store, writer=BackgroundWriter(retry_delay=0) if store else None), sql_p
 
 
 async def test_chat_writes_conversation_message_and_events(kb):
@@ -428,3 +428,41 @@ async def test_context_is_loaded_without_reading_user_memory(kb):
     await service.writer.flush()
     final = ex.merges("finance_chat_messages")[-1][1]
     assert final["r0_total_latency_ms"] >= 0  # agent time plus context loading
+
+
+async def test_a_failed_write_is_retried_in_the_background_and_in_order():
+    calls: list[str] = []
+    flaky = {"n": 0}
+
+    async def first():
+        flaky["n"] += 1
+        if flaky["n"] < 3:
+            raise RuntimeError("temporarily unavailable")
+        calls.append("first")
+
+    async def second():
+        calls.append("second")
+
+    async def never():
+        raise RuntimeError("down")
+
+    w = BackgroundWriter(attempts=4, retry_delay=0)
+    w.submit("first", first)
+    w.submit("second", second)
+    w.submit("never", never)
+    await w.flush()
+    assert calls == ["first", "second"] and flaky["n"] == 3
+    assert len(w.failures) == 1 and w.failures[0].startswith("never:")
+
+
+async def test_retries_do_not_delay_the_submitter():
+    import time
+
+    async def never():
+        raise RuntimeError("down")
+
+    w = BackgroundWriter(attempts=3, retry_delay=5)
+    t0 = time.perf_counter()
+    w.submit("never", never)
+    assert time.perf_counter() - t0 < 0.05
+    w._task.cancel()

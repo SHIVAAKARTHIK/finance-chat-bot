@@ -11,7 +11,10 @@ Job = Callable[[], Awaitable[None]]
 
 
 class BackgroundWriter:
-    def __init__(self, *, max_queue: int = 10_000):
+    def __init__(self, *, max_queue: int = 10_000, attempts: int = 4, retry_delay: float = 0.5):
+        # Writes are upserts, so repeating one is safe. Retries happen here in the background, never on the answer path.
+        self._attempts = max(1, attempts)
+        self._retry_delay = retry_delay
         self._queue: asyncio.Queue[tuple[str, Job]] = asyncio.Queue(maxsize=max_queue)
         self._task: asyncio.Task | None = None
         self.failures: list[str] = []  # last errors, for health checks and tests
@@ -33,12 +36,24 @@ class BackgroundWriter:
         while True:
             name, job = await self._queue.get()
             try:
-                await job()
-            except Exception as exc:  # storage problems must not affect answers
-                log.exception("aiops write %s failed", name)
-                self._remember(f"{name}: {type(exc).__name__}: {str(exc)[:300]}")
+                await self._attempt(name, job)
             finally:
                 self._queue.task_done()
+
+    async def _attempt(self, name: str, job: Job) -> None:
+        for attempt in range(1, self._attempts + 1):
+            try:
+                await job()
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # storage problems must not affect answers
+                if attempt == self._attempts:
+                    log.exception("aiops write %s failed after %d attempts", name, attempt)
+                    self._remember(f"{name}: {type(exc).__name__}: {str(exc)[:300]}")
+                    return
+                log.warning("aiops write %s failed (attempt %d of %d): %s", name, attempt, self._attempts, str(exc)[:200])
+                await asyncio.sleep(self._retry_delay * 2 ** (attempt - 1))
 
     def _remember(self, msg: str) -> None:
         self.failures.append(msg)
