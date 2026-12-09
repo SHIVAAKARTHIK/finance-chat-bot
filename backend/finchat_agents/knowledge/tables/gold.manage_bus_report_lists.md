@@ -2,7 +2,7 @@
 name: manage_bus_report_lists
 schema: gold
 layer: gold
-domain: null
+domain: gl
 type: table
 status: active
 purpose: Catalog of management; control and financial reports with owners and links.

@@ -230,7 +230,7 @@ SEARCH_CASES = [
 @pytest.mark.parametrize("question,table", SEARCH_CASES, ids=[t for _, t in SEARCH_CASES])
 def test_search_finds_table_in_top_3(kb, question, table):
     hits = [h.table for h in kb.search_tables(question, k=3)]
-    assert f"silver.{table}" in hits, hits
+    assert f"silver.{table}" in hits or f"gold.vw_{table}" in hits, hits  # gold first: its gold view counts
 
 
 GOLD_CASES = [
@@ -278,7 +278,8 @@ def test_broken_and_domainless_tables_are_excluded(kb):
 def test_search_respects_domains_and_status(kb):
     hits = kb.search_tables("fynapse journal lines", domains=["recon"])
     assert all(h.domain == "recon" for h in hits)
-    assert kb.search_tables("fynapse journal lines", domains=["*"])[0].table == "silver.fact_fynapse_slr_journals"
+    top = [h.table for h in kb.search_tables("fynapse journal lines", domains=["*"], k=3)]
+    assert top[0] == "gold.vw_fact_fynapse_slr_journals" and "silver.fact_fynapse_slr_journals" in top  # gold first
     assert kb.search_tables("fixed assets", domains=["ar"]) == []
 
 

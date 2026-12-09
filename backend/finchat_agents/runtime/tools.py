@@ -96,6 +96,13 @@ class GuardrailRefusal(ToolError):
     """A data guardrail refused (read-only, allowed tables, business area, personal data, no access): audited."""
 
 
+class PersonalDataRefusal(GuardrailRefusal):
+    """The question needs personal data (names, emails of people) that the user's role may not see."""
+
+
+PII_REFUSED_KEY = "personal_data_refused"  # RunContext.extras: True once a query was refused for personal data
+
+
 ToolHandler = Callable[[dict[str, Any], ToolContext], Awaitable[Any]]
 
 

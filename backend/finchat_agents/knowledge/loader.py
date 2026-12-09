@@ -24,6 +24,7 @@ from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, par
                    without_sample_data)
 from .search import BM25Index, tokenize
 
+GOLD_BOOST = 1.3  # within one business area, gold ranks above silver unless the silver table matches clearly better
 KNOWLEDGE_DIR = Path(__file__).resolve().parent
 DEFAULT_RBAC = PACKAGE_DIR / "config" / "rbac.v3.yaml"
 
@@ -320,12 +321,23 @@ class Knowledge:
         }
 
     def search_tables(self, query: str, k: int = 5, domains: list[str] | None = None) -> list[SearchHit]:
-        hits = self.index.search(query, k=k, allowed=self.searchable(domains))
+        """Best tables for the words, gold first within a business area: gold views carry the business logic (signs,
+        statuses, hierarchies), so a gold table that matches nearly as well as a silver table of the same area
+        (within GOLD_BOOST) is ranked just above it. Other areas keep their order."""
+        hits = self.index.search(query, k=k * 2, allowed=self.searchable(domains))
+        metas = [(tid, score, self.tables[tid].meta) for tid, score in hits]
+        best_silver: dict[str | None, float] = {}
+        for _, score, m in metas:
+            if m.layer == "silver":
+                best_silver[m.domain] = max(best_silver.get(m.domain, 0.0), score)
         out = []
-        for tid, score in hits:
-            m = self.tables[tid].meta
-            out.append(SearchHit(table=tid, fqn=m.fqn, score=round(score, 3), domain=m.domain, layer=m.layer, purpose=m.purpose))
-        return out
+        for tid, score, m in metas:
+            top = best_silver.get(m.domain)
+            key = top + 1e-6 if m.layer == "gold" and top is not None and score < top <= score * GOLD_BOOST else score
+            out.append((key, SearchHit(table=tid, fqn=m.fqn, score=round(score, 3), domain=m.domain, layer=m.layer,
+                                       purpose=m.purpose)))
+        out.sort(key=lambda kh: -kh[0])  # stable: equal scores keep the search order
+        return [h for _, h in out[:k]]
 
     def join_path(self, a: str, b: str) -> list[Join] | None:
         """Shortest chain of approved joins between two tables (either direction); None if not connected."""

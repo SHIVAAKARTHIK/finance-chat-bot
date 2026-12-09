@@ -2,7 +2,7 @@
 name: access_screen_fact_employee_access
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Shows which access type each employee holds on which legal entity.

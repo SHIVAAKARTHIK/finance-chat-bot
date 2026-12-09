@@ -25,14 +25,15 @@ from ..guardrails.audit import log_decision
 from ..guardrails.input_checks.intent import Verdict, check_input
 from ..guardrails.output_checks.answer import check_output
 from ..guardrails.output_checks.filters import Scrubber
-from ..guardrails.replies import OUT_OF_SCOPE_MARKER, out_of_scope_reply, refusal_message
+from ..guardrails.replies import (OUT_OF_SCOPE_MARKER, PERSONAL_DATA_NOTICE, PERSONAL_DATA_TEXT, out_of_scope_reply,
+                                  refusal_message)
 from ..knowledge.loader import Knowledge
 from ..llm.factory import is_claude
 from ..llm.types import LLMError, Message, ModelHandle
 from ..runtime.agent import AgentResult
 from ..runtime.llm_call import traced_complete
 from ..runtime.size_guard import RequestTooLarge
-from ..runtime.tools import Budget, RunContext
+from ..runtime.tools import PII_REFUSED_KEY, Budget, RunContext
 from ..tools import DataDeps, build_data_tools
 from ..tools.run_sql import FAILED_KEY, RESULTS_KEY
 from ..tracing.databricks import traced_question
@@ -241,6 +242,19 @@ def _refuse(env: AnswerEnvelope, verdict: Verdict) -> None:
 ANSWER_CACHE_KEY = "answer_cache_key"
 
 
+def _personal_data_outcome(env: AnswerEnvelope, ctx: RunContext) -> None:
+    """A query was refused because it needs personal data the role may not see: say so plainly instead of "no data".
+    With no result at all the reply is the fixed one; with other results the answer stays and gets a notice."""
+    if not ctx.extras.get(PII_REFUSED_KEY) or env.status in ("declined", "clarification"):
+        return
+    if ctx.extras.get(RESULTS_KEY):
+        if PERSONAL_DATA_NOTICE not in env.notices:
+            env.notices.append(PERSONAL_DATA_NOTICE)
+        return
+    env.status, env.answer, env.how_calculated = "declined", PERSONAL_DATA_TEXT, ""
+    env.tables, env.suggestions, env.debug.mode = [], [], "declined"
+
+
 def _restore(env: AnswerEnvelope, ctx: RunContext, hit: dict[str, Any]) -> None:
     """Fill the answer from a kept one. The query results go back into the run, so the stored SQL, tables and filters follow."""
     env.status = "answered"
@@ -336,6 +350,7 @@ class Orchestrator:
             env.status, env.answer = "failed", "Sorry, something went wrong while answering. Please try again."
             env.debug.mode, env.debug.error = "failed", f"{type(exc).__name__}: {str(exc)[:300]}"
             await tracer.emit("error", agent="orchestrator", status="error", payload={"error": env.debug.error})
+        _personal_data_outcome(env, ctx)
         tidy_envelope(env)  # leaked tool markup out, answers as bullet points (in code, whatever the model wrote)
         if self.guardrails is not None:
             await check_output(env, self.guardrails, self.scrubber, ctx)

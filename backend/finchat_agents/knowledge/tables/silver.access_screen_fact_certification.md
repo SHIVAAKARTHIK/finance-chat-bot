@@ -2,7 +2,7 @@
 name: access_screen_fact_certification
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Monthly certification by a manager that their reportees' access was reviewed.

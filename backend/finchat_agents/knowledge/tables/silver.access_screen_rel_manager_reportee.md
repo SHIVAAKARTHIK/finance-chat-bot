@@ -2,7 +2,7 @@
 name: access_screen_rel_manager_reportee
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Maps each manager to their reportees for access certification.

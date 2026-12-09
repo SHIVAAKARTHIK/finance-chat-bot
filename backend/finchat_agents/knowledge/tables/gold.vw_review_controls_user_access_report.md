@@ -2,7 +2,7 @@
 name: vw_review_controls_user_access_report
 schema: gold
 layer: gold
-domain: null
+domain: controls
 type: view
 status: active
 purpose: Summarizes each user's role and areas they can access or change.

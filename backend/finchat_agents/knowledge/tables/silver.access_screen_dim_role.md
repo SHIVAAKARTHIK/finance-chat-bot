@@ -2,7 +2,7 @@
 name: access_screen_dim_role
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Access types (roles) available per application in the access review.

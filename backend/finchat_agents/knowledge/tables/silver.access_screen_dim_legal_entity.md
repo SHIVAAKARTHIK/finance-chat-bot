@@ -2,7 +2,7 @@
 name: access_screen_dim_legal_entity
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Master list of legal entities used in the access review.

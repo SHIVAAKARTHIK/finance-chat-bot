@@ -24,12 +24,12 @@ Also called: accounts payable, payables, vendor invoice, ap invoice, invoices pa
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| State | outstanding invoices | Not paid. | `STATUS <> 'Paid'` |
+| State | outstanding invoices | Not paid. One invoice can have several rows: an earlier row (for example MATCHED) stays in the table after its Paid row is added. So decide per company and invoice: an invoice is outstanding only when none of its rows is Paid (GROUP BY LEGAL_ENTITY, INVOICE HAVING MAX(CASE WHEN STATUS = 'Paid' THEN 1 ELSE 0 END) = 0). This row condition alone counts settled invoices as open. | `STATUS <> 'Paid'` |
 | State | paid invoices | Paid. | `STATUS = 'Paid'` |
 | State | invoices pending approval | Waiting for approval. | `STATUS = 'Pending Approval'` |
 | State | invoices ready for payment | Approved and posted, with an open vendor transaction. | `STATUS = 'Ready For Payment'` |
 | Measure | payable amount | Invoice amount. It is a net line amount for header invoices and a credit amount for journal invoices. | `SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))` |
-| Measure | number of supplier invoices | One row per invoice source record. | `COUNT(*)` |
+| Measure | number of supplier invoices | Distinct invoices. The table has one row per invoice source record and status step, so never count rows. | `COUNT(DISTINCT LEGAL_ENTITY, INVOICE)` |
 | Field | supplier | The supplier's name. | `SUPPLIER` |
 | Field | invoice ageing | Days since the invoice date, not days overdue. | `AGE`, `INVOICE_DATE` |
 | Field | invoice due date | Text timestamp: cast the first ten characters to a date. | `DUE_DATE` |

@@ -2,7 +2,7 @@
 name: vw_audit_soc_report
 schema: gold
 layer: gold
-domain: null
+domain: audit
 type: view
 status: active
 purpose: Summarizes the SOC 1 report; coverage period; opinion and exceptions.

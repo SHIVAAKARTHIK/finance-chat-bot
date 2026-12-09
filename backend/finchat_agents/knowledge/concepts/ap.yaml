@@ -8,8 +8,12 @@ concepts:
     synonyms: [accounts payable, payables, vendor invoice, ap invoice, invoices payable]
     states:
       - name: outstanding invoices
-        synonyms: [unpaid invoices, outstanding payables, open payables, outstanding ap]
-        means: Not paid.
+        synonyms: [unpaid invoices, outstanding payables, open payables, outstanding ap, open invoices]
+        means: >-
+          Not paid. One invoice can have several rows: an earlier row (for example MATCHED) stays in the table after its
+          Paid row is added. So decide per company and invoice: an invoice is outstanding only when none of its rows is
+          Paid (GROUP BY LEGAL_ENTITY, INVOICE HAVING MAX(CASE WHEN STATUS = 'Paid' THEN 1 ELSE 0 END) = 0). This row
+          condition alone counts settled invoices as open.
         condition: STATUS <> 'Paid'
       - name: paid invoices
         synonyms: [invoices paid]
@@ -30,8 +34,8 @@ concepts:
         expression: SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))
       - name: number of supplier invoices
         synonyms: [invoice count, how many invoices]
-        means: One row per invoice source record.
-        expression: COUNT(*)
+        means: Distinct invoices. The table has one row per invoice source record and status step, so never count rows.
+        expression: COUNT(DISTINCT LEGAL_ENTITY, INVOICE)
     fields:
       - {name: supplier, synonyms: [vendor name, by vendor, by supplier], means: "The supplier's name.", columns: [SUPPLIER]}
       - {name: invoice ageing, synonyms: [ap aging, ap ageing, aging bucket], means: "Days since the invoice date, not days overdue.", columns: [AGE, INVOICE_DATE]}

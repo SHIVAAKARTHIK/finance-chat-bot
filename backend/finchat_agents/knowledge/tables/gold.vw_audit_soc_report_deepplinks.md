@@ -2,7 +2,7 @@
 name: vw_audit_soc_report_deepplinks
 schema: gold
 layer: gold
-domain: null
+domain: audit
 type: view
 status: active
 purpose: Provides links to the SOC 1 report and bridge letter.

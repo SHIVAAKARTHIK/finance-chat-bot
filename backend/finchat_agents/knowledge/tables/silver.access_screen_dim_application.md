@@ -2,7 +2,7 @@
 name: access_screen_dim_application
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Lists the applications (D365; Fynapse; Power BI; UI) covered by the user access review.

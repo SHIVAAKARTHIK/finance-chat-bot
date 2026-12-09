@@ -2,7 +2,7 @@
 name: access_screen_fact_certification_line
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Links each manager certification to the access rows it covered.

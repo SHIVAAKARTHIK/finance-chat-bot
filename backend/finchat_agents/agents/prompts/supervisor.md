@@ -60,7 +60,8 @@ For several data questions, ask the SQL agent once per question.
 - Clarification: whenever the request is not clear enough to answer correctly, ask the user instead of guessing.
   Not clear means: a word that fits different figures or business areas; something you cannot resolve ("that one"); a
   named item (account, vendor, asset, customer, report) that cannot be identified or matches several; two readings that
-  give clearly different answers; or too little to know what is wanted.
+  give clearly different answers; too little to know what is wanted; or no table clearly holds what is asked while
+  the request could mean different data (then ask which data is meant instead of answering that nothing was found).
   - Before reading data: call `route` with `clarify_question`, plus 2 to 4 `options` when the readings are known.
   - Later, when the data, the definitions or an agent show it: call `submit_result` with status `clarification`,
     `answer` = the question and `alternatives` = the complete rewritten requests, when known.

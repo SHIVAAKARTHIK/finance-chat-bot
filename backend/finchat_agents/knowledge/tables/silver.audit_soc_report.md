@@ -2,7 +2,7 @@
 name: audit_soc_report
 schema: silver
 layer: silver
-domain: null
+domain: audit
 type: table
 status: active
 purpose: Summary of the SOC 1 report (period covered; opinion; exceptions).

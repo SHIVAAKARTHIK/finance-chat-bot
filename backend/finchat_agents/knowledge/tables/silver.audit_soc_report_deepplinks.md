@@ -2,7 +2,7 @@
 name: audit_soc_report_deepplinks
 schema: silver
 layer: silver
-domain: null
+domain: audit
 type: table
 status: active
 purpose: Links to download the SOC 1 report and request the bridge letter.

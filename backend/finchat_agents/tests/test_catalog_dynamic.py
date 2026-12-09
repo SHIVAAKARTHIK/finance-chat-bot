@@ -59,3 +59,17 @@ def test_examples_can_be_switched_off():
     off = Knowledge.load(examples=False)
     assert off.examples == [] and off.similar_examples("reconciliation status of an account") == []
     assert Knowledge.load().examples  # still loadable when switched on
+
+
+def test_search_ranks_gold_before_a_similar_silver_table_of_the_same_area():
+    from finchat_agents.knowledge.loader import GOLD_BOOST
+
+    kb = Knowledge.load()
+    q = "fynapse journal lines"
+    raw = dict(kb.index.search(q, k=40, allowed=kb.searchable(None)))
+    hits = kb.search_tables(q, k=10)
+    for gold in (h for h in hits if h.layer == "gold"):
+        for silver in (h for h in hits if h.layer == "silver" and h.domain == gold.domain):
+            if raw[silver.table] <= raw[gold.table] * GOLD_BOOST:
+                assert hits.index(gold) < hits.index(silver), (gold.table, silver.table)
+    assert hits[0].layer == "gold"

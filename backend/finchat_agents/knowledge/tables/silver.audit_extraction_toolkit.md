@@ -2,7 +2,7 @@
 name: audit_extraction_toolkit
 schema: silver
 layer: silver
-domain: null
+domain: audit
 type: table
 status: active
 purpose: List of audit data extracts with source system; format and download link.

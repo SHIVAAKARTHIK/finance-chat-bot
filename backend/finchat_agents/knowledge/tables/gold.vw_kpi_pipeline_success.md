@@ -2,7 +2,7 @@
 name: vw_kpi_pipeline_success
 schema: gold
 layer: gold
-domain: null
+domain: ops
 type: view
 status: active
 purpose: Summarizes successful pipeline runs as a success rate by source system.

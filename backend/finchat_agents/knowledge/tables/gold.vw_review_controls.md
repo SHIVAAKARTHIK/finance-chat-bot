@@ -2,7 +2,7 @@
 name: vw_review_controls
 schema: gold
 layer: gold
-domain: null
+domain: controls
 type: view
 status: active
 purpose: Lists review controls; owners and links to control evidence.

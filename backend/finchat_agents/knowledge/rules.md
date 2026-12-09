@@ -5,7 +5,11 @@ These rules apply to every query. Table pages add table-specific notes.
 ## Writing SQL
 - One read-only statement: a single SELECT or WITH ... SELECT. Databricks SQL dialect.
 - Always use fully qualified names: `__CATALOG__.<schema>.<table>`. Only tables from the catalog.
-- Prefer gold tables over silver when both hold the answer; use silver when gold does not have it.
+- Gold first. Use a gold table whenever one has the measure, the level of detail and the filters the question needs:
+  gold views already apply the business logic (signs, statuses, hierarchies, entity limits).
+- Use silver only for what gold does not cover: raw transaction detail, master data, history, exchange rates, purchase
+  orders. Never rebuild a metric from silver that a gold table already provides.
+- If neither a gold nor a silver table clearly answers the question, ask the user which data they mean; do not guess.
 - Join only through approved joins (`get_join_path`), always with the FULL composite key. A partial key multiplies rows.
 - Select only the columns you need. Add ORDER BY for "top", "largest", "oldest"; LIMIT for top-N.
 - Some tables store every column as STRING (see the page): cast numbers with `TRY_CAST(x AS DECIMAL(38,2))` or

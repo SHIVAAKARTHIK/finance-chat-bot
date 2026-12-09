@@ -13,6 +13,9 @@ DEFAULT_SUPPORT = ("It sounds like something difficult may be going on, and you 
                    "danger, contact your local emergency number now.")
 COULD_NOT_ANSWER_TEXT = ("I couldn't find approved information to answer that. Try naming the entity, period or business "
                          "area you mean.")
+PERSONAL_DATA_TEXT = ("This question needs personal data, such as the names or email addresses of people, which I can't "
+                      "show for your role. I can give totals or counts that do not identify anyone.")
+PERSONAL_DATA_NOTICE = "Part of this question needs personal data, which is not shown for your role."
 UNAVAILABLE_TEXT = "The assistant is not available right now. Please try again in a moment."
 
 # refusal kind -> (company pack that must be enabled, or None = always on; value holding the reply; default reply)

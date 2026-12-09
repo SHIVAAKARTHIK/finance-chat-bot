@@ -39,6 +39,10 @@ class GuardError(Exception):
     """Refusal with a fixable message."""
 
 
+class PiiRefusal(GuardError):
+    """Refused because the query would filter, group, sort or join by personal data, or reads it uncheckably."""
+
+
 @dataclass
 class GuardedQuery:
     sql: str  # what will run (LIMIT applied)
@@ -293,7 +297,7 @@ def pii_masks(root: exp.Query, pages: list[TablePage]) -> set[str]:
                         continue
                     anc = col.find_ancestor(exp.Where, exp.Group, exp.Order, exp.Having, exp.Join, exp.Window, exp.Select)
                     if not isinstance(anc, exp.Select):
-                        raise GuardError(
+                        raise PiiRefusal(
                             f"Column {col.name.upper()} holds personal data; your role may not filter, group, sort or join "
                             "by it. Remove it from WHERE / GROUP BY / ORDER BY / JOIN, or answer by team or role instead."
                         )
@@ -312,7 +316,7 @@ def pii_masks(root: exp.Query, pages: list[TablePage]) -> set[str]:
         raise
     except Exception as exc:  # cannot prove where personal data flows: refuse rather than leak
         cols = ", ".join(sorted(n.upper() for n in pii_names))
-        raise GuardError(
+        raise PiiRefusal(
             f"This query reads personal-data columns ({cols}) in a way that cannot be checked. "
             "Leave them out, or select them directly from the table."
         ) from exc

@@ -2,7 +2,7 @@
 name: access_screen_dim_employee
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: People (managers and reportees) in the access review with department; history kept by effective dates.

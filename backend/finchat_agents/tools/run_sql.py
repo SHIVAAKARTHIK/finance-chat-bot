@@ -9,12 +9,13 @@ from ..access.rbac import UserAccess
 from ..config import get_settings
 from ..guardrails.audit import log_decision
 from ..guardrails.output_checks.filters import Scrubber
-from ..runtime.tools import GuardrailRefusal, RunContext, Tool, ToolContext, ToolError
+from ..runtime.tools import (PII_REFUSED_KEY, GuardrailRefusal, PersonalDataRefusal, RunContext, Tool, ToolContext,
+                             ToolError)
 from ..tracing.databricks import record_query
 from ..tracing.events import utcnow
 from .deps import DataDeps, access_of
 from .mcp_client import McpError, McpQueryError, McpTimeout
-from .sql_guard import GuardError, guard_sql
+from .sql_guard import GuardError, PiiRefusal, guard_sql
 
 MASK = "<masked>"
 RESULTS_KEY = "sql_results"  # RunContext.extras[RESULTS_KEY] = {result_id: SqlResult}
@@ -66,6 +67,8 @@ async def execute_guarded(sql: str, deps: DataDeps, access: UserAccess | None) -
     s = deps.settings
     try:
         guarded = guard_sql(sql, deps.kb, access, s.sql_row_limit)
+    except PiiRefusal as exc:
+        raise PersonalDataRefusal(str(exc)) from exc
     except GuardError as exc:
         raise GuardrailRefusal(str(exc)) from exc
     started = utcnow()
@@ -163,6 +166,8 @@ def make_run_sql_tool(deps: DataDeps) -> Tool:
             result = await execute_guarded(sql, deps, access_of(tctx))
         except ToolError as exc:  # refused or rejected: not a result, but the audit trail keeps the query that was tried
             tctx.run.extras.setdefault(FAILED_KEY, []).append((sql, str(exc)))
+            if isinstance(exc, PersonalDataRefusal):
+                tctx.run.extras[PII_REFUSED_KEY] = True
             raise
         await audit_query(tctx.run, result)
         return register_result(tctx.run, result)

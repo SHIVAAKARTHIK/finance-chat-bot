@@ -2,7 +2,7 @@
 name: vw_access_review
 schema: gold
 layer: gold
-domain: null
+domain: controls
 type: view
 status: active
 purpose: Shows managers; reportees and assigned application access for certification.

@@ -2,7 +2,7 @@
 name: vw_review_controls_access_by_area
 schema: gold
 layer: gold
-domain: null
+domain: controls
 type: view
 status: active
 purpose: Shows access permissions by role and product area.

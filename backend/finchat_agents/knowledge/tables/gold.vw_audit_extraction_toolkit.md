@@ -2,7 +2,7 @@
 name: vw_audit_extraction_toolkit
 schema: gold
 layer: gold
-domain: null
+domain: audit
 type: view
 status: active
 purpose: Lists audit extracts; source systems; formats and links.

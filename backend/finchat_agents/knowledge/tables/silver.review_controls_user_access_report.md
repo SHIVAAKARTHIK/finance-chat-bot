@@ -2,7 +2,7 @@
 name: review_controls_user_access_report
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Summary of each user's role and number of areas they can access or change.

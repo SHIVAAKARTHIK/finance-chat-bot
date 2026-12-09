@@ -2,7 +2,7 @@
 name: review_controls
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: List of review controls (reference; requirement; owner; report link).

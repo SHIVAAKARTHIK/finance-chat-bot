@@ -8,7 +8,7 @@ from typing import Any
 from ..access.rbac import UserAccess
 from ..knowledge.models import TablePage
 from ..llm.types import ToolSpec
-from ..runtime.tools import GuardrailRefusal, Tool, ToolContext, ToolError
+from ..runtime.tools import PII_REFUSED_KEY, GuardrailRefusal, PersonalDataRefusal, Tool, ToolContext, ToolError
 from .deps import DataDeps, access_of
 from ..tracing.databricks import record_cache_hit
 from .run_sql import execute_guarded
@@ -86,7 +86,7 @@ async def column_values(
     page = visible_table(deps, access, table)
     col = _column(page, column)
     if col.pii:
-        raise ToolError(f"Column {col.name} holds personal data; its values cannot be listed.")
+        raise PersonalDataRefusal(f"Column {col.name} holds personal data; its values cannot be listed.")
     term = _SAFE_SEARCH.sub("", (search or "")).strip().lower()[:100]
     key = ("values", page.id, col.name, term, limit)
     cached = deps.cache.get(key)
@@ -166,7 +166,11 @@ def make_catalog_tools(deps: DataDeps) -> list[Tool]:
         return {"joins": steps, "note": "Use every key column in each condition (replace table names with your aliases)."}
 
     async def get_column_values(args: dict[str, Any], tctx: ToolContext) -> dict[str, Any]:
-        return await column_values(deps, access_of(tctx), args.get("table", ""), args.get("column", ""), args.get("search"))
+        try:
+            return await column_values(deps, access_of(tctx), args.get("table", ""), args.get("column", ""), args.get("search"))
+        except PersonalDataRefusal:
+            tctx.run.extras[PII_REFUSED_KEY] = True
+            raise
 
     async def get_glossary(args: dict[str, Any], tctx: ToolContext) -> dict[str, Any]:
         term = str(args.get("term") or "").strip()

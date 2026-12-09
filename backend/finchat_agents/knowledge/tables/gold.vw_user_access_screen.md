@@ -2,7 +2,7 @@
 name: vw_user_access_screen
 schema: gold
 layer: gold
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Shows managers and their reportees with application and legal-entity access.

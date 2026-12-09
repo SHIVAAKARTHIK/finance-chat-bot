@@ -2,7 +2,7 @@
 name: review_controls_access_by_area
 schema: silver
 layer: silver
-domain: null
+domain: controls
 type: table
 status: active
 purpose: Shows which role (CFO; Controller; AR/AP Clerk) can do what in each product area.
