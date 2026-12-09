@@ -87,7 +87,7 @@ async def test_a_retried_call_is_visible_in_the_log(make_ctx, sink):
     assert len(notes) == 1 and notes[0].payload["input"] == "slow-model" and "timed out" in notes[0].payload["output"]
 
 
-@pytest.mark.parametrize("wait, expected", [(0.05, "There are 97 account reconciliations."), (0.0, None)])
+@pytest.mark.parametrize("wait, expected", [(0.05, "- There are 97 account reconciliations."), (0.0, None)])
 async def test_an_answer_still_arrives_when_the_wording_model_hangs(kb, wait, expected):
     sql_script = [fake.tool_calls([route("simple_data")]),
                   fake.tool_call("submit_sql", {"sql": COUNT_SQL, "explanation": "Counted."}),

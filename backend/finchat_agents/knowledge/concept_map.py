@@ -134,6 +134,8 @@ def validate(concepts: list[Concept], kb: "Knowledge") -> list[str]:
         if page is None:
             errors.append(f"{where}: table '{c.table}' has no page")
             continue
+        if page.meta.status == "broken":  # marked as not queryable right now: kept in the file, never shown (see concepts_for)
+            continue
         if page.meta.status != "active" or page.meta.superseded_by:
             errors.append(f"{where}: table '{c.table}' cannot be queried")
         if page.meta.domain != c.domain:

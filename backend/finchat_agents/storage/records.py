@@ -81,8 +81,8 @@ def final_message_row(env: Any, *, user_id: str, turn_index: int, question: str,
         "kpi_ids": None,
         # v3 stores the entity/period filters the answer used (read from its SQL); feeds user memory
         "plan": json.dumps(d.filters) if getattr(d, "filters", None) and any(d.filters.values()) else None,
-        "sql_text": ";\n".join(d.sql) or None,  # audit only, never shown to users
-        "sql_source": "generated" if d.sql else None,
+        "sql_text": ";\n".join([*d.sql, *getattr(d, "sql_not_run", [])]) or None,  # audit only, never shown to users
+        "sql_source": "generated" if (d.sql or getattr(d, "sql_not_run", None)) else None,
         "result_row_count": d.result_row_count,
         "result_preview": _cap(json.dumps(d.result_preview, default=str), PREVIEW_CHARS) if d.result_preview else None,
         "answer_text": answer_text,

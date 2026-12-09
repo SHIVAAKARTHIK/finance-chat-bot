@@ -16,6 +16,7 @@ from ..tracing.events import utcnow
 from .number_check import allowed_numbers, unsupported_numbers
 from .specialists import KNOWLEDGE_KEY, load_prompt
 from .supervisor import SupervisorDraft
+from .tidy import split_leaked
 
 ROWS_FOR_WRITER = 20
 TABLE_MIN_ROWS = 4  # results with more than 3 rows are shown as a table
@@ -84,11 +85,13 @@ class AnswerWriter:
         # a writer that was stopped has no answer of its own: the caller then uses the analyst's text
         answer = str(data.get("answer") or ("" if result.fallback else result.answer) or "").strip()
         sugg = data.get("suggestions") or []
-        return WrittenAnswer(
-            answer=answer,
-            how_calculated=str(data.get("how_calculated") or "").strip(),
-            suggestions=[str(s) for s in sugg][:3] if isinstance(sugg, list) else [],
-        )
+        suggestions = [str(s) for s in sugg][:3] if isinstance(sugg, list) else []
+        how = str(data.get("how_calculated") or "").strip()
+        # a model sometimes writes the other tool fields into `answer` as markup: cut it out and use those parts, so the
+        # number check also sees only the real answer
+        answer, leaked_how, leaked_sugg = split_leaked(answer)
+        how, _, _ = split_leaked(how)
+        return WrittenAnswer(answer=answer, how_calculated=how or leaked_how, suggestions=suggestions or leaked_sugg[:3])
 
     @staticmethod
     async def _log_rewrite(ctx: RunContext, written: WrittenAnswer, bad: list[str]) -> None:

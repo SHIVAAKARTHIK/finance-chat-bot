@@ -217,7 +217,7 @@ async def test_results_found_before_the_time_limit_reach_the_user(kb):
         kb, _timed_out_script(), [writer("There are 97 account reconciliations.")], agent_max_seconds=1.0)
     _hang_when_script_reaches_none(sql_p)
     env = await orch.answer("Compare reconciliations", ALL)
-    assert env.status == "partial" and env.answer == "There are 97 account reconciliations."
+    assert env.status == "partial" and env.answer == "- There are 97 account reconciliations."
     assert env.debug.stop_reason == "max_seconds" and len(resp_p.calls) == 1
     assert any("ran out of time" in n and "incomplete" in n for n in env.notices)
     facts = json.loads(resp_p.calls[0]["messages"][0].text.split("\n\n", 1)[1])
@@ -244,7 +244,7 @@ async def test_nothing_found_gives_a_clear_reply_without_another_model_call(kb):
     _hang_when_script_reaches_none(sql_p)
     env = await orch.answer("Compare everything with everything", ALL)
     assert env.status == "partial" and env.debug.stop_reason == "max_seconds" and resp_p.calls == []
-    assert env.answer.startswith("I ran out of time") and "narrower question" in env.answer
+    assert env.answer.startswith("- I ran out of time") and "narrower question" in env.answer
     assert env.tables == [] and "Partial answer" not in env.answer
 
 

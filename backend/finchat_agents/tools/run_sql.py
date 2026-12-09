@@ -17,6 +17,7 @@ from .sql_guard import GuardError, guard_sql
 
 MASK = "<masked>"
 RESULTS_KEY = "sql_results"  # RunContext.extras[RESULTS_KEY] = {result_id: SqlResult}
+FAILED_KEY = "sql_failed"  # RunContext.extras[FAILED_KEY] = [(sql, why it did not run)], for the audit trail only
 
 
 class SqlResult(BaseModel):
@@ -157,7 +158,11 @@ def make_run_sql_tool(deps: DataDeps) -> Tool:
         sql = str(args.get("sql") or "").strip()
         if not sql:
             raise ToolError("Provide the SQL to run in the 'sql' argument.")
-        result = await execute_guarded(sql, deps, access_of(tctx))
+        try:
+            result = await execute_guarded(sql, deps, access_of(tctx))
+        except ToolError as exc:  # refused or rejected: not a result, but the audit trail keeps the query that was tried
+            tctx.run.extras.setdefault(FAILED_KEY, []).append((sql, str(exc)))
+            raise
         await audit_query(tctx.run, result)
         return register_result(tctx.run, result)
 

@@ -65,7 +65,7 @@ async def test_fast_path_success_three_llm_calls(kb):
         [writer("There are 97 account reconciliations.")],
     )
     env = await orch.answer("How many account reconciliations are there?", ALL)
-    assert env.status == "answered" and env.answer == "There are 97 account reconciliations."
+    assert env.status == "answered" and env.answer == "- There are 97 account reconciliations."
     assert env.debug.mode == "fast" and env.debug.llm_calls == 3 and env.debug.sql_calls == 1
     assert env.how_calculated == "Counted all account reconciliations." and env.suggestions == ["By status?"]
     assert env.debug.sql == [COUNT_SQL + " LIMIT 1000"]
@@ -161,7 +161,7 @@ async def test_number_check_rewrites_once(kb):
         [writer("There are 98 account reconciliations."), writer("There are 97 account reconciliations.")],
     )
     env = await orch.answer("How many account reconciliations are there?", ALL)
-    assert env.answer == "There are 97 account reconciliations." and env.notices == []
+    assert env.answer == "- There are 97 account reconciliations." and env.notices == []
     assert "98" in resp_p.calls[1]["messages"][0].text  # feedback named the bad number
 
 

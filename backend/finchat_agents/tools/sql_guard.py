@@ -8,6 +8,8 @@ Each refusal is a plain message the agent can act on.
 from __future__ import annotations
 
 import difflib
+import logging
+import re
 from dataclasses import dataclass, field
 
 import sqlglot
@@ -57,7 +59,42 @@ def _suggest(kb: Knowledge, name: str) -> str:
     return f" Did you mean {', '.join(names[c] for c in close)}?" if close else " Use search_tables to find the right table."
 
 
+# Statements that are never a read-only query. They are refused by their first word, before parsing, so the parser
+# never has to guess at them (sqlglot logs "contains unsupported syntax ... parsing as a 'Command'" for SHOW and similar).
+_NOT_A_QUERY = frozenset(
+    "show describe desc explain use set optimize vacuum analyze refresh cache uncache call list put get grant revoke insert "
+    "update delete merge create drop alter truncate copy load pragma replace comment msck reset add remove".split()
+)
+_LEADING = re.compile(r"\A(?:\s|\(|--[^\n]*(?:\n|\Z)|/\*.*?\*/)*", re.S)
+_WORD = re.compile(r"[A-Za-z_]+")
+
+
+def _first_word(sql: str) -> str:
+    rest = sql[_LEADING.match(sql).end():]
+    m = _WORD.match(rest)
+    return m.group(0).lower() if m else ""
+
+
+class _QuietCommandFallback(logging.Filter):
+    """The guard refuses every statement the parser can only read as a generic 'Command', so sqlglot's warning about it
+    adds nothing to the log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "Falling back to parsing as a 'Command'" not in record.getMessage()
+
+
+_sqlglot_log = logging.getLogger("sqlglot")
+if not any(isinstance(f, _QuietCommandFallback) for f in _sqlglot_log.filters):
+    _sqlglot_log.addFilter(_QuietCommandFallback())
+
+
 def parse_single_select(sql: str) -> exp.Query:
+    word = _first_word(sql)
+    if word in _NOT_A_QUERY:
+        hint = (" To find tables or columns use search_tables and describe_table, not SHOW or DESCRIBE."
+                if word in ("show", "describe", "desc", "list") else "")
+        raise GuardError(f"Only read-only SELECT queries (optionally WITH ... SELECT) on catalog tables are allowed; "
+                         f"{word.upper()} is not permitted.{hint}")
     try:
         statements = [s for s in sqlglot.parse(sql, read=DIALECT) if s is not None]
     except sqlglot.errors.ParseError as exc:

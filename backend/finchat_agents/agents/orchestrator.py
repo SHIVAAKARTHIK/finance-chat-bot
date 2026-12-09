@@ -34,7 +34,7 @@ from ..runtime.llm_call import traced_complete
 from ..runtime.size_guard import RequestTooLarge
 from ..runtime.tools import Budget, RunContext
 from ..tools import DataDeps, build_data_tools
-from ..tools.run_sql import RESULTS_KEY
+from ..tools.run_sql import FAILED_KEY, RESULTS_KEY
 from ..tracing.databricks import traced_question
 from ..tracing.events import utcnow
 from ..tracing.sinks import TraceSink
@@ -49,6 +49,7 @@ from .specialists import build_action_agent, build_analyst_agent
 from .specialists import KNOWLEDGE_KEY, build_catalog_agent, build_knowledge_agent, build_sql_agent, knowledge_tool
 from .specialists import load_prompt, scoped
 from .supervisor import PLAN_KEY, SupervisorDraft, build_supervisor, parse_route
+from .tidy import tidy_envelope
 
 Mode = Literal["general", "fast", "react", "fast->react", "clarify", "declined", "failed"]
 Status = Literal["answered", "partial", "clarification", "declined", "failed"]
@@ -111,6 +112,7 @@ class AnswerDebug(BaseModel):
     cache_write_tokens: int = 0
     reasoning_tokens: int = 0  # part of output_tokens (estimated when the model does not report it)
     models_used: list[str] = Field(default_factory=list)
+    sql_not_run: list[str] = Field(default_factory=list)  # queries that were refused or failed (audit only)
     result_row_count: int | None = None
     result_preview: list[list[Any]] = Field(default_factory=list)
     domains: list[str] = Field(default_factory=list)
@@ -320,10 +322,12 @@ class Orchestrator:
             env.status, env.answer = "failed", "Sorry, something went wrong while answering. Please try again."
             env.debug.mode, env.debug.error = "failed", f"{type(exc).__name__}: {str(exc)[:300]}"
             await tracer.emit("error", agent="orchestrator", status="error", payload={"error": env.debug.error})
+        tidy_envelope(env)  # leaked tool markup out, answers as bullet points (in code, whatever the model wrote)
         if self.guardrails is not None:
             await check_output(env, self.guardrails, self.scrubber, ctx)
         results = list(ctx.extras.get(RESULTS_KEY, {}).values())
         env.debug.sql = [r.sql for r in results]
+        env.debug.sql_not_run = [f"-- NOT RUN: {why[:300]}\n{sql}" for sql, why in ctx.extras.get(FAILED_KEY, [])]
         env.debug.tables_used = sorted({t for r in results for t in r.tables})
         env.debug.llm_calls = ctx.counters.llm_calls
         env.debug.input_tokens = ctx.counters.input_tokens

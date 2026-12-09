@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import re
 from collections import deque
 from functools import lru_cache
@@ -23,6 +24,8 @@ from .models import Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, 
 from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, parse_page, parse_values,
                    without_sample_data)
 from .search import BM25Index, tokenize
+
+log = logging.getLogger(__name__)
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parent
 DEFAULT_RBAC = PACKAGE_DIR / "config" / "rbac.v3.yaml"
@@ -210,6 +213,27 @@ class Knowledge:
         if problems and strict:
             raise KnowledgeError(problems)
         return kb
+
+    @classmethod
+    def load_for(cls, settings) -> "Knowledge":
+        """Load the knowledge and treat the tables named in UNAVAILABLE_TABLES as broken (they are missing in this environment)."""
+        kb = cls.load()
+        unknown = kb.mark_unavailable(settings.unavailable, "not available in this environment (UNAVAILABLE_TABLES)")
+        if unknown:
+            log.warning("UNAVAILABLE_TABLES names tables that have no page: %s", ", ".join(unknown))
+        return kb
+
+    def mark_unavailable(self, names: list[str], reason: str) -> list[str]:
+        """Mark tables broken, so searches, concepts, examples and the SQL guard skip them. Returns names with no page."""
+        unknown = []
+        for name in names:
+            page = self.resolve_table(name)
+            if page is None:
+                unknown.append(name)
+                continue
+            page.meta.status = "broken"
+            page.meta.broken_error = reason
+        return unknown
 
     # ------------------------------------------------------------ validation
 
@@ -432,8 +456,10 @@ class Knowledge:
         """The concepts to show for a question: those held in its first candidate tables (the ones it names first), then
         those whose words it uses, within the business areas of the question."""
         areas = set(self.areas_of(text, allowed, tables))
-        matched = {c.id: (c, asked) for _, c, asked in self.match_concepts(text, allowed) if c.domain in areas}
         ok = self.searchable(allowed)
+        # a concept whose table cannot be used (broken, superseded, outside the role) is never shown: the model would query it
+        matched = {c.id: (c, asked) for _, c, asked in self.match_concepts(text, allowed)
+                   if c.domain in areas and (c.table is None or c.table in ok)}
         held = [c for t in tables[:2] for c in self.concepts if c.table == t and t in ok and c.domain in areas]
         held.sort(key=lambda c: (tables.index(c.table), c.id not in matched))
         ordered = [c.id for c in held] + list(matched)
