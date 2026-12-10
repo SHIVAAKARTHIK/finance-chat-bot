@@ -1,6 +1,8 @@
 """The Databricks catalog comes from DATABRICKS_CATALOG: knowledge, prompts, summary queries and filters follow it."""
 from __future__ import annotations
 
+import pytest
+
 from finchat_agents.config import CATALOG_TOKEN, with_catalog
 from finchat_agents.knowledge.loader import Knowledge
 
@@ -73,3 +75,22 @@ def test_search_ranks_gold_before_a_similar_silver_table_of_the_same_area():
             if raw[silver.table] <= raw[gold.table] * GOLD_BOOST:
                 assert hits.index(gold) < hits.index(silver), (gold.table, silver.table)
     assert hits[0].layer == "gold"
+
+
+def test_gold_switched_off_leaves_only_silver():
+    from finchat_agents.config import Settings
+    from finchat_agents.tools.sql_guard import GuardError, guard_sql
+
+    from .test_data_tools import ALL
+
+    assert Settings(_env_file=None).gold_required is True
+    kb = Knowledge.load(gold=False)
+    assert all(not t.startswith("gold.") for t in kb.searchable(None))
+    for q in ("outstanding supplier invoices", "total revenue by company", "fynapse journal lines"):
+        assert all(h.layer != "gold" for h in kb.search_tables(q, k=10))
+        tables = kb.candidate_tables(q, ["*"], k=5)
+        assert all(not t.startswith("gold.") for t in tables), tables
+        assert all(c.table is None or not c.table.startswith("gold.") for c, _ in kb.concepts_for(q, ["*"], tables))
+    assert "Silver tables only" in kb.rules
+    with pytest.raises(GuardError, match="gold tables are switched off"):
+        guard_sql("SELECT INVOICE FROM lakehouse_mvpai.gold.fact_ap_invoices", kb, ALL, 10)

@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     # A finished answer is given again for the same question (any wording) for this many seconds, so repeats never differ.
     # 0 turns it off. Data that changes during the day needs a short time.
     answer_cache_seconds: float = 3600.0
+    # What the chat UI shows under a data answer (new replies and history). Both are still saved for the audit.
+    # true (default): gold tables are used, gold first. false: every query is written on silver tables only; gold tables
+    # are never searched, described or queried.
+    gold_required: bool = True
+    show_source: bool = True  # the "Source" line: the business area the data came from
+    show_how_calculated: bool = True  # the "How this was calculated" text
     # Use knowledge/examples.yaml (verified question -> SQL pairs) as few-shot examples for the SQL writers. Off by default:
     # the examples hold one client's data values (accounts, entities, periods), which mislead on another client's data.
     sql_examples_enabled: bool = False

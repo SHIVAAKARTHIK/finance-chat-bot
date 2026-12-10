@@ -101,7 +101,9 @@ async def stream_chat(
                                 "status_code": 500})
             return
         body = to_ui_body(env, query=display_query or query, user_id=identity.user_id, session_id=session_id,
-                          total_ms=(time.monotonic() - started) * 1000, domain_labels=service.access.domains)
+                          total_ms=(time.monotonic() - started) * 1000, domain_labels=service.access.domains,
+                          show_source=service.orchestrator.settings.show_source,
+                          show_how_calculated=service.orchestrator.settings.show_how_calculated)
         if env.status == "clarification":
             yield sse("status", {"stage": "clarification"})
         elif sink.current != "answer":

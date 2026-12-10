@@ -24,6 +24,8 @@ from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, par
                    without_sample_data)
 from .search import BM25Index, tokenize
 
+SILVER_ONLY_RULE = ("## Silver tables only\n- Gold tables are switched off. Write every query on silver tables. This "
+                    "replaces any rule or note that says to use gold or names a gold table.")
 GOLD_BOOST = 1.3  # within one business area, gold ranks above silver unless the silver table matches clearly better
 KNOWLEDGE_DIR = Path(__file__).resolve().parent
 DEFAULT_RBAC = PACKAGE_DIR / "config" / "rbac.v3.yaml"
@@ -168,10 +170,11 @@ class Knowledge:
 
     @classmethod
     def load(cls, root: Path | str = KNOWLEDGE_DIR, *, rbac_file: Path | None = None, strict: bool = True,
-             catalog: str | None = None, examples: bool = True) -> "Knowledge":
+             catalog: str | None = None, examples: bool = True, gold: bool = True) -> "Knowledge":
         """`catalog`: the Databricks catalog of this environment (DATABRICKS_CATALOG). The pages are written with one catalog
         token; it is replaced by this catalog everywhere they are read (default: DATABRICKS_CATALOG).
-        `examples`: False skips examples.yaml (SQL_EXAMPLES_ENABLED=false), so no client-specific example reaches a prompt."""
+        `examples`: False skips examples.yaml (SQL_EXAMPLES_ENABLED=false), so no client-specific example reaches a prompt.
+        `gold`: False (GOLD_REQUIRED=false) switches every gold table off, so queries use silver tables only."""
         root = Path(root)
         problems: list[str] = []
         tables: dict[str, TablePage] = {}
@@ -221,7 +224,18 @@ class Knowledge:
         problems += errors
         if problems and strict:
             raise KnowledgeError(problems)
+        if not gold:  # after validation: the files are checked as written
+            kb.switch_off_gold()
         return kb
+
+    def switch_off_gold(self) -> None:
+        """GOLD_REQUIRED=false: gold tables are treated like broken ones (not searched, not shown, refused by the SQL
+        guard), their concepts are hidden, and the rules tell the SQL writers to use silver."""
+        for page in self.tables.values():
+            if page.meta.layer == "gold":
+                page.meta.status = "broken"
+                page.meta.broken_error = "gold tables are switched off here; use silver tables"
+        self.rules = f"{self.rules.rstrip()}\n\n{SILVER_ONLY_RULE}"
 
     # ------------------------------------------------------------ validation
 

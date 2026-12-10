@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from ..api.service import ChatService, Identity
 from ..guardrails.audit import log_request
 from .stream import stream_chat
+from ..storage.records import HOW_CALCULATED_HEADING
 from .ui_contract import source_names, to_ui_body, usage_body
 
 log = logging.getLogger(__name__)
@@ -80,7 +81,13 @@ def identity_from_user(user: dict[str, Any], agent_roles: Callable[[dict[str, An
     return Identity(user_id=user_id, groups=[str(r) for r in roles])
 
 
-def history_body(rows: list[dict[str, Any]], domain_labels: dict[str, str] | None = None) -> list[dict[str, Any]]:
+def _shown_answer(text: str, show_how_calculated: bool) -> str:
+    """A stored answer ends with its "How this was calculated" text; leave it out when the UI must not show it."""
+    return text if show_how_calculated else text.split(HOW_CALCULATED_HEADING, 1)[0].rstrip()
+
+
+def history_body(rows: list[dict[str, Any]], domain_labels: dict[str, str] | None = None, *,
+                 show_source: bool = True, show_how_calculated: bool = True) -> list[dict[str, Any]]:
     """The UI's FinanceChatHistoryWireItem list (it groups the items itself). Never any SQL (`generated_sql` is null) and
     no KPI explanation (the field is omitted)."""
     out = []
@@ -90,8 +97,8 @@ def history_body(rows: list[dict[str, Any]], domain_labels: dict[str, str] | Non
             "conversation_id": r.get("conversation_id"),
             "message_time": when.isoformat() if hasattr(when, "isoformat") else when,
             "user_question": r.get("question_text") or "",
-            "answer": r.get("answer_text") or "",
-            "source_used": source_names(str(r.get("domain") or "").split(","), domain_labels),
+            "answer": _shown_answer(r.get("answer_text") or "", show_how_calculated),
+            "source_used": source_names(str(r.get("domain") or "").split(","), domain_labels) if show_source else None,
             "resolved_question": r.get("standalone_question"),
             "generated_sql": None,
             "category": None,
@@ -126,8 +133,10 @@ def create_backend_router(
             log.exception("finance chat failed: %s", type(exc).__name__)
             return JSONResponse(status_code=500, content={"error": "internal_error",
                                                           "message": "The finance assistant could not answer this question."})
+        s = service.orchestrator.settings
         return JSONResponse(to_ui_body(env, query=body.query, user_id=who.user_id, session_id=body.session_id,
-                                       total_ms=(time.monotonic() - started) * 1000, domain_labels=service.access.domains))
+                                       total_ms=(time.monotonic() - started) * 1000, domain_labels=service.access.domains,
+                                       show_source=s.show_source, show_how_calculated=s.show_how_calculated))
 
     async def chat_stream(request: Request, body: UiChatRequest, user: dict = Depends(get_current_user)) -> StreamingResponse:
         who = identity_from_user(user, agent_roles)
@@ -153,7 +162,9 @@ def create_backend_router(
         if threads:
             keep = list(dict.fromkeys(r.get("conversation_id") for r in rows))[:limit_]
             rows = [r for r in rows if r.get("conversation_id") in keep]
-        return history_body(rows, service.access.domains)
+        s = service.orchestrator.settings
+        return history_body(rows, service.access.domains, show_source=s.show_source,
+                            show_how_calculated=s.show_how_calculated)
 
     async def clear_context(request: Request, body: ClearContextRequest, user: dict = Depends(get_current_user)) -> JSONResponse:
         """The UI's "Clear context" button. The conversation and its history stay; only the context used for answering

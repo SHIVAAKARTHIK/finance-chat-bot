@@ -115,7 +115,8 @@ def usage_body(*, input_tokens: int | None, output_tokens: int | None, cached_in
 
 
 def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str | None,
-               total_ms: float | None = None, domain_labels: dict[str, str] | None = None) -> dict[str, Any]:
+               total_ms: float | None = None, domain_labels: dict[str, str] | None = None,
+               show_source: bool = True, show_how_calculated: bool = True) -> dict[str, Any]:
     d = env.debug
     status = STATUS_TO_UI.get(env.status, "error")
     answer = (env.answer or "").strip() + _notes_markdown(env.notices) + _files_markdown(env.files)
@@ -123,11 +124,17 @@ def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str
     # Users see business names only: the domain (for example "Accounts receivable"), never table or column names.
     domains = d.domains if tables_used else []
     labels = [(domain_labels or {}).get(x, x) for x in dict.fromkeys(domains)]
-    source_text = source_names(domains, domain_labels)
+    source_text = source_names(domains, domain_labels) if show_source else None
+    how = (env.how_calculated or "").strip()
+    if not how and tables_used and env.status in ("answered", "partial"):
+        # the model sometimes leaves it out: a data answer always says where it comes from
+        how = f"Based on {source_names(domains, domain_labels) or 'company'} data."
+    if not show_how_calculated:
+        how = ""
     row_count = d.result_row_count
     table = ui_table(env.tables[0] if env.tables else None, row_count if len(env.tables) == 1 else None)
     truncated = bool(table and table["truncated"])
-    steps = [s.strip(" -•\t") for s in (env.how_calculated or "").splitlines() if s.strip(" -•\t")]
+    steps = [s.strip(" -•\t") for s in how.splitlines() if s.strip(" -•\t")]
     verified = env.status == "answered" and not d.unsupported_numbers
     seconds = round(total_ms / 1000, 3) if total_ms is not None else None
     return {
@@ -143,7 +150,7 @@ def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str
         "breakdown_title": None,
         "breakdown": json.dumps([]),
         "table": table,
-        "source_message": env.how_calculated or None,
+        "source_message": how or None,
         "source_label": source_text,
         "source_used": source_text,
         # for a clarification the follow-ups are the choices (each is a complete question the UI can send as is)
@@ -155,7 +162,7 @@ def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str
         "clarification_question": answer if env.status == "clarification" else None,
         "trace_id": env.message_id,
         "source": ({"tables": labels, "row_count": row_count, "truncated": truncated,
-                    "description": None, "period": None} if tables_used else None),
+                    "description": None, "period": None} if tables_used and show_source else None),
         "verification": "verified" if verified else "unverified",
         "explanation": {
             "kpi": None,  # v3 has no KPIs

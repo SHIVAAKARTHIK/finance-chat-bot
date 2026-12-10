@@ -54,6 +54,9 @@ def processing_message_row(*, message_id: str, conversation_id: str, user_id: st
     }
 
 
+HOW_CALCULATED_HEADING = "How this was calculated:"  # starts the last part of a stored answer
+
+
 def final_message_row(env: Any, *, user_id: str, turn_index: int, question: str, created_at: dt.datetime,
                       completed_at: dt.datetime) -> dict[str, Any]:
     d = env.debug
@@ -62,7 +65,7 @@ def final_message_row(env: Any, *, user_id: str, turn_index: int, question: str,
     if env.notices:  # shown under the reply, so history keeps them too
         answer_text = f"{answer_text}\n\n" + "\n".join(f"Note: {n}" for n in env.notices)
     if env.how_calculated:
-        answer_text = f"{answer_text}\n\nHow this was calculated: {env.how_calculated}"
+        answer_text = f"{answer_text}\n\n{HOW_CALCULATED_HEADING} {env.how_calculated}"
     error_code = None
     if env.status == "partial":
         error_code = "partial_answer"
