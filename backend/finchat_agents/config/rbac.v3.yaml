@@ -16,7 +16,6 @@ domains:            # every table page must use one of these names
   cash: Cash and treasury
   controls: Review controls, access review and certification (manager and reportee access)
   audit: Audit support, SOC reports and audit extraction
-  ops: Data pipeline runs, system and data status, anomaly counts
 
 roles:
   finance_all:

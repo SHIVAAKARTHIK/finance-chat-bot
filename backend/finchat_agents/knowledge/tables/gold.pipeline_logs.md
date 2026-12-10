@@ -2,7 +2,7 @@
 name: pipeline_logs
 schema: gold
 layer: gold
-domain: ops
+domain: null
 type: table
 status: active
 purpose: Records pipeline executions; source files; outcomes and failure reasons.

@@ -59,6 +59,8 @@ class TableMeta(BaseModel):
     built_from: list[str] = Field(default_factory=list)
     # A copy of data that has a source of truth elsewhere: excluded from search, refused by run_sql with "use X instead".
     superseded_by: list[str] = Field(default_factory=list)
+    # silver tables to use instead when gold is switched off, only needed when `built_from` names tables with no page
+    silver_fallback: list[str] = Field(default_factory=list)
     known_issues: list[KnownIssue] = Field(default_factory=list)
     row_count: int | None = None
     broken_error: str | None = None

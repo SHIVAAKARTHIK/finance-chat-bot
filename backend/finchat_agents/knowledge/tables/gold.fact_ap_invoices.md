@@ -35,19 +35,19 @@ reviewed: false
 
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
-| `INVOICE` | string |  |  | `INVOICE` |
-| `SUPPLIER` | string |  |  | `SUPPLIER` |
-| `AMOUNT` | string |  |  | `AMOUNT` |
-| `JOURNAL_ID` | string |  |  | `JOURNAL_ID` |
-| `SOURCE_TYPE` | string |  |  | `SOURCE_TYPE` |
-| `STATUS` | string |  |  | `STATUS` |
-| `INVOICE_DATE` | date |  |  | `INVOICE_DATE` |
-| `DUE_DATE` | string |  |  | `DUE_DATE` |
-| `PAYMENT_DATE` | date |  |  | `PAYMENT_DATE` |
-| `AGE` | int |  |  | `AGE` |
+| `INVOICE` | string | Supplier invoice number; repeats across companies and sources, so count distinct company and invoice. |  | `INVOICE` |
+| `SUPPLIER` | string | Supplier name; blank on some rows. |  | `SUPPLIER` |
+| `AMOUNT` | string | Invoice amount, zero or positive. Do not net paid against open amounts. |  | `AMOUNT` |
+| `JOURNAL_ID` | string | Invoice journal or voucher reference. |  | `JOURNAL_ID` |
+| `SOURCE_TYPE` | string | HEADER (unposted invoice headers) or JOURNAL (invoice journals). |  | `SOURCE_TYPE` |
+| `STATUS` | string | Where the invoice is; only Ready For Payment is still owed. |  | `STATUS` |
+| `INVOICE_DATE` | date | Invoice date. |  | `INVOICE_DATE` |
+| `DUE_DATE` | string | Payment due date. |  | `DUE_DATE` |
+| `PAYMENT_DATE` | date | Date paid; empty if unpaid. |  | `PAYMENT_DATE` |
+| `AGE` | int | Days since the invoice date; very large values come from empty dates, leave them out. |  | `AGE` |
 | `CATEGORY` | string |  |  | `CATEGORY` |
-| `PO_NUMBER` | string |  |  | `PO_NUMBER` |
-| `LEGAL_ENTITY` | string |  |  | `LEGAL_ENTITY` |
+| `PO_NUMBER` | string | Purchase order number. |  | `PO_NUMBER` |
+| `LEGAL_ENTITY` | string | Company code. |  | `LEGAL_ENTITY` |
 
 ## Empty columns
 

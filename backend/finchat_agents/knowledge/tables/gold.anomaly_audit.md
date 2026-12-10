@@ -2,7 +2,7 @@
 name: anomaly_audit
 schema: gold
 layer: gold
-domain: ops
+domain: audit
 type: table
 status: active
 purpose: Flags anomalies in insurance and expense transactions for data-quality review.

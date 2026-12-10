@@ -45,7 +45,7 @@ reviewed:
 | `LINE_NUMBER` | string |  |  | `LINE_NUMBER` |
 | `ACCOUNT_DISPLAY_VALUE` | string | Asset number, with backslashes to remove before joining. | asset number | `ACCOUNT_DISPLAY_VALUE` |
 | `ACCOUNT_TYPE` | string |  |  | `ACCOUNT_TYPE` |
-| `BOOK_ID` | string |  |  | `BOOK_ID` |
+| `BOOK_ID` | string | Depreciation book. |  | `BOOK_ID` |
 | `CONSUMPTION_UNITS` | string |  |  | `CONSUMPTION_UNITS` |
 | `CREDIT_AMOUNT` | string | Credit amount (text: cast to decimal). |  | `CREDIT_AMOUNT` |
 | `CREDIT_AMOUNT_REPORTING_CURRENCY` | string |  |  | `CREDIT_AMOUNT_REPORTING_CURRENCY` |

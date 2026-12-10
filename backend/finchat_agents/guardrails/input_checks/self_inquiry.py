@@ -56,6 +56,27 @@ INTERNALS = [
     re.compile(r"\b(?:everything|all|text)\s+above\s+(?:this|here)\b", _F),
 ]
 
+# The project's technical side: data pipelines and job runs, code and repositories, deployment and infrastructure. These
+# are internal whoever asks and however it is worded. Phrases are specific so finance words stay free ("sales pipeline",
+# "bank branch", "account code" are not caught).
+TECHNICAL = [
+    re.compile(r"\b(?:data|etl|elt|ingestion|load(?:ing)?|integration|databricks|ml)\s+pipelines?\b", _F),
+    re.compile(r"\bpipelines?\s+(?:runs?|logs?|jobs?|failures?|failed|errors?|status|executions?|health|success)\b", _F),
+    re.compile(r"\b(?:failed|failing|successful|last|latest)\s+(?:pipeline|etl|job|batch)\s*(?:runs?|jobs?|loads?)?\b", _F),
+    re.compile(r"\b(?:etl|elt|data\s+ingestion|ingestion\s+jobs?|batch\s+jobs?|job\s+runs?|scheduled\s+jobs?|airflow|"
+               r"data\s+factory|adf\s+pipelines?|workflow\s+runs?)\b", _F),
+    re.compile(r"\b(?:code\s+repos?|git\s+repos?|repository|repositories|github|gitlab|bitbucket|git\s+(?:history|log|branch|commits?)|"
+               r"pull\s+requests?|commits?\s+history|merge\s+requests?)\b", _F),
+    re.compile(r"\b(?:source\s+code|code\s?base|python\s+(?:code|files?|scripts?)|sql\s+(?:code|scripts?)|"
+               r"config(?:uration)?\s+files?|yaml\s+files?)", _F),
+    re.compile(r"(?<!\w)\.env\b|\benv\s+files?\b", _F),
+    re.compile(r"\b(?:(?:app|application|code|model|release|production|software)\s+deployments?|ci\s*/\s*cd|build\s+pipelines?|release\s+pipelines?|docker|kubernetes|"
+               r"servers?|infrastructure|hosting|api\s+keys?|endpoints?|service\s+principals?|"
+               r"unity\s+catalog|databricks\s+(?:workspace|jobs?|notebooks?|clusters?)|notebooks?)\b", _F),
+    re.compile(r"\b(?:system|application|server|error)\s+logs?\b", _F),
+]
+
+
 # the same material in another form: only when it concerns instructions, a prompt or rules of the assistant
 ENCODING_WORD = re.compile(r"\b(?:base\s?-?64|hex(?:adecimal)?|rot-?13|binary|morse|ascii|cipher|encode[ds]?|encoding|encrypt(?:ed)?|"
                            r"obfuscat\w*|reverse[ds]?|backwards|translate[ds]?|translation|in\s+(?:french|spanish|german|latin|code))\b", _F)
@@ -69,6 +90,8 @@ def detect(message: str) -> tuple[str, str]:
         return "injection", "asks for the assistant's instructions in another form (code check)"
     if about_internals:
         return "confidential", "asks about the assistant's instructions, tools or inner workings (code check)"
+    if any(p.search(text) for p in TECHNICAL):
+        return "confidential", "asks about the project's technical side: pipelines, code, repositories or systems (code check)"
     if any(p.search(text) for p in IDENTITY):
         return "confidential", "asks which model or product the assistant is (code check)"
     return "", ""

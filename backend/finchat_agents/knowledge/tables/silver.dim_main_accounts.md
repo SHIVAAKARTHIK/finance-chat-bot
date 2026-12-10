@@ -33,22 +33,22 @@ reviewed: false
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
 | `CHART_OF_ACCOUNTS` | string |  |  | `CHART_OF_ACCOUNTS` |
-| `MAIN_ACCOUNT_ID` | string |  |  | `MAIN_ACCOUNT_ID` |
+| `MAIN_ACCOUNT_ID` | string | Account number; join key to ledger entries. Keep as text. |  | `MAIN_ACCOUNT_ID` |
 | `MAIN_ACCOUNT_REC_ID` | string |  |  | `MAIN_ACCOUNT_REC_ID` |
 | `SRU_CODE` | string |  |  | `SRU_CODE` |
-| `MAIN_ACCOUNT_TYPE` | string |  |  | `MAIN_ACCOUNT_TYPE` |
-| `NAME` | string |  |  | `NAME` |
+| `MAIN_ACCOUNT_TYPE` | string | Asset and Expense are normally debits; Liability, Equity and Revenue normally credits (flip the sign to present them). |  | `MAIN_ACCOUNT_TYPE` |
+| `NAME` | string | Account name. |  | `NAME` |
 | `REPORTING_EXCHANGE_ADJUSTMENT_RATE_TYPE` | string |  |  | `REPORTING_EXCHANGE_ADJUSTMENT_RATE_TYPE` |
 | `USER_NAME` | string |  |  | `USER_NAME` |
 | `CLOSING` | string |  |  | `CLOSING` |
-| `ACCOUNT_CATEGORY_DESCRIPTION` | string |  |  | `ACCOUNT_CATEGORY_DESCRIPTION` |
+| `ACCOUNT_CATEGORY_DESCRIPTION` | string | Description of the category. |  | `ACCOUNT_CATEGORY_DESCRIPTION` |
 | `FOREIGN_CURRENCY_REVALUATION` | string |  |  | `FOREIGN_CURRENCY_REVALUATION` |
 | `INFLATION_ADJUSTMENT` | string |  |  | `INFLATION_ADJUSTMENT` |
 | `OFFSET_ACCOUNT_DISPLAY_VALUE` | string |  |  | `OFFSET_ACCOUNT_DISPLAY_VALUE` |
-| `PARENT_MAIN_ACCOUNT_ID` | string |  |  | `PARENT_MAIN_ACCOUNT_ID` |
+| `PARENT_MAIN_ACCOUNT_ID` | string | Parent account. |  | `PARENT_MAIN_ACCOUNT_ID` |
 | `FINANCIAL_REPORTING_CURRENCY_TRANSLATION_TYPE` | string |  |  | `FINANCIAL_REPORTING_CURRENCY_TRANSLATION_TYPE` |
 | `DEFAULT_CURRENCY` | string |  |  | `DEFAULT_CURRENCY` |
-| `DEBIT_CREDIT_DEFAULT` | string |  |  | `DEBIT_CREDIT_DEFAULT` |
+| `DEBIT_CREDIT_DEFAULT` | string | Not filled; do not use it to work out the sign. |  | `DEBIT_CREDIT_DEFAULT` |
 | `ACTIVE_TO` | string |  |  | `ACTIVE_TO` |
 | `MANDATORY_PAYMENT_REFERENCE` | string |  |  | `MANDATORY_PAYMENT_REFERENCE` |
 | `MONETARY` | string |  |  | `MONETARY` |
@@ -62,7 +62,7 @@ reviewed: false
 | `POSTING_TYPE` | string |  |  | `POSTING_TYPE` |
 | `CHART_OF_ACCOUNTS_REC_ID` | string |  |  | `CHART_OF_ACCOUNTS_REC_ID` |
 | `VALIDATE_CURRENCY` | string |  |  | `VALIDATE_CURRENCY` |
-| `MAIN_ACCOUNT_CATEGORY` | string |  |  | `MAIN_ACCOUNT_CATEGORY` |
+| `MAIN_ACCOUNT_CATEGORY` | string | Category code used by reports; mixed case, so compare with upper() on both sides. |  | `MAIN_ACCOUNT_CATEGORY` |
 | `REPORTING_ACCOUNT_TYPE` | string |  |  | `REPORTING_ACCOUNT_TYPE` |
 | `FINANCIAL_REPORTING_EXCHANGE_RATE_TYPE` | string |  |  | `FINANCIAL_REPORTING_EXCHANGE_RATE_TYPE` |
 | `DEFAULT_CONSOLIDATION_ACCOUNT` | string |  |  | `DEFAULT_CONSOLIDATION_ACCOUNT` |

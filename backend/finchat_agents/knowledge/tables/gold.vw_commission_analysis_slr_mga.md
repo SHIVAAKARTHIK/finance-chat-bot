@@ -6,10 +6,10 @@ domain: subledger
 type: view
 status: active
 purpose: Commission (brokerage) income analysis (actuals only), line grain, over __CATALOG__.silver.fact_fynapse_slr_journals
-  filtered to ACCOUNT 430000 (Commissions Income). All source systems (NOVIDEA, ACCRUAL). COMMISSION_INCOME_GBP = -REPORTING_AMOUNT
+  filtered to the commission income account. All source systems. COMMISSION_INCOME_GBP = -REPORTING_AMOUNT
   and COMMISSION_INCOME_TXN = -TRANSACTION_AMOUNT (credits shown as positive income). COMPANY_CODE from CHILD_ENTITY, falling
   back to the legal entity default broker for accrual lines. Count transactions with DISTINCT SOURCE_TRANSACTION_ID.
-grain: one row per Fynapse journal line for commission account 430000
+grain: one row per Fynapse journal line for the commission income account
 primary_key:
 - JOURNAL_LINE_ID
 - SOURCE_TRANSACTION_ID
@@ -31,7 +31,7 @@ reviewed: false
 
 # vw_commission_analysis_slr_mga
 
-Commission (brokerage) income analysis (actuals only), line grain, over __CATALOG__.silver.fact_fynapse_slr_journals filtered to ACCOUNT 430000 (Commissions Income). All source systems (NOVIDEA, ACCRUAL). COMMISSION_INCOME_GBP = -REPORTING_AMOUNT and COMMISSION_INCOME_TXN = -TRANSACTION_AMOUNT (credits shown as positive income). COMPANY_CODE from CHILD_ENTITY, falling back to the legal entity default broker for accrual lines. Count transactions with DISTINCT SOURCE_TRANSACTION_ID.
+Commission (brokerage) income analysis (actuals only), line grain, over __CATALOG__.silver.fact_fynapse_slr_journals filtered to the commission income account. All source systems. COMMISSION_INCOME_GBP = -REPORTING_AMOUNT and COMMISSION_INCOME_TXN = -TRANSACTION_AMOUNT (credits shown as positive income). COMPANY_CODE from CHILD_ENTITY, falling back to the legal entity default broker for accrual lines. Count transactions with DISTINCT SOURCE_TRANSACTION_ID.
 
 ## Columns
 

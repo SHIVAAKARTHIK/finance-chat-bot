@@ -1,0 +1,10 @@
+# The ONLY place for values that differ between clients. Change this file for a new client; no other knowledge file
+# holds an account number or a code. Elsewhere in knowledge/ a value is written as __NAME__ and filled in when loaded.
+values:
+  CASH_ACCOUNT_PREFIX: "109"            # bank cash accounts start with these digits
+  REVENUE_ACCOUNT_FROM: "400000"        # main account range holding revenue
+  REVENUE_ACCOUNT_TO: "499999"
+  EXPENSE_ACCOUNT_FROM: "500000"        # main account range holding expenses
+  EXPENSE_ACCOUNT_TO: "599999"
+  DEFAULT_POSTING_SCHEMA: "US_GAAP"     # accounting standard used when the user names none
+  AUTOMATED_JOURNAL_NAME: "FYNAPSE"     # ledger journal name that marks automated close entries

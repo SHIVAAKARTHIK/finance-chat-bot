@@ -56,6 +56,7 @@ journal type, business event, account and amounts in transaction, functional and
 | `JOURNAL_ID` | string | Journal id; a journal has several lines. "How many journals" = COUNT(DISTINCT JOURNAL_ID). | journal, journals, journal id | `JOURNAL_ID` |
 | `JOURNAL_LINE_NO` | integer | Line number within the journal. | line number | `JOURNAL_LINE_NO` |
 | `PARENT_ENTITY` | string | Legal entity code. This is THE entity column. | entity, legal entity, parent entity, company | `PARENT_ENTITY` |
+| `CONTRA_FLAG` | string | Contra lines are automatic mirror lines posted to a clearing account; leave them out of business totals. |  | `CONTRA_FLAG` |
 | `CHILD_ENTITY` | string | Business segment within the entity. Not the legal entity. | child entity, sub entity, sub-unit | `CHILD_ENTITY` |
 | `FISCAL_YEAR` | integer | Fiscal year, e.g. 2026. | fiscal year, year | `FISCAL_YEAR` |
 | `PERIOD` | integer | Fiscal period number within FISCAL_YEAR (map a month via CORE_DATE). | fiscal period, period | `PERIOD` |

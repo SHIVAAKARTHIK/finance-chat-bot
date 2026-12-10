@@ -29,33 +29,33 @@ reviewed: false
 
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
-| `DATA_AREA_ID` | string |  |  | `DATA_AREA_ID` |
+| `DATA_AREA_ID` | string | Company code. |  | `DATA_AREA_ID` |
 | `SYS_REC_ID` | string |  |  | `SYS_REC_ID` |
 | `TDS_AMOUNT_IN` | string |  |  | `TDS_AMOUNT_IN` |
-| `ACCOUNT_NUM` | string |  |  | `ACCOUNT_NUM` |
+| `ACCOUNT_NUM` | string | Customer account. |  | `ACCOUNT_NUM` |
 | `USE_CASH_DISC` | string |  |  | `USE_CASH_DISC` |
 | `SETTLED_TOTAL_AMOUNT_IN` | string |  |  | `SETTLED_TOTAL_AMOUNT_IN` |
 | `SETTLED_LINE_PERCENT_IN` | string |  |  | `SETTLED_LINE_PERCENT_IN` |
 | `SYS_DATA_AREA_ID` | string |  |  | `SYS_DATA_AREA_ID` |
 | `TAX_WITHHOLD_AMOUNT_ORIGIN_IN` | string |  |  | `TAX_WITHHOLD_AMOUNT_ORIGIN_IN` |
-| `COLLECTION_LETTER_CODE` | string |  |  | `COLLECTION_LETTER_CODE` |
+| `COLLECTION_LETTER_CODE` | string | Reminder level reached. |  | `COLLECTION_LETTER_CODE` |
 | `LAST_INTEREST_DATE` | string |  |  | `LAST_INTEREST_DATE` |
 | `EXCH_ADJ_UNREALIZED` | string |  |  | `EXCH_ADJ_UNREALIZED` |
-| `REPORTING_CURRENCY_AMOUNT` | string |  |  | `REPORTING_CURRENCY_AMOUNT` |
-| `CASH_DISC_DATE` | string |  |  | `CASH_DISC_DATE` |
+| `REPORTING_CURRENCY_AMOUNT` | string | Open amount in reporting currency. Text number: cast before adding or comparing. |  | `REPORTING_CURRENCY_AMOUNT` |
+| `CASH_DISC_DATE` | string | Last date for the early payment discount. Text date: cast the first ten characters; 1900-01-01 means empty. |  | `CASH_DISC_DATE` |
 | `FINE_AMOUNT_PAYM_CUR_BR` | string |  |  | `FINE_AMOUNT_PAYM_CUR_BR` |
-| `TRANS_DATE` | string |  |  | `TRANS_DATE` |
-| `REF_REC_ID` | string |  |  | `REF_REC_ID` |
-| `POSSIBLE_CASH_DISC` | string |  |  | `POSSIBLE_CASH_DISC` |
+| `TRANS_DATE` | string | Transaction date. Text date: cast the first ten characters; 1900-01-01 means empty. |  | `TRANS_DATE` |
+| `REF_REC_ID` | string | Link to the customer transaction. |  | `REF_REC_ID` |
+| `POSSIBLE_CASH_DISC` | string | Discount the customer can still take. Text number: cast before adding or comparing. |  | `POSSIBLE_CASH_DISC` |
 | `FINE_AMOUNT_BR` | string |  |  | `FINE_AMOUNT_BR` |
-| `AMOUNT_CUR` | string |  |  | `AMOUNT_CUR` |
+| `AMOUNT_CUR` | string | Open receivable in transaction currency. Text number: cast before adding or comparing. |  | `AMOUNT_CUR` |
 | `COLLECTION_LETTER` | string |  |  | `COLLECTION_LETTER` |
 | `INTEREST_AMOUNT_BR` | string |  |  | `INTEREST_AMOUNT_BR` |
 | `COV_STATUS` | string |  |  | `COV_STATUS` |
 | `BANK_DISC_NOTICE_DEADLINE` | string |  |  | `BANK_DISC_NOTICE_DEADLINE` |
-| `AMOUNT_MST` | string |  |  | `AMOUNT_MST` |
+| `AMOUNT_MST` | string | Open receivable in company currency; invoices positive, credit notes and unapplied payments negative. Text number: cast before adding or comparing. |  | `AMOUNT_MST` |
 | `SETTLEMENT_PRIORITY_CASH_DISC_DATE` | string |  |  | `SETTLEMENT_PRIORITY_CASH_DISC_DATE` |
-| `DUE_DATE` | string |  |  | `DUE_DATE` |
+| `DUE_DATE` | string | Due date; use it for overdue and ageing. Text date: cast the first ten characters; 1900-01-01 means empty. |  | `DUE_DATE` |
 | `EXCH_ADJ_UNREALIZED_REPORTING` | string |  |  | `EXCH_ADJ_UNREALIZED_REPORTING` |
 | `INTEREST_CODE_BR` | string |  |  | `INTEREST_CODE_BR` |
 | `FINE_CODE_BR` | string |  |  | `FINE_CODE_BR` |

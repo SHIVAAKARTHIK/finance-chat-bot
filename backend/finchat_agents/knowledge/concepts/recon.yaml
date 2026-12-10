@@ -1,5 +1,35 @@
 # Business concepts of account reconciliation, from the approved reference. Definitions only, no data values.
 concepts:
+  - id: close_task
+    name: close task
+    domain: recon
+    table: silver.adra_tasks_task_facts
+    means: >-
+      A task in the period-end close checklist. Its work status, approval status and finalized flag are separate.
+    synonyms: [close tasks, period end tasks, close checklist, month end tasks]
+    states:
+      - name: close tasks not started
+        synonyms: [tasks not started, upcoming close tasks]
+        means: No work has begun.
+        condition: TASK_STATUS = 'Not Started'
+      - name: finalized close tasks
+        synonyms: [completed close tasks, done close tasks]
+        means: Complete and locked.
+        condition: lower(TASK_IS_FINALIZED) = 'true'
+      - name: open close tasks
+        synonyms: [outstanding close tasks, unfinished close tasks]
+        means: Not yet finalized.
+        condition: lower(TASK_IS_FINALIZED) <> 'true'
+    measures:
+      - name: number of close tasks
+        synonyms: [how many close tasks, close task count]
+        means: One row per task.
+        expression: COUNT(DISTINCT TASK_KEY)
+    fields:
+      - {name: close task status, synonyms: [task progress], means: "Not Started, In Progress, Prepared or Closed.", columns: [TASK_STATUS]}
+      - {name: close task approval, synonyms: [task sign off], means: "Whether the approver has signed the task off.", columns: [TASK_APPROVAL_STATUS]}
+      - {name: close task due date, synonyms: [task deadline, overdue close tasks], means: "When the task is due; overdue is past this and not finalized.", columns: [TASK_DUE_DATE_TIME]}
+
   - id: reconciliation
     name: account reconciliation
     domain: recon

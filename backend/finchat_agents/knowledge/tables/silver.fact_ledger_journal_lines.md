@@ -28,34 +28,34 @@ reviewed: false
 
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
-| `DATA_AREA_ID` | string |  |  | `DATA_AREA_ID` |
+| `DATA_AREA_ID` | string | Company code. |  | `DATA_AREA_ID` |
 | `JOURNAL_BATCH_NUMBER` | string |  |  | `JOURNAL_BATCH_NUMBER` |
 | `LINE_NUMBER` | string |  |  | `LINE_NUMBER` |
 | `REVERSE_ENTRY` | string |  |  | `REVERSE_ENTRY` |
 | `ITEM_SALES_TAX_GROUP` | string |  |  | `ITEM_SALES_TAX_GROUP` |
 | `CASH_DISCOUNT_DATE` | string |  |  | `CASH_DISCOUNT_DATE` |
-| `VOUCHER` | string |  |  | `VOUCHER` |
+| `VOUCHER` | string | Voucher number. |  | `VOUCHER` |
 | `TEXT` | string |  |  | `TEXT` |
 | `OFFSET_ACCOUNT_TYPE` | string |  |  | `OFFSET_ACCOUNT_TYPE` |
 | `IS_WITHHOLDING_CALCULATION_ENABLED` | string |  |  | `IS_WITHHOLDING_CALCULATION_ENABLED` |
 | `REVERSE_DATE` | string |  |  | `REVERSE_DATE` |
-| `TRANS_DATE` | string |  |  | `TRANS_DATE` |
+| `TRANS_DATE` | string | Transaction date. Text date: cast the first ten characters; 1900-01-01 means empty. |  | `TRANS_DATE` |
 | `DEFAULT_DIMENSION_DISPLAY_VALUE` | string |  |  | `DEFAULT_DIMENSION_DISPLAY_VALUE` |
 | `PAYMENT_REFERENCE` | string |  |  | `PAYMENT_REFERENCE` |
 | `DOCUMENT` | string |  |  | `DOCUMENT` |
 | `CASH_DISCOUNT_AMOUNT` | string |  |  | `CASH_DISCOUNT_AMOUNT` |
 | `EXCHANGE_RATE` | string |  |  | `EXCHANGE_RATE` |
 | `CHINESE_VOUCHER_TYPE` | string |  |  | `CHINESE_VOUCHER_TYPE` |
-| `DEBIT_AMOUNT` | string |  |  | `DEBIT_AMOUNT` |
+| `DEBIT_AMOUNT` | string | Debit, zero or positive. Text number: cast before adding or comparing. |  | `DEBIT_AMOUNT` |
 | `SALES_TAX_CODE` | string |  |  | `SALES_TAX_CODE` |
 | `DOCUMENT_DATE` | string |  |  | `DOCUMENT_DATE` |
 | `OFFSET_ACCOUNT_DISPLAY_VALUE` | string |  |  | `OFFSET_ACCOUNT_DISPLAY_VALUE` |
-| `ACCOUNT_DISPLAY_VALUE` | string |  |  | `ACCOUNT_DISPLAY_VALUE` |
+| `ACCOUNT_DISPLAY_VALUE` | string | The account, bank, asset or supplier, depending on the account type. |  | `ACCOUNT_DISPLAY_VALUE` |
 | `CASH_DISCOUNT` | string |  |  | `CASH_DISCOUNT` |
 | `OFFSET_DEFAULT_DIMENSION_DISPLAY_VALUE` | string |  |  | `OFFSET_DEFAULT_DIMENSION_DISPLAY_VALUE` |
 | `OFFSET_FIN_TAG_DISPLAY_VALUE` | string |  |  | `OFFSET_FIN_TAG_DISPLAY_VALUE` |
 | `SALES_TAX_GROUP` | string |  |  | `SALES_TAX_GROUP` |
-| `ACCOUNT_TYPE` | string |  |  | `ACCOUNT_TYPE` |
+| `ACCOUNT_TYPE` | string | Ledger, Bank, FixedAssets or Vend. |  | `ACCOUNT_TYPE` |
 | `INVOICE` | string |  |  | `INVOICE` |
 | `DUE_DATE` | string |  |  | `DUE_DATE` |
 | `REPORTING_CURRENCY_EXCH_RATE` | string |  |  | `REPORTING_CURRENCY_EXCH_RATE` |
@@ -64,7 +64,7 @@ reviewed: false
 | `PAYMENT_ID` | string |  |  | `PAYMENT_ID` |
 | `POSTING_PROFILE` | string |  |  | `POSTING_PROFILE` |
 | `EXCHANGE_RATE_SECOND` | string |  |  | `EXCHANGE_RATE_SECOND` |
-| `CREDIT_AMOUNT` | string |  |  | `CREDIT_AMOUNT` |
+| `CREDIT_AMOUNT` | string | Credit, zero or positive; net is debit minus credit. Text number: cast before adding or comparing. |  | `CREDIT_AMOUNT` |
 | `OVERRIDE_SALES_TAX` | string |  |  | `OVERRIDE_SALES_TAX` |
 | `OFFSET_COMPANY` | string |  |  | `OFFSET_COMPANY` |
 | `QUANTITY` | string |  |  | `QUANTITY` |
@@ -92,7 +92,7 @@ reviewed: false
 | `TAX_PAYER_TYPE_ID` | string |  |  | `TAX_PAYER_TYPE_ID` |
 | `BUSSINESS_NAME` | string |  |  | `BUSSINESS_NAME` |
 | `CPD_CUST_POSTING_PROFILE` | string |  |  | `CPD_CUST_POSTING_PROFILE` |
-| `AMOUNT_CUR` | string |  |  | `AMOUNT_CUR` |
+| `AMOUNT_CUR` | string | Not filled; use debit minus credit. |  | `AMOUNT_CUR` |
 | `WITHHOLDING_EFFECTIVE_RATE` | string |  |  | `WITHHOLDING_EFFECTIVE_RATE` |
 | `TREASURY_ENTER` | string |  |  | `TREASURY_ENTER` |
 | `DOCUMENT_NUM` | string |  |  | `DOCUMENT_NUM` |
@@ -112,7 +112,7 @@ reviewed: false
 | `HOLDER_ACCOUNT_NUM` | string |  |  | `HOLDER_ACCOUNT_NUM` |
 | `COUNTRY_DOC_NUM` | string |  |  | `COUNTRY_DOC_NUM` |
 | `WITHHOLD_ACCRUED_AMOUNT_MST` | string |  |  | `WITHHOLD_ACCRUED_AMOUNT_MST` |
-| `AMOUNT_MST` | string |  |  | `AMOUNT_MST` |
+| `AMOUNT_MST` | string | Not filled; use debit minus credit. |  | `AMOUNT_MST` |
 | `LINE_NUM` | string |  |  | `LINE_NUM` |
 | `BENEFICIARY` | string |  |  | `BENEFICIARY` |
 | `SALES_POINT_ID` | string |  |  | `SALES_POINT_ID` |

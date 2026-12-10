@@ -38,6 +38,7 @@ reviewed: false
 | `OPENING_BALANCE` | string |  |  | `OPENING_BALANCE` |
 | `CREDIT` | string |  |  | `CREDIT` |
 | `TYPE` | string |  |  | `TYPE` |
+| `TB_DATES_ENUM` | string | Which copy of the balance the row is (month, quarter or year to date). Always filter one, or totals triple. |  | `TB_DATES_ENUM` |
 | `SOURCE_FILE_NAME` | string |  |  | `SOURCE_FILE_NAME` |
 | `HASH_KEY` | string |  |  | `HASH_KEY` |
 | `MDP_CREATED_BY` | string |  |  | `MDP_CREATED_BY` |

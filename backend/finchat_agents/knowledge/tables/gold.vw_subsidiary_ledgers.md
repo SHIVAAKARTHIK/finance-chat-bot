@@ -15,7 +15,10 @@ period_columns:
 - DUE_DATE
 pii_columns: []
 synonyms: []
-built_from: []
+built_from:
+- fact_trail_balance_extractions
+- dim_ledger_fiscal_periods_v2
+- dim_companies
 known_issues: []
 proposed_fields: []
 reviewed: false

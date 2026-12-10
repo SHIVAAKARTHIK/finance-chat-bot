@@ -1,0 +1,58 @@
+# Business concepts of access review and review controls, from the approved references. Definitions only, no data values.
+concepts:
+  - id: access_review
+    name: access review
+    domain: controls
+    table: gold.vw_access_review
+    means: >-
+      The monthly access certification: each manager certifies the application access of their direct reports. One row is
+      one manager, reportee, application and access type for the current calendar month. The status is per manager, so all
+      of a manager's rows share it.
+    synonyms: [access reviews, access certification, certification, certify access, user access review, direct reports, reportees, manager review, people reviewed by manager]
+    states:
+      - name: pending access reviews
+        synonyms: [not certified, still need to certify, not completed access review, overdue access reviews, outstanding certifications]
+        means: The manager has not certified their team's access this month.
+        condition: CERTIFY_ENABLED = true
+      - name: certified access reviews
+        synonyms: [certified, completed access reviews, approved access reviews]
+        means: The manager certified this month.
+        condition: CERTIFY_ENABLED = false
+    measures:
+      - name: number of access reviews
+        synonyms: [how many access reviews, how many managers, managers who need to certify]
+        means: One review per manager, so count managers, never rows.
+        expression: COUNT(DISTINCT MANAGER_EMAIL)
+      - name: number of people reviewed
+        synonyms: [how many reportees, how many people are reviewed]
+        means: Distinct direct reports under review.
+        expression: COUNT(DISTINCT REPORTEE_EMAIL)
+    fields:
+      - {name: access type, synonyms: [admin access, approver access, no access, role being reviewed], means: "The role being reviewed, not a review status.", columns: [ACCESS_TYPE]}
+      - {name: reviewed application, synonyms: [access by application], means: "The application the access is for.", columns: [APPLICATION]}
+      - {name: reviewed department, synonyms: [reviews by department], means: "Department of the team.", columns: [DEPARTMENT]}
+      - {name: entities in the access, synonyms: [access to all legal entities], means: "The companies the access covers, listed in one text; All means every company.", columns: [LEGAL_ENTITY]}
+      - {name: certification time, synonyms: [when certified, who certified], means: "Filled once the manager has certified.", columns: [APPROVED_BY, APPROVED_TIMESTAMP]}
+
+  - id: review_control
+    name: review control
+    domain: controls
+    table: gold.vw_review_controls
+    means: >-
+      The list of review control requirements with their reference and owner. It records no status, result, test date or
+      area, so whether a control passed, failed or is open is not tracked.
+    synonyms: [review controls, control requirements, control owner, our controls]
+    fields:
+      - {name: control requirement, synonyms: [what the control requires], means: "Reference and requirement text.", columns: [Ref, Requirement]}
+      - {name: control owner name, synonyms: [who owns each control], means: "Who owns the control.", columns: [Owner]}
+
+  - id: area_permission
+    name: role permissions by area
+    domain: controls
+    table: gold.vw_review_controls_access_by_area
+    means: >-
+      What each finance role may do in each area of the finance app: one row per area, one column per role. It is a
+      permission matrix, not control results.
+    synonyms: [permissions by area, which roles can edit, which roles can approve, access by area]
+    fields:
+      - {name: role permissions, synonyms: [who can do what], means: "View, Edit, Approve or Export per role; a dash means no access.", columns: [Area, CFO, Controller, AR_Clerk, AP_Clerk]}

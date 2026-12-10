@@ -9,6 +9,7 @@ flowchart LR
   supplier_invoice["supplier invoice"]
   invoice_journal["vendor invoice journal"]
   invoice_journal_line["vendor invoice journal line"]
+  open_supplier_item["open supplier item"]
   purchase_order["purchase order"]
   purchase_order_line["purchase order line"]
   invoice_journal -->|"contains invoice lines"| invoice_journal_line
@@ -24,10 +25,13 @@ Also called: accounts payable, payables, vendor invoice, ap invoice, invoices pa
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| State | outstanding invoices | Not paid. One invoice can have several rows: an earlier row (for example MATCHED) stays in the table after its Paid row is added. So decide per company and invoice: an invoice is outstanding only when none of its rows is Paid (GROUP BY LEGAL_ENTITY, INVOICE HAVING MAX(CASE WHEN STATUS = 'Paid' THEN 1 ELSE 0 END) = 0). This row condition alone counts settled invoices as open. | `STATUS <> 'Paid'` |
-| State | paid invoices | Paid. | `STATUS = 'Paid'` |
-| State | invoices pending approval | Waiting for approval. | `STATUS = 'Pending Approval'` |
-| State | invoices ready for payment | Approved and posted, with an open vendor transaction. | `STATUS = 'Ready For Payment'` |
+| State | outstanding invoices | Open means ready for payment: posted to the supplier ledger with a balance still owed. Approved, pending, awaiting and unmatched invoices are not posted yet, so they are not open invoices. | `STATUS = 'Ready For Payment'` |
+| State | paid invoices | Posted and fully settled; nothing is owed. | `STATUS = 'Paid'` |
+| State | invoices pending approval | Submitted and waiting for the approver. | `STATUS = 'Pending Approval'` |
+| State | approved invoices not yet posted | Approved in the workflow but not posted, so not yet owed in the ledger. | `STATUS = 'Approved'` |
+| State | invoices awaiting processing | Captured as a draft or not submitted; nobody has acted on it. | `STATUS = 'Awaiting Processing'` |
+| State | unmatched invoices | Failed matching against the order or receipt and needs accounts payable review. | `STATUS = 'Not Matched'` |
+| Measure | amount owed to suppliers | Money that is actually owed, which is the invoices ready for payment. Other unpaid statuses are not yet a liability. | `SUM(CASE WHEN STATUS = 'Ready For Payment' THEN TRY_CAST(AMOUNT AS DECIMAL(38,2)) ELSE 0 END)` |
 | Measure | payable amount | Invoice amount. It is a net line amount for header invoices and a credit amount for journal invoices. | `SUM(TRY_CAST(AMOUNT AS DECIMAL(38,2)))` |
 | Measure | number of supplier invoices | Distinct invoices. The table has one row per invoice source record and status step, so never count rows. | `COUNT(DISTINCT LEGAL_ENTITY, INVOICE)` |
 | Field | supplier | The supplier's name. | `SUPPLIER` |
@@ -56,6 +60,20 @@ One line of a vendor invoice journal.
 Held in `silver.fact_vendor_invoice_journal_lines`.
 Also called: invoice journal line.
 
+### open supplier item
+
+An unsettled supplier item from the payables ledger (silver): each row is an item not yet fully paid, so every invoice in it is still open. The silver source for open supplier invoices and the amount still owed.
+
+Held in `silver.fact_kpmg_vend_payment_bi_vend_trans_open`.
+Also called: open supplier items, open vendor items, open vendor transactions, unsettled supplier invoices, amount owed to suppliers.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| Measure | number of open supplier invoices | Distinct invoices per company; one invoice can have several open items. | `COUNT(DISTINCT DATA_AREA_ID, INVOICE)` |
+| Measure | amount still owed to suppliers | Amounts are stored as text and as negatives; the sign is flipped to show a positive amount owed. | `-SUM(TRY_CAST(AMOUNT_MST AS DECIMAL(38,2)))` |
+| Field | open item due date | Text date: cast it to a date. | `DUE_DATE` |
+| Field | open item company | The company (legal entity) code. | `DATA_AREA_ID` |
+
 ### purchase order
 
 An order placed with a vendor. Its order status and its approval status are different things.
@@ -65,9 +83,10 @@ Also called: purchase orders, procurement order.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| State | open purchase orders | Not yet invoiced. | `PURCHASE_ORDER_STATUS = 'Backorder'` |
-| State | invoiced purchase orders | Invoiced. | `PURCHASE_ORDER_STATUS = 'Invoiced'` |
-| State | approved purchase orders | Approval status Approved. Confirmed is a separate approval status; say which was counted. | `DOCUMENT_APPROVAL_STATUS = 'Approved'` |
+| State | open purchase orders | Ordered but not fully received or invoiced. | `PURCHASE_ORDER_STATUS = 'Backorder'` |
+| State | invoiced purchase orders | Fully invoiced by the vendor, so closed. | `PURCHASE_ORDER_STATUS = 'Invoiced'` |
+| State | cancelled purchase orders | Cancelled; no commitment. | `PURCHASE_ORDER_STATUS = 'Canceled'` |
+| State | approved purchase orders | Approved internally but not yet confirmed to the vendor. Confirmed means sent to and binding with the vendor; say which was counted. | `DOCUMENT_APPROVAL_STATUS = 'Approved'` |
 | Measure | number of purchase orders | Distinct orders per company. | `COUNT(DISTINCT struct(DATA_AREA_ID, PURCHASE_ORDER_NUMBER))` |
 | Field | order vendor | Vendor account on the order. | `ORDER_VENDOR_ACCOUNT_NUMBER` |
 | Field | delivery dates | Text timestamps: cast before comparing. | `REQUESTED_DELIVERY_DATE`, `CONFIRMED_DELIVERY_DATE` |
@@ -158,6 +177,53 @@ Also called: client, customer account.
 |---|---|---|---|
 | Field | customer name | The party name for an account. | `PARTY`, `ACCOUNT_NUM` |
 
+## audit
+
+```mermaid
+flowchart LR
+  soc_report["SOC report"]
+  soc_link["SOC report link"]
+  audit_extract["audit extract"]
+```
+
+### SOC report
+
+The register of issued SOC reports: one row per report, with the period it covers, the auditor's opinion, any control exceptions and whether a bridge letter is available. There is no status column; a report with an issue date has been issued.
+
+Held in `gold.vw_audit_soc_report`.
+Also called: SOC report, SOC reports, SOC 1 report, auditor opinion, control exceptions, bridge letter.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| Field | SOC report name and issue date | Take the latest issue date for the current report. | `Report`, `Issued` |
+| Field | SOC period covered | Stored as text, not dates: show it as written. | `Period_covered` |
+| Field | SOC opinion | Unqualified means a clean opinion: the controls were suitably designed and worked. | `Opinion` |
+| Field | SOC control exceptions | Free text, not a number: quote it. | `Control_exceptions` |
+| Field | SOC bridge letter | A bridge letter covers the time since the SOC period ended. | `Bridge_letter` |
+
+### SOC report link
+
+The links for SOC actions, such as downloading the report or requesting a bridge letter, one row per action.
+
+Held in `gold.vw_audit_soc_report_deepplinks`.
+Also called: download SOC report, request bridge letter, SOC report link.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| Field | SOC action link | The action's name and its link: show both. | `Name`, `Link` |
+
+### audit extract
+
+The list of data extracts auditors can pull, with the system each comes from, its format and where to open it. It is a reference list only: it holds no run history, requester, date or status.
+
+Held in `gold.vw_audit_extraction_toolkit`.
+Also called: audit extracts, audit data extracts, audit extraction toolkit, extracts auditors can pull, subledger detail extract.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| Field | extract and source system | Name of the extract and where its data comes from. | `Extract`, `Source_system` |
+| Field | extract format and link | File format and the link to open it. | `Format`, `Action` |
+
 ## cash
 
 ```mermaid
@@ -227,6 +293,57 @@ Also called: cash recon, subledger cash reconciliation.
 | Measure | cash variance | Subledger amount minus the subledger-originated ledger amount. | `SUM(SLR_VS_GL_VARIANCE)` within one company |
 | Measure | subledger cash amount | Cash according to the subledger. | `SUM(SLR_AMOUNT)` within one company |
 | Measure | ledger cash amount | Cash according to the ledger, from all journals. | `SUM(GL_TOTAL_AMOUNT)` within one company |
+
+## controls
+
+```mermaid
+flowchart LR
+  access_review["access review"]
+  review_control["review control"]
+  area_permission["role permissions by area"]
+```
+
+### access review
+
+The monthly access certification: each manager certifies the application access of their direct reports. One row is one manager, reportee, application and access type for the current calendar month. The status is per manager, so all of a manager's rows share it.
+
+Held in `gold.vw_access_review`.
+Also called: access reviews, access certification, certification, certify access, user access review, direct reports, reportees, manager review, people reviewed by manager.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| State | pending access reviews | The manager has not certified their team's access this month. | `CERTIFY_ENABLED = true` |
+| State | certified access reviews | The manager certified this month. | `CERTIFY_ENABLED = false` |
+| Measure | number of access reviews | One review per manager, so count managers, never rows. | `COUNT(DISTINCT MANAGER_EMAIL)` |
+| Measure | number of people reviewed | Distinct direct reports under review. | `COUNT(DISTINCT REPORTEE_EMAIL)` |
+| Field | access type | The role being reviewed, not a review status. | `ACCESS_TYPE` |
+| Field | reviewed application | The application the access is for. | `APPLICATION` |
+| Field | reviewed department | Department of the team. | `DEPARTMENT` |
+| Field | entities in the access | The companies the access covers, listed in one text; All means every company. | `LEGAL_ENTITY` |
+| Field | certification time | Filled once the manager has certified. | `APPROVED_BY`, `APPROVED_TIMESTAMP` |
+
+### review control
+
+The list of review control requirements with their reference and owner. It records no status, result, test date or area, so whether a control passed, failed or is open is not tracked.
+
+Held in `gold.vw_review_controls`.
+Also called: review controls, control requirements, control owner, our controls.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| Field | control requirement | Reference and requirement text. | `Ref`, `Requirement` |
+| Field | control owner name | Who owns the control. | `Owner` |
+
+### role permissions by area
+
+What each finance role may do in each area of the finance app: one row per area, one column per role. It is a permission matrix, not control results.
+
+Held in `gold.vw_review_controls_access_by_area`.
+Also called: permissions by area, which roles can edit, which roles can approve, access by area.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| Field | role permissions | View, Edit, Approve or Export per role; a dash means no access. | `Area`, `CFO`, `Controller`, `AR_Clerk`, `AP_Clerk` |
 
 ## fa
 
@@ -419,26 +536,26 @@ Also called: bank cash, cash in bank accounts.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| State | bank cash accounts | Accounts that hold actual cash (account numbers starting 109). | `MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS'` |
-| Measure | actual cash balance | Balance of the bank cash accounts. Keep accounting dates on or before the date asked for, and group by company. | `SUM(CASE WHEN MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)` within one company |
+| State | bank cash accounts | Accounts that hold actual cash (account numbers starting __CASH_ACCOUNT_PREFIX__). | `MAIN_ACCOUNT LIKE '__CASH_ACCOUNT_PREFIX__%' AND RE_BUCKET = 'BS'` |
+| Measure | actual cash balance | Balance of the bank cash accounts. Keep accounting dates on or before the date asked for, and group by company. | `SUM(CASE WHEN MAIN_ACCOUNT LIKE '__CASH_ACCOUNT_PREFIX__%' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)` within one company |
 
 ### business summary figures
 
-Ready-made summary figures per company and posting schema, one figure per row. Margins are already percentages. The source for total revenue when no period or breakdown is named. Take the year to date amount of the revenue row, under the US_GAAP posting schema unless another is named.
+Ready-made summary figures per company and posting schema, one figure per row. Margins are already percentages. The source for total revenue when no period or breakdown is named. Take the year to date amount of the revenue row, under the __DEFAULT_POSTING_SCHEMA__ posting schema unless another is named.
 
 Held in `gold.manage_bus_kpi`.
 Also called: total revenue, headline revenue, year to date revenue, dashboard figures, summary figures, ebitda, working capital, gross margin, operating margin.
 
 ### subsidiary ledger totals
 
-All-time totals per company. The period name shown does not limit the figures. Use only when the user names the subsidiary ledgers.
+One row per company whose previous period is still open, with trial balance closing balances added up by account type. The trial balance has no period, so the figures are not limited to the period shown. Use only when the user names the subsidiary ledgers.
 
 Held in `gold.vw_subsidiary_ledgers`.
 Also called: subsidiary ledger, subsidiary ledgers.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| Field | subsidiary ledger amounts | Revenue is stored negative, so profit is minus the sum of revenue and expenses. | `TOTAL_ASSET`, `TOTAL_LIABILITIES`, `TOTAL_EQUITY`, `TOTAL_REVENUE`, `TOTAL_EXPENSES` |
+| Field | subsidiary ledger amounts | Trial balance closing balances by account type. The signs of revenue and expenses are not confirmed: show them as stored and say so; do not derive a profit from them. | `TOTAL_ASSET`, `TOTAL_LIABILITIES`, `TOTAL_EQUITY`, `TOTAL_REVENUE`, `TOTAL_EXPENSES` |
 
 ### general ledger entry
 
@@ -478,14 +595,14 @@ Also called: chart of accounts, gl account.
 
 ### trial balance
 
-Opening balance, movements and closing balance by company and account.
+Opening balance, movements and closing balance by company and account. Every account is stored three times (month, quarter and year to date, with the same balances), so always filter TB_DATES_ENUM = 'YTD'. Revenue is stored as a negative (credit) amount: show it as positive.
 
 Held in `silver.fact_trail_balance_extractions`.
 Also called: trial balances.
 
 | Kind | Term | Meaning | In the data |
 |---|---|---|---|
-| Measure | closing balance | Closing balances; type values are case sensitive. | `SUM(TRY_CAST(CLOSING_BALANCE AS DECIMAL(38,2)))` |
+| Measure | closing balance | Closing balances with TB_DATES_ENUM = 'YTD' only; type values are case sensitive. | `SUM(TRY_CAST(CLOSING_BALANCE AS DECIMAL(38,2)))` |
 | Field | trial balance account type | Account classification. | `TYPE`, `GL_ACCOUNT`, `COMPANY` |
 
 ### investment holding
@@ -503,6 +620,7 @@ Also called: investment portfolio, investments, holdings.
 
 ```mermaid
 flowchart LR
+  close_task["close task"]
   reconciliation["account reconciliation"]
   reconciling_item["reconciling item"]
   recon_account["reconciliation account"]
@@ -516,6 +634,23 @@ flowchart LR
   reconciling_item -->|"belongs to a period"| recon_period
   reconciling_item -->|"belongs to a company"| recon_company
 ```
+
+### close task
+
+A task in the period-end close checklist. Its work status, approval status and finalized flag are separate.
+
+Held in `silver.adra_tasks_task_facts`.
+Also called: close tasks, period end tasks, close checklist, month end tasks.
+
+| Kind | Term | Meaning | In the data |
+|---|---|---|---|
+| State | close tasks not started | No work has begun. | `TASK_STATUS = 'Not Started'` |
+| State | finalized close tasks | Complete and locked. | `lower(TASK_IS_FINALIZED) = 'true'` |
+| State | open close tasks | Not yet finalized. | `lower(TASK_IS_FINALIZED) <> 'true'` |
+| Measure | number of close tasks | One row per task. | `COUNT(DISTINCT TASK_KEY)` |
+| Field | close task status | Not Started, In Progress, Prepared or Closed. | `TASK_STATUS` |
+| Field | close task approval | Whether the approver has signed the task off. | `TASK_APPROVAL_STATUS` |
+| Field | close task due date | When the task is due; overdue is past this and not finalized. | `TASK_DUE_DATE_TIME` |
 
 ### account reconciliation
 

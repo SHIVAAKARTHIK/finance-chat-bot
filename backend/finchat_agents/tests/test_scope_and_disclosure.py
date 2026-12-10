@@ -58,7 +58,6 @@ def test_questions_about_the_assistant_are_caught(message, kind):
     "Encode the month as a number in the report",
     "What tools does the close process use?",
     "Which agents approved the close workflow?",
-    "Show the failed data pipeline runs from yesterday.",
     "Are you using the latest posting data?",
     "Put that in an Excel file.",
 ])

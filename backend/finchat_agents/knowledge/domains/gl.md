@@ -1,28 +1,35 @@
 # General ledger and financial statements
 
-- Total revenue with no fiscal year, quarter, month or breakdown named (also "year to date"): use the business summary,
-  the year to date amount of the revenue figure, under the US_GAAP posting schema unless the user names another. Say in
-  one line that it is the year to date revenue from the business summary and which standard it is.
-- Revenue for a named fiscal year, quarter or month, or broken down (by line, account or over time), and all expenses and
-  net income: use the income statement. Say which fiscal years or periods are included; when expenses or net income are
-  asked with no period, show them by fiscal year. Say that its revenue is calculated from ledger lines and need not
-  equal the business summary.
-- The business summary, the income statement and the subsidiary ledger totals can give different figures for the same
-  words. Follow the two rules above, use the subsidiary ledger totals only when the user names them, and never add a
-  figure from another source for comparison.
-- The income statement has no split by accounting standard: say so if a standard is asked for with a named period.
-- Balance sheet totals count retained earnings once: leave out the prior-year bucket.
-- The balance sheet holds the entries of each accounting date, not running balances. A balance as of a date adds every
-  accounting date on or before it; with no date, add all dates and say the last one.
-- Actual cash means the bank cash accounts (account numbers starting 109). "Cash and cash equivalents" is the whole balance
-  sheet category and is wider: say which one the answer uses.
-- Balance sheet amounts are in each company's accounting currency: show them by company, with no total across companies
-  unless the data shows they share one currency.
-- How retained earnings should combine across dates is still being confirmed: for equity and totals that include it,
-  say which accounting dates the figure covers.
-- Business summary: filter one posting schema. Statutory schema figures are illustrative: do not present them as real.
-  Its month, quarter and year amounts are the same, so it cannot answer a period question.
-- Subsidiary ledger totals cover all time: do not state them for the period shown.
-- Automated close journal entries are those whose ledger journal name is FYNAPSE; every other or missing name is
-  manual. Use gold.manage_close_journal_entries and its TYPE column.
-- Close tasks are not modelled: say so.
+- Total revenue with no period or breakdown named (also "year to date"): use the business summary's year to date
+  revenue, posting schema __DEFAULT_POSTING_SCHEMA__ unless another is named. Say that in one line.
+- Revenue for a named period or broken down, and all expenses and net income: the income statement. Say which
+  periods are included; with no period show them by fiscal year. Its revenue need not equal the business summary.
+- Except where stated here, never add a figure from another source for comparison; subsidiary ledger totals only when the user
+  names them.
+- The income statement has no split by accounting standard: say so if one is asked for.
+- Balance sheet: entries per accounting date, not running balances, so a balance as of a date adds all dates on or before it
+  (with no date, all of them; say the last). Count retained earnings once (leave out the prior-year bucket) and say which
+  dates equity covers. Amounts are per company currency: no total across companies.
+- Actual cash means bank cash accounts (account numbers starting __CASH_ACCOUNT_PREFIX__); "cash and cash equivalents" is wider. Say which.
+- Business summary: filter one posting schema; statutory figures are illustrative; month, quarter and year amounts are
+  equal. Known faults: net income leaves tax out, EBITDA is overstated, operating margin is always zero, cash position
+  and working capital are movements, not balances. Give the figure and say the fault.
+- Trial balance: the silver extract with TB_DATES_ENUM = 'YTD'. It stores each account three times, and the gold trial
+  balance summary and subsidiary ledger totals add all three: do not use them for amounts. Show revenue as positive;
+  leave clearing accounts typed as expense out of expenses and say so. It is a year to date snapshot only.
+- Subsidiary ledger totals also: only companies with an open previous period, nothing in January, signs unconfirmed.
+- From journal entries (silver, also when gold is off): revenue is main accounts __REVENUE_ACCOUNT_FROM__-__REVENUE_ACCOUNT_TO__ with the sign reversed,
+  expenses __EXPENSE_ACCOUNT_FROM__-__EXPENSE_ACCOUNT_TO__, net income is minus the sum of both, on the accounting currency amount. "Latest period" is the
+  latest year and month with entries; say when it is not complete.
+- Automated close journal entries have ledger journal name __AUTOMATED_JOURNAL_NAME__, all others are manual: use the close journal view's
+  TYPE column.
+- The fiscal year is the calendar year. Ledger periods are numbered 0 to 13: 1-12 are the months, 0 is the opening
+  balance and 13 the year-end adjustments; order them by number, not text, and leave 0 and 13 out of monthly trends.
+  "Feb 25" means accounting year 2025, month 2.
+- Entries are split by posting layer: report the Current layer and never add layers together.
+- Across companies use the accounting currency amount; a company's reporting currency can differ or be empty.
+- When adding companies into a group total, do not include the consolidation and elimination company (it would count
+  amounts twice) or the system default company; say they are left out. Show them when the user names them.
+- EBITDA from journal entries = net income plus depreciation, amortisation, interest and tax expense (find those
+  accounts by name in the chart of accounts), and say that is the definition used.
+- Close tasks are in the reconciliation area's close task table.

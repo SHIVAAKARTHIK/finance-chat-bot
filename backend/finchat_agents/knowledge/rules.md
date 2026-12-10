@@ -10,6 +10,9 @@ These rules apply to every query. Table pages add table-specific notes.
 - Use silver only for what gold does not cover: raw transaction detail, master data, history, exchange rates, purchase
   orders. Never rebuild a metric from silver that a gold table already provides.
 - If neither a gold nor a silver table clearly answers the question, ask the user which data they mean; do not guess.
+- Gold tables are built from silver. When a gold figure and the same figure from its silver sources are both in your
+  results and they differ, give the gold figure, then the silver one, and say the two sources disagree: a data issue
+  for the data engineering team to check.
 - Join only through approved joins (`get_join_path`), always with the FULL composite key. A partial key multiplies rows.
 - Select only the columns you need. Add ORDER BY for "top", "largest", "oldest"; LIMIT for top-N.
 - Some tables store every column as STRING (see the page): cast numbers with `TRY_CAST(x AS DECIMAL(38,2))` or
@@ -44,6 +47,14 @@ These rules apply to every query. Table pages add table-specific notes.
 - "How many X" counts rows at the table's grain unless the question says distinct something.
 - Percentages: compute in SQL with `100.0 * part / NULLIF(total, 0)` and round to one decimal in the answer.
 - Use the named metrics on the table pages instead of improvising definitions.
+
+## Stored formats
+- A date of 1900-01-01 means no date: treat it as empty. Most flags are the text values Yes / No, not true / false.
+
+## Terms with no agreed definition
+- DSO, DPO, ageing buckets (0-30, 31-60, ...) and a materiality threshold for variances are not defined here. Say so;
+  if the user wants one anyway, state the formula or buckets you used. Show all variances, none left out as immaterial.
+- There is no budget data: for budget or "ahead of budget" questions say so, and offer actuals against the prior year.
 
 ## Data quality
 - Tables with a `duplicates` known issue: check duplicates at the grain first. If they exist, warn the user; remove

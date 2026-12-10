@@ -7,7 +7,7 @@ type: view
 status: active
 purpose: 'Commission analysis for Power BI. Source: gold.fact_journal_entry_subledger_summary_balance (monthly MTD/QTD/YTD/LTD)
   + gold.dim_coa. Commission accounts are identified dynamically from dim_coa (name/Level 2-6 contains commission or brokerage);
-  accounts 521100-521399 missing from dim_coa are kept with IN_COA = false. COMMISSION_SCOPE = Commission Account | Commission-Related
+  commission accounts missing from dim_coa are kept with IN_COA = false. COMMISSION_SCOPE = Commission Account | Commission-Related
   Event (non-commission accounts carrying commission/brokerage business events; these offset the commission accounts). *_AMOUNT
   = ledger sign (debit +); *_AMOUNT_NATURAL = sign flipped for Revenue/Liability.'
 grain: one row per period; entity; account; commission scope and business dimensions
@@ -39,7 +39,7 @@ reviewed: false
 
 # vw_commissions_analysis
 
-Commission analysis for Power BI. Source: gold.fact_journal_entry_subledger_summary_balance (monthly MTD/QTD/YTD/LTD) + gold.dim_coa. Commission accounts are identified dynamically from dim_coa (name/Level 2-6 contains commission or brokerage); accounts 521100-521399 missing from dim_coa are kept with IN_COA = false. COMMISSION_SCOPE = Commission Account | Commission-Related Event (non-commission accounts carrying commission/brokerage business events; these offset the commission accounts). *_AMOUNT = ledger sign (debit +); *_AMOUNT_NATURAL = sign flipped for Revenue/Liability.
+Commission analysis for Power BI. Source: gold.fact_journal_entry_subledger_summary_balance (monthly MTD/QTD/YTD/LTD) + gold.dim_coa. Commission accounts are identified dynamically from dim_coa (name/Level 2-6 contains commission or brokerage); commission accounts missing from dim_coa are kept with IN_COA = false. COMMISSION_SCOPE = Commission Account | Commission-Related Event (non-commission accounts carrying commission/brokerage business events; these offset the commission accounts). *_AMOUNT = ledger sign (debit +); *_AMOUNT_NATURAL = sign flipped for Revenue/Liability.
 
 ## Columns
 

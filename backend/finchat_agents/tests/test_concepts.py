@@ -25,7 +25,7 @@ def concept(kb, cid):
 
 
 def test_every_state_and_measure_runs_through_the_sql_checks(kb):
-    assert {c.domain for c in kb.concepts} == {"recon", "fa", "ap", "ar", "cash", "subledger", "gl"}
+    assert {c.domain for c in kb.concepts} == {"recon", "fa", "ap", "ar", "cash", "subledger", "gl", "controls", "audit"}
     for c in kb.concepts:
         table = kb.tables[c.table].meta.fqn
         for s in c.states:
@@ -274,4 +274,7 @@ def test_the_concepts_hold_no_data_snapshot_and_the_map_is_current(kb):
     text = "".join(p.read_text(encoding="utf-8") for p in (KNOWLEDGE_DIR / "concepts").glob("*.yaml"))
     assert not re.search(r"\d{1,3}(,\d{3})+|\$\d|\d+ rows|20\d\d-\d\d-\d\d|\b(Jan|Feb|Mar|Sep|Oct|Nov) \d\d\b", text)
     written = (KNOWLEDGE_DIR / "CONCEPTS.md").read_text(encoding="utf-8")
-    assert written.replace("\r\n", "\n") == concept_map.markdown(kb.concepts), "run knowledge.loader --write-index"
+    from finchat_agents.config import CATALOG_TOKEN
+
+    as_written = Knowledge.load(catalog=CATALOG_TOKEN)  # the generated file keeps the tokens
+    assert written.replace("\r\n", "\n") == concept_map.markdown(as_written.concepts), "run knowledge.loader --write-index"

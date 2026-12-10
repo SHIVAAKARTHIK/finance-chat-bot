@@ -39,7 +39,7 @@ ADRA reconciliation accounts: one row per GL account per legal entity (number, n
 reconciliation type, key-account flag).
 
 > All columns are stored as text (STRING). Compare text with `trim()` and `lower()`. Users name accounts by
-> ACCOUNT_NUMBER (e.g. 103300) or ACCOUNT_NAME.
+> ACCOUNT_NUMBER or ACCOUNT_NAME.
 
 ## Columns
 
@@ -48,7 +48,7 @@ reconciliation type, key-account flag).
 | `ACCOUNT_KEY` | string | Surrogate account key. |  | `trim(ACCOUNT_KEY)` |
 | `ENGAGEMENT_KEY` | string | Engagement key. |  | `trim(ENGAGEMENT_KEY)` |
 | `LEGAL_ENTITY_KEY` | string | Legal entity key. |  | `trim(LEGAL_ENTITY_KEY)` |
-| `ACCOUNT_NUMBER` | string | GL account number users type, e.g. 103300. | account number, account no, account | `trim(ACCOUNT_NUMBER)` |
+| `ACCOUNT_NUMBER` | string | GL account number users type. | account number, account no, account | `trim(ACCOUNT_NUMBER)` |
 | `ACCOUNT_NAME` | string | Account name, e.g. 'WF - Corp Sweep'. | account name, account description | `trim(ACCOUNT_NAME)` |
 | `ACCOUNT_CLASS` | string | Account class. | account class | `trim(ACCOUNT_CLASS)` |
 | `ACCOUNT_TYPE` | string | Account type. | account type | `trim(ACCOUNT_TYPE)` |

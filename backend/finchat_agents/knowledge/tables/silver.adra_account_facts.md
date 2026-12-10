@@ -56,7 +56,7 @@ Account reconciliations: one row per account per legal entity per period, with w
 balances, unidentified (unreconciled) balances, documents and rejections.
 
 > All columns are stored as text (STRING). Cast numbers and dates as shown in *SQL expression*; compare text with `trim()` and `lower()`.
-> The user names an entity by code or name (e.g. "100-Northwind") and a period by label (e.g. "Feb 25"): join
+> The user names an entity by code or name (code, name or both) and a period by label (e.g. "Feb 25"): join
 > `adra_legal_entity_dimensions` (ENTITY_CODE / ENTITY_NAME) and `adra_period_dimensions` (PERIOD_NAME) to filter.
 
 ## Columns

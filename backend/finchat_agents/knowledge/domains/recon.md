@@ -26,4 +26,4 @@
   booking date column is spelled BOOOKING_DATE.
 - Account numbers repeat across companies and periods: show company and period, or ask which one is meant.
 - Source of truth: the adra_* tables. The manage_close_* copies are not searchable and queries on them are refused.
-- Close tasks are a different thing from reconciliations and are not modelled yet: say so if a question is about tasks.
+- Close tasks are a different thing from reconciliations: answer them from the close task table.

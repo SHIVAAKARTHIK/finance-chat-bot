@@ -41,8 +41,8 @@ reviewed:
 
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
-| `DATA_AREA_ID` | string |  |  | `DATA_AREA_ID` |
-| `ACCOUNT_ID` | string |  |  | `ACCOUNT_ID` |
+| `DATA_AREA_ID` | string | Company code. |  | `DATA_AREA_ID` |
+| `ACCOUNT_ID` | string | Bank account id. |  | `ACCOUNT_ID` |
 | `IS_NACHA_FILE_BLOCKED` | string |  |  | `IS_NACHA_FILE_BLOCKED` |
 | `PAGER` | string |  |  | `PAGER` |
 | `PHONE` | string |  |  | `PHONE` |
@@ -69,7 +69,7 @@ reviewed:
 | `NSF_FEE_MARKUP_GROUP_ID` | string |  |  | `NSF_FEE_MARKUP_GROUP_ID` |
 | `BANK_CLEARING_CODE` | string |  |  | `BANK_CLEARING_CODE` |
 | `BANK_CONSTANT_SYMBOL` | string |  |  | `BANK_CONSTANT_SYMBOL` |
-| `LEDGER_DIMENSION_VALUES_JSON` | string |  |  | `LEDGER_DIMENSION_VALUES_JSON` |
+| `LEDGER_DIMENSION_VALUES_JSON` | string | JSON holding the linked ledger cash account (MAINACCOUNT). This table has no balances. |  | `LEDGER_DIMENSION_VALUES_JSON` |
 | `CELLULAR_PHONE` | string |  |  | `CELLULAR_PHONE` |
 | `TEMPLATE_FILE_NAME_RU` | string |  |  | `TEMPLATE_FILE_NAME_RU` |
 | `LV_PAY_ORDER_TYPE` | string |  |  | `LV_PAY_ORDER_TYPE` |
@@ -108,7 +108,7 @@ reviewed:
 | `SPECIFIC_SYMBOL` | string |  |  | `SPECIFIC_SYMBOL` |
 | `BANK_RECON_ALLOWED_PENNY_DIFFERENCE` | string |  |  | `BANK_RECON_ALLOWED_PENNY_DIFFERENCE` |
 | `URL` | string |  |  | `URL` |
-| `CURRENCY_CODE` | string |  |  | `CURRENCY_CODE` |
+| `CURRENCY_CODE` | string | Account currency. |  | `CURRENCY_CODE` |
 | `UPI_ID_IN` | string |  |  | `UPI_ID_IN` |
 | `BANK_STATEMENT_FORMAT` | string |  |  | `BANK_STATEMENT_FORMAT` |
 | `BANK_CIN` | string |  |  | `BANK_CIN` |
@@ -118,7 +118,7 @@ reviewed:
 | `FEE_CONTRACT_ACCOUNT` | string |  |  | `FEE_CONTRACT_ACCOUNT` |
 | `BANK_CODE_TYPE` | string |  |  | `BANK_CODE_TYPE` |
 | `SWIFT_NO` | string |  |  | `SWIFT_NO` |
-| `NAME` | string |  |  | `NAME` |
+| `NAME` | string | Bank account name. |  | `NAME` |
 | `QRIBAN_CH` | string |  |  | `QRIBAN_CH` |
 | `REMITTANCE_COLLECTION_LEDGER_DIMENSION_VALUES_JSON` | string |  |  | `REMITTANCE_COLLECTION_LEDGER_DIMENSION_VALUES_JSON` |
 | `ACTIVE_TO` | string |  |  | `ACTIVE_TO` |

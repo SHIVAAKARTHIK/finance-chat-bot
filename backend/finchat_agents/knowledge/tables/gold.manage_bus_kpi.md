@@ -19,7 +19,14 @@ synonyms:
 - total revenue
 - headline revenue
 - business summary
-built_from: []
+built_from:
+- fact_kpmg_outbound_mdp_general_journal_account_entry_reporting_entity
+- dim_legal_entities
+- lt_account_category_mapping
+silver_fallback:
+- fact_kpmg_general_journal_account_entries
+- dim_main_accounts
+- dim_legal_entities
 known_issues: []
 proposed_fields: []
 reviewed:

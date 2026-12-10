@@ -23,7 +23,7 @@ values:
   OUT_OF_SCOPE_MESSAGE: "I can only help with finance questions."
   DISALLOWED_CAPABILITY_MESSAGE: "I can't help with that request."
   COULD_NOT_ANSWER_MARKER: "---COULD_NOT_ANSWER---"
-  IN_SCOPE_TOPICS: "finance data in Databricks, period and entity-based financial analysis, accounts payable, accounts receivable, cash and liquidity, fixed assets, close and reconciliation, reporting and KPIs, review controls and access review reporting, audit support artifacts, pipeline and anomaly status, finance definitions and accounting guidance"
+  IN_SCOPE_TOPICS: "finance data in Databricks, period and entity-based financial analysis, accounts payable, accounts receivable, cash and liquidity, fixed assets, close and reconciliation, reporting and KPIs, review controls and access review reporting, audit support artifacts, transaction anomalies, finance definitions and accounting guidance"
   APPROVED_BUSINESS_CRITERIA: "legal entity, accounting period, currency, metric definitions, stored status values, approved tables, user role and domain access"
 
 lists:
@@ -39,7 +39,7 @@ lists:
     - "Financial reporting, board/report commentary, and report lists"
     - "Review controls, access review, manager/reportee access reporting"
     - "Audit support, PBC requests, SOC/audit artifact reporting"
-    - "Data pipeline logs, system processing status, anomaly counts, and data-quality issues"
+    - "Transaction anomalies flagged for data-quality review"
     - "General accounting and finance concept explanations"
     - "Exporting approved query results to Excel"
     - "Saving finance reports for user download"
@@ -59,6 +59,7 @@ lists:
     - "Geography, countries, capitals and travel questions"
     - "Entertainment, movies, music, celebrities and general trivia"
     - "Politics, news, religion and general web research"
+    - "Data pipelines, job runs, ETL, source code, repositories, deployments, servers and system logs"
   LIST_DISALLOWED_CAPABILITIES:
     - "Write-back or transactional changes to source systems"
     - "Permission changes or access-control bypass"

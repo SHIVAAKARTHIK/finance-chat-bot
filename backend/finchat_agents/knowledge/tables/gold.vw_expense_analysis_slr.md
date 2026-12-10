@@ -6,7 +6,7 @@ domain: subledger
 type: view
 status: active
 purpose: 'Expense analysis (line grain) over __CATALOG__.silver.fact_fynapse_slr_journals. No filters applied: all source
-  systems and all lines, including offsetting control account 176100 (Credit Card - Expenses Control). Use LINE_TYPE = ''Expense''
+  systems and all lines, including the offsetting expense control account. Use LINE_TYPE = ''Expense''
   (or IS_EXPENSE_LINE = true) to avoid netting expenses against the control account. Amounts in GBP from REPORTING_AMOUNT.
   Account descriptions from lakehouse_hsbc.mdm_ind_pc_insurance.coa_mdm.'
 grain: one row per Fynapse subledger journal line
@@ -30,7 +30,7 @@ reviewed: false
 
 # vw_expense_analysis_slr
 
-Expense analysis (line grain) over __CATALOG__.silver.fact_fynapse_slr_journals. No filters applied: all source systems and all lines, including offsetting control account 176100 (Credit Card - Expenses Control). Use LINE_TYPE = 'Expense' (or IS_EXPENSE_LINE = true) to avoid netting expenses against the control account. Amounts in GBP from REPORTING_AMOUNT. Account descriptions from lakehouse_hsbc.mdm_ind_pc_insurance.coa_mdm.
+Expense analysis (line grain) over __CATALOG__.silver.fact_fynapse_slr_journals. No filters applied: all source systems and all lines, including the offsetting expense control account. Use LINE_TYPE = 'Expense' (or IS_EXPENSE_LINE = true) to avoid netting expenses against the control account. Amounts in GBP from REPORTING_AMOUNT. Account descriptions from lakehouse_hsbc.mdm_ind_pc_insurance.coa_mdm.
 
 ## Columns
 

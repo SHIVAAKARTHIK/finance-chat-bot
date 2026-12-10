@@ -21,6 +21,10 @@ pii_columns:
 - REPORTEE_EMAIL
 - APPROVED_BY
 synonyms: []
+silver_fallback:
+- access_screen_rel_manager_reportee
+- access_screen_fact_certification
+- access_screen_fact_employee_access
 built_from:
 - access_screen_dim_employee
 - access_screen_fact_employee_access

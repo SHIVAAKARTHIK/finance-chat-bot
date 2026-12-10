@@ -8,26 +8,36 @@ concepts:
     synonyms: [accounts payable, payables, vendor invoice, ap invoice, invoices payable]
     states:
       - name: outstanding invoices
-        synonyms: [unpaid invoices, outstanding payables, open payables, outstanding ap, open invoices]
+        synonyms: [unpaid invoices, outstanding payables, open payables, outstanding ap, open invoices, invoices still open, invoices ready for payment, ready for payment]
         means: >-
-          Not paid. One invoice can have several rows: an earlier row (for example MATCHED) stays in the table after its
-          Paid row is added. So decide per company and invoice: an invoice is outstanding only when none of its rows is
-          Paid (GROUP BY LEGAL_ENTITY, INVOICE HAVING MAX(CASE WHEN STATUS = 'Paid' THEN 1 ELSE 0 END) = 0). This row
-          condition alone counts settled invoices as open.
-        condition: STATUS <> 'Paid'
+          Open means ready for payment: posted to the supplier ledger with a balance still owed. Approved, pending,
+          awaiting and unmatched invoices are not posted yet, so they are not open invoices.
+        condition: STATUS = 'Ready For Payment'
       - name: paid invoices
         synonyms: [invoices paid]
-        means: Paid.
+        means: Posted and fully settled; nothing is owed.
         condition: STATUS = 'Paid'
       - name: invoices pending approval
         synonyms: [pending approval invoices, awaiting approval]
-        means: Waiting for approval.
+        means: Submitted and waiting for the approver.
         condition: STATUS = 'Pending Approval'
-      - name: invoices ready for payment
-        synonyms: [ready for payment]
-        means: Approved and posted, with an open vendor transaction.
-        condition: STATUS = 'Ready For Payment'
+      - name: approved invoices not yet posted
+        synonyms: [approved invoices, approved not posted]
+        means: Approved in the workflow but not posted, so not yet owed in the ledger.
+        condition: STATUS = 'Approved'
+      - name: invoices awaiting processing
+        synonyms: [awaiting processing, draft invoices, unprocessed invoices]
+        means: Captured as a draft or not submitted; nobody has acted on it.
+        condition: STATUS = 'Awaiting Processing'
+      - name: unmatched invoices
+        synonyms: [not matched invoices, matching exceptions]
+        means: Failed matching against the order or receipt and needs accounts payable review.
+        condition: STATUS = 'Not Matched'
     measures:
+      - name: amount owed to suppliers
+        synonyms: [amount owed, total owed to suppliers, what we owe suppliers, owed to vendors]
+        means: Money that is actually owed, which is the invoices ready for payment. Other unpaid statuses are not yet a liability.
+        expression: SUM(CASE WHEN STATUS = 'Ready For Payment' THEN TRY_CAST(AMOUNT AS DECIMAL(38,2)) ELSE 0 END)
       - name: payable amount
         synonyms: [invoice amount, ap amount, outstanding amount, amount payable]
         means: Invoice amount. It is a net line amount for header invoices and a credit amount for journal invoices.
@@ -70,6 +80,27 @@ concepts:
     means: One line of a vendor invoice journal.
     synonyms: [invoice journal line]
 
+  - id: open_supplier_item
+    name: open supplier item
+    domain: ap
+    table: silver.fact_kpmg_vend_payment_bi_vend_trans_open
+    means: >-
+      An unsettled supplier item from the payables ledger (silver): each row is an item not yet fully paid, so every
+      invoice in it is still open. The silver source for open supplier invoices and the amount still owed.
+    synonyms: [open supplier items, open vendor items, open vendor transactions, unsettled supplier invoices, amount owed to suppliers]
+    measures:
+      - name: number of open supplier invoices
+        synonyms: [open invoice count, how many open invoices, invoices still open]
+        means: Distinct invoices per company; one invoice can have several open items.
+        expression: COUNT(DISTINCT DATA_AREA_ID, INVOICE)
+      - name: amount still owed to suppliers
+        synonyms: [open amount owed, outstanding supplier amount, open payables amount]
+        means: Amounts are stored as text and as negatives; the sign is flipped to show a positive amount owed.
+        expression: -SUM(TRY_CAST(AMOUNT_MST AS DECIMAL(38,2)))
+    fields:
+      - {name: open item due date, synonyms: [due date of open items], means: "Text date: cast it to a date.", columns: [DUE_DATE]}
+      - {name: open item company, synonyms: [company of open items], means: "The company (legal entity) code.", columns: [DATA_AREA_ID]}
+
   - id: purchase_order
     name: purchase order
     domain: ap
@@ -80,16 +111,20 @@ concepts:
       - {to: purchase_order_line, means: has order lines, join: purchase_order_line_to_header, note: "Count orders as distinct company and order number"}
     states:
       - name: open purchase orders
-        synonyms: [outstanding purchase orders, open pos, outstanding pos]
-        means: Not yet invoiced.
+        synonyms: [outstanding purchase orders, open pos, outstanding pos, backorder]
+        means: Ordered but not fully received or invoiced.
         condition: PURCHASE_ORDER_STATUS = 'Backorder'
       - name: invoiced purchase orders
         synonyms: [completed purchase orders, completed pos]
-        means: Invoiced.
+        means: Fully invoiced by the vendor, so closed.
         condition: PURCHASE_ORDER_STATUS = 'Invoiced'
+      - name: cancelled purchase orders
+        synonyms: [canceled purchase orders, cancelled pos]
+        means: Cancelled; no commitment.
+        condition: PURCHASE_ORDER_STATUS = 'Canceled'
       - name: approved purchase orders
         synonyms: [approved pos]
-        means: Approval status Approved. Confirmed is a separate approval status; say which was counted.
+        means: Approved internally but not yet confirmed to the vendor. Confirmed means sent to and binding with the vendor; say which was counted.
         condition: DOCUMENT_APPROVAL_STATUS = 'Approved'
     measures:
       - name: number of purchase orders

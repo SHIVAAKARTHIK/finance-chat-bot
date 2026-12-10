@@ -2,7 +2,8 @@
 
 - Current (active) assets = asset book STATUS 'Open'. Include Sold, Scrapped, Closed or NoAcquisition only when the
   question asks about disposed, retired, not yet acquired or all assets.
-- gold.fa_asset_register holds open assets of only some companies. Never present it as all companies.
+- gold.fa_asset_register holds open assets of only some companies, because the view keeps a fixed company list. Never
+  present it as all companies. It shows open books only: sold and closed ones are left out.
 - Counts, cost, book value and accumulated depreciation:
   - No company named, or more than one: use silver. Take silver.dim_fixed_asset_books with STATUS 'Open'; cost =
     ACQUISITION_PRICE. Join fact_asset_master_transactions on company and asset number and total per company and asset
@@ -30,7 +31,10 @@
 - Disposed assets: count distinct company and asset, by month = substr(TRANS_DATE, 1, 7). Sale value = debit plus credit
   of DisposalSale lines. Gain or loss: master transactions of type 'Profit/Loss' with STATUS Sold or Scrapped.
 - Asset journal to asset: REPLACE(ACCOUNT_DISPLAY_VALUE, '\\', '') = FIXED_ASSET_NUMBER within the same company.
-- gold.depreciation_workbench and gold.disposal_workbench mix records between companies and are not used.
+- gold.depreciation_workbench and gold.disposal_workbench are not used: take disposals from silver.fact_asset_journal.
+  One asset can have two disposal requests, so count book value once per company and asset. A disposal can be completed
+  while the asset book is still open, and gain or loss exists only once the asset is marked Sold or Scrapped: say so
+  when it matters.
 - Assets waiting to be capitalized: asset books with STATUS 'NoAcquisition', counted by company and asset. In
   gold.capitalization_workbench AMOUNT repeats on every journal line.
 - gold.fa_capitalized_value_trend covers only assets still open, so earlier months are understated: say so.

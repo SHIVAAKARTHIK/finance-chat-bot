@@ -67,29 +67,29 @@ concepts:
     synonyms: [bank cash, cash in bank accounts]
     states:
       - name: bank cash accounts
-        means: Accounts that hold actual cash (account numbers starting 109).
-        condition: MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS'
+        means: Accounts that hold actual cash (account numbers starting __CASH_ACCOUNT_PREFIX__).
+        condition: MAIN_ACCOUNT LIKE '__CASH_ACCOUNT_PREFIX__%' AND RE_BUCKET = 'BS'
     measures:
       - name: actual cash balance
         means: Balance of the bank cash accounts. Keep accounting dates on or before the date asked for, and group by company.
-        expression: SUM(CASE WHEN MAIN_ACCOUNT LIKE '109%' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)
+        expression: SUM(CASE WHEN MAIN_ACCOUNT LIKE '__CASH_ACCOUNT_PREFIX__%' AND RE_BUCKET = 'BS' THEN BS_AMOUNT END)
         within: one company
 
   - id: business_summary
     name: business summary figures
     domain: gl
     table: gold.manage_bus_kpi
-    means: Ready-made summary figures per company and posting schema, one figure per row. Margins are already percentages. The source for total revenue when no period or breakdown is named. Take the year to date amount of the revenue row, under the US_GAAP posting schema unless another is named.
+    means: Ready-made summary figures per company and posting schema, one figure per row. Margins are already percentages. The source for total revenue when no period or breakdown is named. Take the year to date amount of the revenue row, under the __DEFAULT_POSTING_SCHEMA__ posting schema unless another is named.
     synonyms: [total revenue, headline revenue, year to date revenue, dashboard figures, summary figures, ebitda, working capital, gross margin, operating margin]
 
   - id: subsidiary_totals
     name: subsidiary ledger totals
     domain: gl
     table: gold.vw_subsidiary_ledgers
-    means: All-time totals per company. The period name shown does not limit the figures. Use only when the user names the subsidiary ledgers.
+    means: One row per company whose previous period is still open, with trial balance closing balances added up by account type. The trial balance has no period, so the figures are not limited to the period shown. Use only when the user names the subsidiary ledgers.
     synonyms: [subsidiary ledger, subsidiary ledgers]
     fields:
-      - {name: subsidiary ledger amounts, synonyms: [totals by subsidiary], means: "Revenue is stored negative, so profit is minus the sum of revenue and expenses.", columns: [TOTAL_ASSET, TOTAL_LIABILITIES, TOTAL_EQUITY, TOTAL_REVENUE, TOTAL_EXPENSES]}
+      - {name: subsidiary ledger amounts, synonyms: [totals by subsidiary], means: "Trial balance closing balances by account type. The signs of revenue and expenses are not confirmed: show them as stored and say so; do not derive a profit from them.", columns: [TOTAL_ASSET, TOTAL_LIABILITIES, TOTAL_EQUITY, TOTAL_REVENUE, TOTAL_EXPENSES]}
 
   - id: journal_entry
     name: general ledger entry
@@ -143,12 +143,15 @@ concepts:
     name: trial balance
     domain: gl
     table: silver.fact_trail_balance_extractions
-    means: Opening balance, movements and closing balance by company and account.
+    means: >-
+      Opening balance, movements and closing balance by company and account. Every account is stored three times (month,
+      quarter and year to date, with the same balances), so always filter TB_DATES_ENUM = 'YTD'. Revenue is stored as a
+      negative (credit) amount: show it as positive.
     synonyms: [trial balances]
     measures:
       - name: closing balance
         synonyms: [trial balance total]
-        means: Closing balances; type values are case sensitive.
+        means: Closing balances with TB_DATES_ENUM = 'YTD' only; type values are case sensitive.
         expression: SUM(TRY_CAST(CLOSING_BALANCE AS DECIMAL(38,2)))
     fields:
       - {name: trial balance account type, synonyms: [balance by type], means: "Account classification.", columns: [TYPE, GL_ACCOUNT, COMPANY]}

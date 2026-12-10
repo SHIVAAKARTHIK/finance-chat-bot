@@ -2,7 +2,7 @@
 name: vw_kpi_system_and_data_status
 schema: gold
 layer: gold
-domain: ops
+domain: null
 type: view
 status: active
 purpose: Summarizes pipeline completion and data-quality anomaly counts.

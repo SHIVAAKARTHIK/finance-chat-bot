@@ -1,0 +1,38 @@
+# Business concepts of audit support and SOC reports, from the approved references. Definitions only, no data values.
+concepts:
+  - id: soc_report
+    name: SOC report
+    domain: audit
+    table: gold.vw_audit_soc_report
+    means: >-
+      The register of issued SOC reports: one row per report, with the period it covers, the auditor's opinion, any
+      control exceptions and whether a bridge letter is available. There is no status column; a report with an issue date
+      has been issued.
+    synonyms: [SOC report, SOC reports, SOC 1 report, auditor opinion, control exceptions, bridge letter]
+    fields:
+      - {name: SOC report name and issue date, synonyms: [latest SOC report, when was the SOC report issued], means: "Take the latest issue date for the current report.", columns: [Report, Issued]}
+      - {name: SOC period covered, synonyms: [what period does the SOC report cover], means: "Stored as text, not dates: show it as written.", columns: [Period_covered]}
+      - {name: SOC opinion, synonyms: [auditor opinion on the SOC report], means: "Unqualified means a clean opinion: the controls were suitably designed and worked.", columns: [Opinion]}
+      - {name: SOC control exceptions, synonyms: [exceptions noted], means: "Free text, not a number: quote it.", columns: [Control_exceptions]}
+      - {name: SOC bridge letter, synonyms: [bridge letter availability], means: "A bridge letter covers the time since the SOC period ended.", columns: [Bridge_letter]}
+
+  - id: soc_link
+    name: SOC report link
+    domain: audit
+    table: gold.vw_audit_soc_report_deepplinks
+    means: The links for SOC actions, such as downloading the report or requesting a bridge letter, one row per action.
+    synonyms: [download SOC report, request bridge letter, SOC report link]
+    fields:
+      - {name: SOC action link, synonyms: [where do I download the SOC report, how do I request a bridge letter], means: "The action's name and its link: show both.", columns: [Name, Link]}
+
+  - id: audit_extract
+    name: audit extract
+    domain: audit
+    table: gold.vw_audit_extraction_toolkit
+    means: >-
+      The list of data extracts auditors can pull, with the system each comes from, its format and where to open it. It
+      is a reference list only: it holds no run history, requester, date or status.
+    synonyms: [audit extracts, audit data extracts, audit extraction toolkit, extracts auditors can pull, subledger detail extract]
+    fields:
+      - {name: extract and source system, synonyms: [which extracts are available, which system does the extract come from], means: "Name of the extract and where its data comes from.", columns: [Extract, Source_system]}
+      - {name: extract format and link, synonyms: [extract format, where do I get the extract], means: "File format and the link to open it.", columns: [Format, Action]}

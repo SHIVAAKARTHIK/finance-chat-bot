@@ -25,7 +25,9 @@ from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, par
 from .search import BM25Index, tokenize
 
 SILVER_ONLY_RULE = ("## Silver tables only\n- Gold tables are switched off. Write every query on silver tables. This "
-                    "replaces any rule or note that says to use gold or names a gold table.")
+                    "replaces any rule or note that says to use gold or names a gold table.\n- Gold tables are built "
+                    "from silver, so silver holds the same facts: rebuild the measure from the silver tables and the "
+                    "business area rules. Never answer that data is not available only because a gold table is off.")
 GOLD_BOOST = 1.3  # within one business area, gold ranks above silver unless the silver table matches clearly better
 KNOWLEDGE_DIR = Path(__file__).resolve().parent
 DEFAULT_RBAC = PACKAGE_DIR / "config" / "rbac.v3.yaml"
@@ -58,9 +60,34 @@ def load_domains(rbac_file: Path | None) -> dict[str, str]:
     return {str(k): str(v) for k, v in (data.get("domains") or {}).items()}
 
 
+CLIENT_FILE = "client.yaml"  # the values that differ between clients
+_VALUE_TOKEN = re.compile(r"__([A-Z][A-Z0-9_]*[A-Z0-9])__")
+
+
+def client_values(root: Path) -> dict[str, str]:
+    path = root / CLIENT_FILE
+    data = (yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None) or {}
+    return {str(k): str(v) for k, v in (data.get("values") or {}).items()}
+
+
 def _text(path: Path, catalog: str | None) -> str:
-    """A knowledge file with the catalog token replaced by the catalog name."""
-    return with_catalog(path.read_text(encoding="utf-8"), catalog)
+    """A knowledge file with the catalog token and the client's values (client.yaml) filled in. Loading with the catalog
+    token itself keeps every token, which is what the generated index files need."""
+    text = with_catalog(path.read_text(encoding="utf-8"), catalog)
+    if catalog == CATALOG_TOKEN:
+        return text
+    root = path.parent if (path.parent / CLIENT_FILE).exists() else path.parent.parent
+    values = client_values(root)
+
+    def fill(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name == "CATALOG":
+            return match.group(0)
+        if name not in values:
+            raise KnowledgeError([f"{path.name}: __{name}__ has no value in {CLIENT_FILE}"])
+        return values[name]
+
+    return _VALUE_TOKEN.sub(fill, text)
 
 
 def _load_page(path: Path, catalog: str | None = None) -> TablePage:
@@ -215,7 +242,7 @@ class Knowledge:
 
         notes = {p.stem: _text(p, catalog).strip() for p in sorted((root / "domains").glob("*.md"))}
 
-        concepts, concept_problems = concept_map.load_concepts(root / "concepts")
+        concepts, concept_problems = concept_map.load_concepts(root / "concepts", read=lambda p: _text(p, catalog))
         problems += concept_problems
         glossary += concept_map.glossary_entries(concepts)  # a term is defined once, in the concepts files or the glossary
 
@@ -418,14 +445,34 @@ class Knowledge:
         `allowed` areas."""
         ok = self.searchable(allowed)
         # only things that can be asked about: a lookup table ("legal entity") must not pull its area in
-        concepts = [c.table for n, c, _ in self.match_concepts(text, allowed)
-                    if n > 1 and c.table in ok and self._askable(c)]
+        concepts = [t for n, c, _ in self.match_concepts(text, allowed) if n > 1 and self._askable(c)
+                    for t in self.concept_tables(c, ok)]
         # a term pulls its table in only when a concept of the same business area is not already named
         terms = [g.tables[0] for n, g in self._glossary_matches(text)
                  if n > 1 and g.tables and g.tables[0] in ok and (not g.concept or self.tables[g.tables[0]].meta.type != "dim")]
         named = concepts + terms
         searched = [h.table for h in self.search_tables(text, k=k, domains=allowed)]
         return list(dict.fromkeys(list(dict.fromkeys(named))[:2] + searched))[:k]
+
+    def silver_sources(self, table_id: str) -> list[str]:
+        """The silver tables a gold table is built from (its page's `built_from`), as table ids."""
+        page = self.tables.get(table_id)
+        if page is None:
+            return []
+        names = page.meta.silver_fallback or page.meta.built_from
+        found = [self.resolve_table(f"silver.{name.split('.')[-1]}") for name in names]
+        return list(dict.fromkeys(p.id for p in found if p is not None))
+
+    def concept_tables(self, concept: concept_map.Concept, ok: set[str]) -> list[str]:
+        """Where a concept's data is read: its own table, or with gold switched off the silver tables its gold table is
+        built from (gold is made from silver, so silver holds the same facts)."""
+        if concept.table is None:
+            return []
+        if concept.table in ok:
+            return [concept.table]
+        if self.gold_off and concept.table.startswith("gold."):
+            return [t for t in self.silver_sources(concept.table) if t in ok][:3]
+        return []
 
     def _askable(self, concept: concept_map.Concept) -> bool:
         return bool(concept.states or concept.measures) or self.tables[concept.table].meta.type != "dim"
@@ -471,7 +518,7 @@ class Knowledge:
         ok = self.searchable(allowed)
         # a concept whose table cannot be used (broken, superseded, outside the role) is never shown: the model would query it
         matched = {c.id: (c, asked) for _, c, asked in self.match_concepts(text, allowed)
-                   if c.domain in areas and (c.table is None or c.table in ok)}
+                   if c.domain in areas and (c.table is None or self.concept_tables(c, ok))}
         held = [c for t in tables[:2] for c in self.concepts if c.table == t and t in ok and c.domain in areas]
         held.sort(key=lambda c: (tables.index(c.table), c.id not in matched))
         ordered = [c.id for c in held] + list(matched)

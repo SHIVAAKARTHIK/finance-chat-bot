@@ -32,15 +32,15 @@ reviewed: false
 
 | Column | Type | Meaning | Also called | SQL expression |
 |---|---|---|---|---|
-| `DATA_AREA_ID` | string |  |  | `DATA_AREA_ID` |
-| `REF_REC_ID` | string |  |  | `REF_REC_ID` |
-| `INVOICE` | string |  |  | `INVOICE` |
-| `AMOUNT_CUR` | string |  |  | `AMOUNT_CUR` |
-| `DUE_DATE` | string |  |  | `DUE_DATE` |
-| `CASH_DISC_DATE` | string |  |  | `CASH_DISC_DATE` |
-| `AMOUNT_MST` | string |  |  | `AMOUNT_MST` |
-| `ACCOUNT_NUM` | string |  |  | `ACCOUNT_NUM` |
-| `TRANS_DATE` | string |  |  | `TRANS_DATE` |
+| `DATA_AREA_ID` | string | Company code. |  | `DATA_AREA_ID` |
+| `REF_REC_ID` | string | Link to the supplier transaction. |  | `REF_REC_ID` |
+| `INVOICE` | string | Invoice number of the open item; one invoice can have several items. |  | `INVOICE` |
+| `AMOUNT_CUR` | string | Open amount in transaction currency, stored negative. Text number: cast before adding or comparing. |  | `AMOUNT_CUR` |
+| `DUE_DATE` | string | Due date. Text date: cast the first ten characters; 1900-01-01 means empty. |  | `DUE_DATE` |
+| `CASH_DISC_DATE` | string | Last date for an early payment discount. Text date: cast the first ten characters; 1900-01-01 means empty. |  | `CASH_DISC_DATE` |
+| `AMOUNT_MST` | string | Open amount in company currency, stored negative (owed): use -SUM to show what is owed. Text number: cast before adding or comparing. |  | `AMOUNT_MST` |
+| `ACCOUNT_NUM` | string | Supplier account. |  | `ACCOUNT_NUM` |
+| `TRANS_DATE` | string | Posting date. Text date: cast the first ten characters; 1900-01-01 means empty. |  | `TRANS_DATE` |
 | `CASH_DISC_AMOUNT_CUR` | string |  |  | `CASH_DISC_AMOUNT_CUR` |
 | `CASH_DISC_CALCULATION_DATE` | string |  |  | `CASH_DISC_CALCULATION_DATE` |
 | `SOURCE_FILE_NAME` | string |  |  | `SOURCE_FILE_NAME` |

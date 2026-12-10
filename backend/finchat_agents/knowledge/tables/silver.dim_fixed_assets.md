@@ -102,7 +102,7 @@ Fixed asset master: one row per asset per company with asset name, asset group a
 | `TECHNICAL_INFORMATION_2` | string |  |  | `TECHNICAL_INFORMATION_2` |
 | `TECHNICAL_INFORMATION_3` | string |  |  | `TECHNICAL_INFORMATION_3` |
 | `TITLE_HOLDER` | string |  |  | `TITLE_HOLDER` |
-| `UNIT_COST` | string |  |  | `UNIT_COST` |
+| `UNIT_COST` | string | Not filled; take cost from the asset book. |  | `UNIT_COST` |
 | `UNIT_OF_MEASURE` | string |  |  | `UNIT_OF_MEASURE` |
 | `SOURCE_FILE_NAME` | string |  |  | `SOURCE_FILE_NAME` |
 | `HASH_KEY` | string |  |  | `HASH_KEY` |

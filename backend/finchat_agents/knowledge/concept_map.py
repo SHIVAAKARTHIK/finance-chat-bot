@@ -11,7 +11,7 @@ data values. Everything in it is checked against the table pages and joins when 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 import sqlglot
 import yaml
@@ -79,12 +79,12 @@ class Concept(_Strict):
         return [*self.states, *self.measures, *self.fields]
 
 
-def load_concepts(folder: Path) -> tuple[list[Concept], list[str]]:
+def load_concepts(folder: Path, read: Callable[[Path], str] | None = None) -> tuple[list[Concept], list[str]]:
     concepts: list[Concept] = []
     problems: list[str] = []
     for path in sorted(folder.glob("*.yaml")):
         try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            data = yaml.safe_load(read(path) if read else path.read_text(encoding="utf-8")) or {}
         except yaml.YAMLError as exc:
             problems.append(f"concepts/{path.name}: {str(exc)[:200]}")
             continue
@@ -190,9 +190,18 @@ def render(concept: Concept, kb: "Knowledge", asked: set[str] | None = None) -> 
     page = kb.tables[concept.table]
     mark = lambda t: " (asked about)" if t.name in asked else ""  # noqa: E731
     lines = [f"### {concept.name}: {page.meta.fqn}", concept.means]
-    if page.meta.grain:
+    gold_off = getattr(kb, "gold_off", False)
+    if gold_off and page.meta.layer == "gold":
+        sources = [kb.tables[t].meta.fqn for t in kb.silver_sources(concept.table) if t in kb.searchable()]
+        lines = [f"### {concept.name}: gold tables are switched off; build it from the silver tables "
+                 f"{', '.join(sources)}", concept.means,
+                 "The conditions and calculations below are the business definition, written on the gold view's "
+                 "columns. Apply the same logic to the silver tables (check their columns with describe_table) and "
+                 "never query the gold view."]
+        page = None  # grain and company column below belong to the gold view
+    if page is not None and page.meta.grain:
         lines.append(f"Grain: {page.meta.grain}.")
-    if page.meta.entity_column:
+    if page is not None and page.meta.entity_column:
         lines.append(f"Company column: {page.meta.entity_column}.")
     if concept.states:
         lines.append("States (use these conditions):")
@@ -210,7 +219,12 @@ def render(concept: Concept, kb: "Knowledge", asked: set[str] | None = None) -> 
         lines.append("Related:")
         for rel in concept.relations:
             other = by_id[rel.to]
-            line = f"- {rel.means} ({other.name}: {kb.tables[other.table].meta.fqn})"
+            target = kb.tables[other.table]
+            if gold_off and target.meta.layer == "gold":  # never point at a gold table: name what it is built from
+                built = ", ".join(kb.tables[t].meta.fqn for t in kb.silver_sources(other.table)) or "its silver sources"
+                lines.append(f"- {rel.means} ({other.name}: built from {built}).")
+                continue
+            line = f"- {rel.means} ({other.name}: {target.meta.fqn})"
             if rel.join:
                 j = joins[rel.join]
                 line += " ON " + j.condition(kb.tables[j.from_].meta.name, kb.tables[j.to].meta.name)
