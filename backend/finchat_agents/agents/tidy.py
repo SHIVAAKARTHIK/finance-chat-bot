@@ -22,6 +22,33 @@ SENTENCE_END = re.compile(r"(?<=[a-z0-9%)\"'][.!?])\s+(?=[A-Z])")
 LABEL = re.compile(r"^(General knowledge:)\s*(.*)$", re.S)
 
 
+# Markup can arrive escaped (&lt;/answer&gt;) or as full-width brackets; it is turned back first so it is caught below.
+_ESCAPED = re.compile(r"&(?:lt|#0*60|#x0*3c);|＜|&(?:gt|#0*62|#x0*3e);|＞", re.I)
+# Any leftover tag-shaped text (<word ...> or </word>): never shown to a user. "amount < 0" or "<https://...>" are kept.
+ANY_TAG = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s<>]+))*\s*/?>")
+# Users do not know the catalog: talk about it becomes "the finance data I can access".
+_CATALOG_TALK = re.compile(r"\b(?:the |this |our |any )?(?:finance |available )?data catalogu?e?\b|\b(?:the|this) catalogu?e?\b", re.I)
+# A note in technical words (catalog, tables, columns, SQL, ...) is about how the data is stored: it is dropped.
+TECHNICAL_NOTE = re.compile(r"\b(?:catalogu?e?|tables?|schemas?|columns?|sql|quer(?:y|ies)|joins?|run-?logs?|"
+                            r"orchestration|databricks|metadata)\b", re.I)
+
+
+def unescape_markup(text: str) -> str:
+    return _ESCAPED.sub(lambda m: "<" if m.group(0).lower() in ("&lt;", "＜") or "60" in m.group(0)
+                        or "3c" in m.group(0).lower() else ">", text or "")
+
+
+def strip_markup(text: str) -> str:
+    """Remove every tag-shaped piece of text, whatever its name, keeping the line layout."""
+    if not text or not ANY_TAG.search(text):
+        return text or ""
+    return "\n".join(" ".join(line.split()) for line in ANY_TAG.sub(" ", text).split("\n")).strip()
+
+
+def business_words(text: str) -> str:
+    return _CATALOG_TALK.sub("the finance data I can access", text or "")
+
+
 def strip_tags(text: str) -> str:
     return " ".join(TAG.sub(" ", text or "").split()) if TAG.search(text or "") else (text or "")
 
@@ -87,8 +114,28 @@ def bulletize(text: str) -> str:
     return "\n".join(tight).strip()
 
 
+MAX_PLAIN_LINES = 2  # an answer of one or two points is shown as plain text; three or more stay bullet points
+
+
+def plain_if_short(text: str) -> str:
+    """Drop the bullet marks from an answer of one or two points. Longer lists, tables, code and nested items stay."""
+    lines = [line for line in (text or "").splitlines() if line.strip()]
+    label = lines[:1] if lines and lines[0].rstrip().endswith(":") and not lines[0].startswith("- ") else []
+    points = lines[len(label):]
+    if not points or len(points) > MAX_PLAIN_LINES or not all(line.startswith("- ") for line in points):
+        return text
+    return "\n\n".join([*label, *(line[2:].strip() for line in points)])
+
+
+def _clean(text: str) -> str:
+    return business_words(strip_markup(text))
+
+
 def tidy_envelope(env: Any) -> None:
-    """Repair leaked markup in every text field of the answer, then put answered text into bullet points."""
+    """Repair leaked markup in every text field of the answer, then lay it out: bullet points for three or more points,
+    plain text for one or two."""
+    env.answer, env.how_calculated = unescape_markup(env.answer), unescape_markup(env.how_calculated)
+    env.notices = [unescape_markup(n) for n in env.notices]
     head, how, sugg = split_leaked(env.answer)
     env.answer = head
     if how and not env.how_calculated:
@@ -102,8 +149,13 @@ def tidy_envelope(env: Any) -> None:
     env.suggestions = [s for s in (strip_tags(split_leaked(s)[0]) for s in env.suggestions) if s][:3]
     env.notices = [s for s in (strip_tags(split_leaked(n)[0]) for n in env.notices) if s]
     env.options = [s for s in (strip_tags(split_leaked(o)[0]) for o in env.options) if s]
+    # last safety net: no tag of any name, no talk about the catalog, no notes in technical words reach the user
+    env.answer, env.how_calculated = _clean(env.answer), _clean(env.how_calculated)
+    env.suggestions = [_clean(s) for s in env.suggestions if _clean(s)]
+    env.options = [_clean(o) for o in env.options if _clean(o)]
+    env.notices = [_clean(n) for n in env.notices if _clean(n) and not TECHNICAL_NOTE.search(n)]
     if env.status in ("answered", "partial") and not env.options:
-        env.answer = bulletize(env.answer)
+        env.answer = plain_if_short(bulletize(env.answer))
 
 
 # ---------------------------------------------------------------------------------------------------- number format

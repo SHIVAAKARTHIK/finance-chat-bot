@@ -109,6 +109,10 @@ For several data questions, ask the SQL agent once per question.
 Call `submit_result` once with:
 - `status`: `answered`, `partial` (something missing), `clarification` (you need the user to choose), `declined`.
 - `answer`: the facts, with the numbers exactly as the agents returned them, short.
+- `answer` and `caveats` are read by the user as they are when nothing is found or the request is declined: business
+  words only. Never mention the catalog, tables, views, columns, schemas, joins, SQL, systems or how the data is
+  stored, and do not list what you searched. When data is not available, say so in one plain sentence (for example
+  "Failed pipeline runs are not available in the finance data I can access.").
 - `how_calculated`: business-language explanation (empty for general knowledge).
 - `result_ids`: result ids of the query results that support the answer (to show as tables).
 - `caveats`: at most two short lines, each a different point that changes how the figures read (may be empty). Do not

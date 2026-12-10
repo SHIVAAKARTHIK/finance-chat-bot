@@ -94,7 +94,7 @@ def test_options_keep_the_question_plain():
 def test_envelope_moves_leaked_parts_into_their_fields():
     env = envelope(status="answered", answer=LEAK)
     tidy_envelope(env)
-    assert env.answer == "- Total for the entity is about 97 as a cumulative figure."
+    assert env.answer == "Total for the entity is about 97 as a cumulative figure."
     assert env.how_calculated == "Taken from the fallback ledger totals."
     assert env.suggestions == ["Can you confirm this figure?", "Show it by year?"]
     assert "<" not in env.answer + env.how_calculated + "".join(env.suggestions)
@@ -118,7 +118,7 @@ async def test_a_writer_that_leaks_markup_still_gives_a_clean_bulleted_answer(kb
     )
     env = await orch.answer("How many account reconciliations are there?", ALL)
     assert env.status == "answered"
-    assert env.answer.startswith("- ") and "<" not in env.answer and "parameter" not in env.answer
+    assert env.answer.startswith("Total") and "<" not in env.answer and "parameter" not in env.answer
     assert "fallback ledger" in env.how_calculated and env.suggestions[0] == "Can you confirm this figure?"
 
 
@@ -126,7 +126,7 @@ async def test_general_answers_are_bullets_and_keep_the_label(kb):
     orch, *_ = make_orch(kb, [fake.tool_calls([route("general", "What is IFRS 16?")])],
                          [fake.text("General knowledge: IFRS 16 is the leases standard. It applies from 2019.")])
     env = await orch.answer("What is IFRS 16?", ALL)
-    assert env.answer == "General knowledge:\n- IFRS 16 is the leases standard.\n- It applies from 2019."
+    assert env.answer == "General knowledge:\n\nIFRS 16 is the leases standard.\n\nIt applies from 2019."
 
 
 def test_prompts_ask_for_bullets_and_no_markup():
@@ -192,3 +192,58 @@ def test_standardising_leaves_fixed_replies_and_is_repeatable():
     standardise_envelope(env)
     standardise_envelope(env)
     assert env.answer == "- Revenue is 5,400,000" and env.suggestions == ["Is 540,000 high?"]
+
+
+@_pytest.mark.parametrize("text, expected", [
+    ("- 1,556 invoices are open.", "1,556 invoices are open."),
+    ("- Revenue is 5,400,000."+chr(10)+"- This is for entity 214.", "Revenue is 5,400,000."+chr(10)*2+"This is for entity 214."),
+    ("- One."+chr(10)+"- Two."+chr(10)+"- Three.", "- One."+chr(10)+"- Two."+chr(10)+"- Three."),  # three points stay a list
+    ("Top vendors:"+chr(10)+"| a | b |", "Top vendors:"+chr(10)+"| a | b |"),
+])
+def test_short_answers_are_plain_and_longer_ones_stay_bullets(text, expected):
+    from finchat_agents.agents.tidy import plain_if_short
+
+    assert plain_if_short(text) == expected
+
+
+SCREENSHOT = ("I couldn't find any data pipeline or job run log in the available finance data, so I'm unable to show "
+              "failed pipeline runs. The finance data catalog only contains business-process information."
+              "</answer> <parameter name=\"how_calculated\">I checked the finance data catalog for any table that "
+              "records technical pipeline or job run status.")
+
+
+@_pytest.mark.parametrize("raw", [
+    SCREENSHOT,
+    SCREENSHOT.replace("<", "&lt;").replace(">", "&gt;"),  # escaped markup
+    SCREENSHOT.replace("<", "\uff1c").replace(">", "\uff1e"),  # full-width brackets
+])
+@_pytest.mark.parametrize("status", ["answered", "declined", "failed", "partial"])
+def test_no_markup_or_catalog_talk_reaches_the_user(raw, status):
+    from finchat_agents.agents.orchestrator import AnswerEnvelope
+    from finchat_agents.agents.tidy import tidy_envelope
+
+    env = AnswerEnvelope(status=status, answer=raw, notices=[
+        "The catalog has no pipeline/job orchestration run-log table.", "Figures are for 2026 only."])
+    tidy_envelope(env)
+    shown = f"{env.answer} {env.how_calculated} {' '.join(env.notices)}"
+    for bad in ("<", ">", "\uff1c", "&lt;", "parameter", "catalog"):
+        assert bad not in shown, (bad, shown)
+    assert env.notices == ["Figures are for 2026 only."]  # the note about storage is dropped, the business one stays
+    assert "unable to show failed pipeline runs" in env.answer
+
+
+def test_ordinary_text_with_angle_brackets_is_kept():
+    from finchat_agents.agents.tidy import strip_markup
+
+    assert strip_markup("Accounts with balance < 0 and age > 90 days.") == "Accounts with balance < 0 and age > 90 days."
+    assert strip_markup("Total <b>97</b> rows <span class=\"x\">ok</span>") == "Total 97 rows ok"
+
+
+def test_the_ui_and_history_never_show_markup():
+    from finchat_agents.agents.orchestrator import AnswerEnvelope
+    from finchat_agents.integration.backend import history_body
+    from finchat_agents.integration.ui_contract import to_ui_body
+
+    env = AnswerEnvelope(status="declined", answer="Not available.</answer> <parameter name=\"x\">y")
+    assert "<" not in to_ui_body(env, query="q", user_id="u", session_id=None)["answer"]
+    assert "<" not in history_body([{"answer_text": "Old answer.</answer>", "status": "answered"}])[0]["answer"]

@@ -26,6 +26,7 @@ from ..api.service import ChatService, Identity
 from ..guardrails.audit import log_request
 from .stream import stream_chat
 from ..storage.records import HOW_CALCULATED_HEADING
+from ..agents.tidy import strip_markup, unescape_markup
 from .ui_contract import source_names, to_ui_body, usage_body
 
 log = logging.getLogger(__name__)
@@ -82,7 +83,9 @@ def identity_from_user(user: dict[str, Any], agent_roles: Callable[[dict[str, An
 
 
 def _shown_answer(text: str, show_how_calculated: bool) -> str:
-    """A stored answer ends with its "How this was calculated" text; leave it out when the UI must not show it."""
+    """A stored answer ends with its "How this was calculated" text; leave it out when the UI must not show it. Older
+    stored answers may still hold leaked markup: it is removed here too."""
+    text = strip_markup(unescape_markup(text))
     return text if show_how_calculated else text.split(HOW_CALCULATED_HEADING, 1)[0].rstrip()
 
 

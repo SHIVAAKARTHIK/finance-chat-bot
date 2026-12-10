@@ -17,6 +17,7 @@ import re
 from typing import Any
 
 from ..agents.orchestrator import AnswerEnvelope
+from ..agents.tidy import strip_markup, unescape_markup
 
 STATUS_TO_UI = {"answered": "success", "partial": "success", "clarification": "clarification",
                 "declined": "declined", "failed": "error"}
@@ -119,13 +120,13 @@ def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str
                show_source: bool = True, show_how_calculated: bool = True) -> dict[str, Any]:
     d = env.debug
     status = STATUS_TO_UI.get(env.status, "error")
-    answer = (env.answer or "").strip() + _notes_markdown(env.notices) + _files_markdown(env.files)
+    answer = strip_markup(unescape_markup(env.answer or "")).strip() + _notes_markdown(env.notices) + _files_markdown(env.files)
     tables_used = list(dict.fromkeys(d.tables_used))
     # Users see business names only: the domain (for example "Accounts receivable"), never table or column names.
     domains = d.domains if tables_used else []
     labels = [(domain_labels or {}).get(x, x) for x in dict.fromkeys(domains)]
     source_text = source_names(domains, domain_labels) if show_source else None
-    how = (env.how_calculated or "").strip()
+    how = strip_markup(unescape_markup(env.how_calculated or "")).strip()
     if not how and tables_used and env.status in ("answered", "partial"):
         # the model sometimes leaves it out: a data answer always says where it comes from
         how = f"Based on {source_names(domains, domain_labels) or 'company'} data."
