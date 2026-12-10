@@ -4,7 +4,7 @@ schema: gold
 layer: gold
 domain: subledger
 type: view
-status: broken
+status: active
 purpose: 'Expense analysis (line grain) over __CATALOG__.silver.fact_fynapse_slr_journals. No filters applied: all source
   systems and all lines, including offsetting control account 176100 (Credit Card - Expenses Control). Use LINE_TYPE = ''Expense''
   (or IS_EXPENSE_LINE = true) to avoid netting expenses against the control account. Amounts in GBP from REPORTING_AMOUNT.
@@ -26,7 +26,6 @@ built_from:
 known_issues: []
 proposed_fields: []
 reviewed: false
-broken_error: the profiling query failed in the catalog export (no row count); the error text is not in the workbook
 ---
 
 # vw_expense_analysis_slr

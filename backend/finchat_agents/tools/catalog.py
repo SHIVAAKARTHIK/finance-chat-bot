@@ -63,6 +63,8 @@ def visible_table(deps: DataDeps, access: UserAccess, name: str) -> TablePage:
     if page.meta.superseded_by:
         targets = ", ".join(deps.kb.tables[t].meta.fqn for t in page.meta.superseded_by if t in deps.kb.tables)
         raise ToolError(f"{page.meta.fqn} is a copy; use the source of truth {targets} instead.")
+    if deps.kb.gold_off and page.meta.layer == "gold":
+        raise ToolError(f"{page.meta.fqn} cannot be used: gold tables are switched off here; use silver tables.")
     if page.meta.status == "broken":
         raise ToolError(f"{page.meta.fqn} cannot be queried right now (marked broken: {page.meta.broken_error or 'unknown error'}).")
     return page

@@ -165,6 +165,7 @@ class Knowledge:
         self.index = BM25Index({tid: self._table_tokens(p) for tid, p in tables.items()})
         self.example_index = BM25Index({e.id: tokenize(e.question) for e in examples})
         self.warnings: list[str] = []
+        self.gold_off = False  # GOLD_REQUIRED=false (switch_off_gold)
 
     # ------------------------------------------------------------ loading
 
@@ -229,12 +230,9 @@ class Knowledge:
         return kb
 
     def switch_off_gold(self) -> None:
-        """GOLD_REQUIRED=false: gold tables are treated like broken ones (not searched, not shown, refused by the SQL
-        guard), their concepts are hidden, and the rules tell the SQL writers to use silver."""
-        for page in self.tables.values():
-            if page.meta.layer == "gold":
-                page.meta.status = "broken"
-                page.meta.broken_error = "gold tables are switched off here; use silver tables"
+        """GOLD_REQUIRED=false: gold tables are left out (not searched, not shown, refused by the SQL guard) and the
+        rules tell the SQL writers to use silver. Their pages are not changed: a table is never marked broken here."""
+        self.gold_off = True
         self.rules = f"{self.rules.rstrip()}\n\n{SILVER_ONLY_RULE}"
 
     # ------------------------------------------------------------ validation
@@ -331,6 +329,7 @@ class Knowledge:
             tid
             for tid, p in self.tables.items()
             if p.meta.status == "active" and p.meta.domain and not p.meta.superseded_by
+            and not (self.gold_off and p.meta.layer == "gold")
             and (allow_all or p.meta.domain in domains)  # type: ignore[operator]
         }
 

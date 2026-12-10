@@ -92,5 +92,6 @@ def test_gold_switched_off_leaves_only_silver():
         assert all(not t.startswith("gold.") for t in tables), tables
         assert all(c.table is None or not c.table.startswith("gold.") for c, _ in kb.concepts_for(q, ["*"], tables))
     assert "Silver tables only" in kb.rules
-    with pytest.raises(GuardError, match="gold tables are switched off"):
+    assert all(p.meta.status == Knowledge.load().tables[t].meta.status for t, p in kb.tables.items())  # never marked broken
+    with pytest.raises(GuardError, match="gold tables are switched off here"):
         guard_sql("SELECT INVOICE FROM lakehouse_mvpai.gold.fact_ap_invoices", kb, ALL, 10)

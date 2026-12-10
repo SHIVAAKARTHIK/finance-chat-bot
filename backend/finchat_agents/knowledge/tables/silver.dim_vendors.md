@@ -4,7 +4,7 @@ schema: silver
 layer: silver
 domain: ap
 type: table
-status: broken
+status: active
 purpose: Vendor master (account; party; name; group).
 grain: one row per VENDOR_ACCOUNT_NUMBER within DATA_AREA_ID (one vendor)
 primary_key: []
@@ -21,7 +21,6 @@ known_issues:
   note: table has no statistics (empty or not profiled)
 proposed_fields: []
 reviewed: false
-broken_error: the profiling query failed in the catalog export (no row count); the error text is not in the workbook
 ---
 
 # dim_vendors

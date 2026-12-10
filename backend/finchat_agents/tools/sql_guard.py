@@ -143,6 +143,9 @@ def check_tables(root: exp.Query, kb: Knowledge) -> list[TablePage]:
             else:
                 problems.append(f"Table {page.meta.fqn} is a copy; the source of truth is {targets}. Query that instead.")
             continue
+        if getattr(kb, "gold_off", False) and page.meta.layer == "gold":
+            problems.append(f"Table {page.meta.fqn} cannot be used: gold tables are switched off here; use silver tables.")
+            continue
         if page.meta.status == "broken":
             problems.append(f"Table {page.meta.fqn} cannot be queried right now (it is marked broken: {page.meta.broken_error or 'see REVIEW.md'}).")
             continue

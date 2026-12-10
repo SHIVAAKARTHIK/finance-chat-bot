@@ -4,7 +4,7 @@ schema: gold
 layer: gold
 domain: ar
 type: view
-status: broken
+status: active
 purpose: Summarizes collection KPIs with fiscal-period filter fields.
 grain: one row per KPI and selected period
 primary_key:
@@ -32,7 +32,6 @@ built_from:
 known_issues: []
 proposed_fields: []
 reviewed: false
-broken_error: the profiling query failed in the catalog export (no row count); the error text is not in the workbook
 ---
 
 # vw_managed_coll_kpi_filter

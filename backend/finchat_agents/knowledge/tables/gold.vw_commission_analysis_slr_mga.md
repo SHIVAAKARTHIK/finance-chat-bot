@@ -4,7 +4,7 @@ schema: gold
 layer: gold
 domain: subledger
 type: view
-status: broken
+status: active
 purpose: Commission (brokerage) income analysis (actuals only), line grain, over __CATALOG__.silver.fact_fynapse_slr_journals
   filtered to ACCOUNT 430000 (Commissions Income). All source systems (NOVIDEA, ACCRUAL). COMMISSION_INCOME_GBP = -REPORTING_AMOUNT
   and COMMISSION_INCOME_TXN = -TRANSACTION_AMOUNT (credits shown as positive income). COMPANY_CODE from CHILD_ENTITY, falling
@@ -27,7 +27,6 @@ built_from:
 known_issues: []
 proposed_fields: []
 reviewed: false
-broken_error: the profiling query failed in the catalog export (no row count); the error text is not in the workbook
 ---
 
 # vw_commission_analysis_slr_mga

@@ -4,7 +4,7 @@ schema: gold
 layer: gold
 domain: ar
 type: view
-status: broken
+status: active
 purpose: Lists customer invoices approaching their due date for collection follow-up.
 grain: one row per customer invoice
 primary_key:
@@ -23,7 +23,6 @@ built_from:
 known_issues: []
 proposed_fields: []
 reviewed: false
-broken_error: the profiling query failed in the catalog export (no row count); the error text is not in the workbook
 ---
 
 # vw_managed_coll_due_soon_accounts

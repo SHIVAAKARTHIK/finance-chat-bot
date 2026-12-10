@@ -270,7 +270,8 @@ def test_broken_and_domainless_tables_are_excluded(kb):
     searchable = kb.searchable()
     broken = {t for t, p in kb.tables.items() if p.meta.status == "broken"}
     no_domain = {t for t, p in kb.tables.items() if not p.meta.domain}
-    assert broken and no_domain and not (broken | no_domain) & searchable
+    assert not broken  # no page is marked broken: a missing view fails its query and the answer says so
+    assert no_domain and not (broken | no_domain) & searchable
     for t in broken:
         assert t not in {h.table for h in kb.search_tables(t.split(".")[1].replace("_", " "), k=10)}
 
@@ -278,7 +279,7 @@ def test_broken_and_domainless_tables_are_excluded(kb):
 def test_search_respects_domains_and_status(kb):
     hits = kb.search_tables("fynapse journal lines", domains=["recon"])
     assert all(h.domain == "recon" for h in hits)
-    top = [h.table for h in kb.search_tables("fynapse journal lines", domains=["*"], k=3)]
+    top = [h.table for h in kb.search_tables("fynapse journal lines", domains=["*"], k=5)]
     assert top[0] == "gold.vw_fact_fynapse_slr_journals" and "silver.fact_fynapse_slr_journals" in top  # gold first
     assert kb.search_tables("fixed assets", domains=["ar"]) == []
 

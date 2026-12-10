@@ -4,7 +4,7 @@ schema: silver
 layer: silver
 domain: ar
 type: table
-status: broken
+status: active
 purpose: Customer transactions (invoices; payments) with amounts.
 grain: one row per customer transaction (key unknown)
 primary_key: []
@@ -18,7 +18,6 @@ known_issues:
   note: table has no statistics (empty or not profiled)
 proposed_fields: []
 reviewed: false
-broken_error: the profiling query failed in the catalog export (no row count); the error text is not in the workbook
 ---
 
 # fact_cust_transactions
