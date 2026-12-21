@@ -25,24 +25,20 @@ import csv
 import datetime as dt
 import os
 import statistics
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict
 
-from ..config import PACKAGE_DIR
-from ..tools.sql_guard import GuardError, apply_limit, check_access, check_tables, parse_single_select, pii_masks
-from ..tracing import MemorySink
-from ..tracing.databricks import QUERY_EVENT
-from .scoring import _answer_numbers, _present
+from ..config import BASE_DIR
+from text2sql_kit.evaluation.reference import (TOLERANCE_PCT, Reference, compare, count_found, result_numbers,  # noqa: F401
+                                               run_reference)
+from text2sql_kit.evaluation.scoring import answer_numbers
+from text2sql_kit.tracing import MemorySink
+from text2sql_kit.tracing.databricks import QUERY_EVENT
 
-REPORT_DIR = PACKAGE_DIR / "eval_reports"
-TOLERANCE_PCT = 0.5
-MAX_REFERENCE_NUMBERS = 40
-NUMERIC_TYPES = ("int", "decimal", "double", "float", "long", "numeric")
-ID_WORDS = ("key", "id", "code", "year", "month", "number", "entity", "company", "account")
+REPORT_DIR = BASE_DIR / "eval_reports"
 
 
 class Case(BaseModel):
@@ -52,12 +48,6 @@ class Case(BaseModel):
     question: str
     reference_sql: str = ""
     genie_answer: str = ""
-
-
-class Reference(BaseModel):
-    numbers: list[Decimal] = []
-    rows: int = 0
-    error: str = ""
 
 
 class Run(BaseModel):
@@ -91,75 +81,21 @@ def load_cases(path: Path) -> list[Case]:
     return cases
 
 
-def _decimal(value: Any) -> Decimal | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = Decimal(str(value).replace(",", "").strip())
-    except Exception:
-        return None
-    return number if number.is_finite() else None
-
-
-def result_numbers(columns: list[str], types: list[str], rows: list[list[Any]]) -> list[Decimal]:
-    """The measures of a result: numbers in numeric columns, leaving out keys, codes and period numbers."""
-    out: list[Decimal] = []
-    for i, name in enumerate(columns):
-        kind = (types[i] if i < len(types) else "") or ""
-        words = name.lower().split("_")
-        if kind and not any(t in kind.lower() for t in NUMERIC_TYPES + ("string",)):
-            continue
-        if any(w in ID_WORDS for w in words) and not any(w in ("count", "total", "amount", "balance") for w in words):
-            continue
-        out += [n for n in (_decimal(r[i]) for r in rows) if n is not None]
-    return out
-
-
-async def run_reference(deps: Any, user: Any, sql: str) -> Reference:
-    """Read-only, catalog tables only, role access and personal-data masking. The join and sum checks are skipped, so a
-    reference query is run as written."""
-    try:
-        root = parse_single_select(sql)
-        pages = check_tables(root, deps.kb)
-        check_access(pages, user)
-        masked = set() if user.pii_allowed else pii_masks(root, pages)
-        limited, _ = apply_limit(root, deps.settings.sql_row_limit)
-        result = await deps.mcp.query(limited.sql(dialect="databricks"), timeout_s=deps.settings.sql_timeout_seconds)
-    except (GuardError, Exception) as exc:  # a bad reference must not stop the run
-        return Reference(error=f"{type(exc).__name__}: {str(exc)[:300]}")
-    keep = [i for i, c in enumerate(result.columns) if c.name.lower() not in masked]
-    columns = [result.columns[i].name for i in keep]
-    types = [result.columns[i].type or "" for i in keep]
-    rows = [[r[i] for i in keep] for r in result.rows]
-    return Reference(numbers=result_numbers(columns, types, rows)[:MAX_REFERENCE_NUMBERS], rows=len(rows))
-
-
-def _found(expected: list[Decimal], got: list[Decimal]) -> int:
-    return sum(_present(e, got, TOLERANCE_PCT) for e in expected)
-
-
 async def run_once(orchestrator: Any, user: Any, case: Case, run: int) -> Run:
     reference = await run_reference(orchestrator.deps, user, case.reference_sql) if case.reference_sql.strip() else None
     sink = MemorySink()
     env = await orchestrator.answer(case.question, user, extra_sinks=[sink])
-    got = _answer_numbers(env.answer, env.tables)
-    check, found = "no_reference", ""
-    if reference is not None:
-        if reference.error or not reference.numbers:
-            check, found = "reference_failed", reference.error or "no numbers in the reference result"
-        else:
-            hits = _found(reference.numbers, got)
-            check = "match" if hits == len(reference.numbers) else "partial" if hits else "differs"
-            found = f"{hits}/{len(reference.numbers)}"
-    genie = [n for n in _answer_numbers(case.genie_answer, [])] if case.genie_answer.strip() else []
-    table_numbers = sorted(_answer_numbers("", env.tables))
+    got = answer_numbers(env.answer, env.tables)
+    check, found = compare(reference, got)
+    genie = [n for n in answer_numbers(case.genie_answer, [])] if case.genie_answer.strip() else []
+    table_numbers = sorted(answer_numbers("", env.tables))
     return Run(
         case_id=case.id, run=run, question=case.question, status=env.status, mode=env.debug.mode,
         seconds=round(env.debug.latency_ms / 1000, 2), llm_calls=env.debug.llm_calls, sql_calls=env.debug.sql_calls,
         databricks_queries=sum(e.name == QUERY_EVENT for e in sink.events),
         steps=sum(e.type == "tool_call" for e in sink.events),
         reference_check=check, reference_found=found,
-        genie_found=f"{_found(genie, got)}/{len(genie)}" if genie else "",
+        genie_found=f"{count_found(genie, got)}/{len(genie)}" if genie else "",
         tables="; ".join(env.debug.tables_used), result_numbers=" ".join(str(n) for n in table_numbers[:60]),
         answer=env.answer, genie_answer=case.genie_answer, sql="\n;\n".join(env.debug.sql), message_id=env.message_id,
     )
@@ -216,7 +152,7 @@ def write_reports(runs: list[Run], folder: Path, stamp: str) -> tuple[Path, Path
 
 
 async def main_async(args: argparse.Namespace) -> None:
-    from ..tools import warm_up
+    from text2sql_kit.tools import warm_up
     from .scorecard import build_live_orchestrator
 
     cases = load_cases(Path(args.cases))

@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import pytest
 
-from finchat_agents.access.rbac import UserAccess
+from text2sql_kit.access.rbac import UserAccess
 from finchat_agents.agents.fast_path import _context
 from finchat_agents.agents.specialists import KnowledgeAgent, SqlAgent
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.knowledge.models import GlossaryEntry
-from finchat_agents.tools.sql_guard import GuardError, check_tables, guard_sql, parse_single_select
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.models import GlossaryEntry
+from text2sql_kit.tools.sql_guard import GuardError, check_tables, guard_sql, parse_single_select
 
 from .fakes import make_deps
 from .test_agents import ALL

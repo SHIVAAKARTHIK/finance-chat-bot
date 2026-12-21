@@ -20,10 +20,10 @@ from pathlib import Path
 
 import yaml
 
-from ..access.rbac import AccessConfig
+from text2sql_kit.access.rbac import AccessConfig
 from ..config import get_settings
-from ..knowledge.loader import KNOWLEDGE_DIR, Knowledge
-from ..knowledge.models import TablePage
+from text2sql_kit.knowledge.loader import KNOWLEDGE_DIR, Knowledge
+from text2sql_kit.knowledge.models import TablePage
 
 
 class GrantInputError(ValueError):

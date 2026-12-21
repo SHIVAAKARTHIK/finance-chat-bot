@@ -6,17 +6,17 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from finchat_agents.access import Role, UserAccess
+from text2sql_kit.access import Role, UserAccess
 from finchat_agents.agents.orchestrator import AnswerDebug, format_steps
 from finchat_agents.agents.supervisor import SupervisorDraft, WorkflowStep
 from finchat_agents.eval.workflows import WorkflowCase, check_workflow, load_workflows
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
-from finchat_agents.runtime.tools import Budget, RunContext, ToolContext, ToolError
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
+from text2sql_kit.runtime.tools import Budget, RunContext, ToolContext, ToolError
 from finchat_agents.storage.records import intent_of
 from finchat_agents.tools.actions import FILES_KEY, QUESTION_KEY, make_action_tools
-from finchat_agents.tools.run_sql import SqlResult, register_result
-from finchat_agents.tracing import MemorySink, Tracer
+from text2sql_kit.tools.run_sql import SqlResult, register_result
+from text2sql_kit.tracing import MemorySink, Tracer
 
 from .test_agents import ALL, COUNT_SQL, make_orch, route, writer
 

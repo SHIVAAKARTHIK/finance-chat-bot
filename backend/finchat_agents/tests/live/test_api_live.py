@@ -13,7 +13,7 @@ pytestmark = [pytest.mark.live, pytest.mark.skipif(os.getenv("RUN_LIVE") != "1",
 async def test_chat_writes_aiops_rows():
     from fastapi import FastAPI
 
-    from finchat_agents.access import Role
+    from text2sql_kit.access import Role
     from finchat_agents.api.app import build_service
     from finchat_agents.api.router import create_router
     from finchat_agents.api.service import Identity

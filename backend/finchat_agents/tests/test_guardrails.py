@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from finchat_agents.access import Role, UserAccess
+from text2sql_kit.access import Role, UserAccess
 from finchat_agents.agents.orchestrator import ConversationContext, Orchestrator, Turn
 from finchat_agents.api.router import QueueSink
 from finchat_agents.api.service import ChatService
@@ -15,14 +15,14 @@ from finchat_agents.config import Settings
 from finchat_agents.guardrails import GuardrailError, Guardrails, load_from_settings
 from finchat_agents.guardrails.check import main as check_main
 from finchat_agents.guardrails.output_checks.filters import Scrubber
-from finchat_agents.guardrails.patterns import REMOVED
+from text2sql_kit.patterns import REMOVED
 from finchat_agents.guardrails.replies import COULD_NOT_ANSWER_TEXT
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.llm.types import LLMError, ModelHandle
-from finchat_agents.tools.run_sql import execute_guarded
-from finchat_agents.tracing import MemorySink, TraceEvent
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.llm.types import LLMError, ModelHandle
+from text2sql_kit.tools.run_sql import execute_guarded
+from text2sql_kit.tracing import MemorySink, TraceEvent
 
 from .fakes import L, S, FakeMcpServer, make_deps
 from .test_agents import COUNT_SQL, route, writer

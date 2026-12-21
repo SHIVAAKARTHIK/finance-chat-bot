@@ -3,17 +3,17 @@ from __future__ import annotations
 
 import pytest
 
-from finchat_agents.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.loader import Knowledge
 from finchat_agents.storage.records import event_row
-from finchat_agents.tools.run_sql import execute_guarded
-from finchat_agents.tracing import MemorySink, Tracer
-from finchat_agents.tracing.databricks import CACHE_EVENT, QUERY_EVENT, called_by, traced_question
+from text2sql_kit.tools.run_sql import execute_guarded
+from text2sql_kit.tracing import MemorySink, Tracer
+from text2sql_kit.tracing.databricks import CACHE_EVENT, QUERY_EVENT, called_by, traced_question
 
 from .fakes import FakeMcpServer, data_responder, make_deps
 from .test_agents import ALL, COUNT_SQL, make_orch, route, writer
-from finchat_agents.llm import fake
-from finchat_agents.tools.catalog import column_values
-from finchat_agents.tools.resolve import resolve_period
+from text2sql_kit.llm import fake
+from text2sql_kit.tools.catalog import column_values
+from text2sql_kit.tools.resolve import resolve_period
 
 
 @pytest.fixture(scope="module")

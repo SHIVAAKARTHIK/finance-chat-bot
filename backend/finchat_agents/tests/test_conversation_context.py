@@ -8,10 +8,10 @@ import pytest
 
 from finchat_agents.api.service import CLEARED_TEXT, Identity
 from finchat_agents.integration import to_ui_body
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.llm.types import ModelHandle
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.llm.types import ModelHandle
 from finchat_agents.memory.context import select_recent, topic_states, topics_text
 from finchat_agents.memory.summary import ConversationSummarizer, TurnRecord, turns_from_rows
 from finchat_agents.storage.aiops import MISSING_CONTEXT_COLUMN, MISSING_TOKEN_COLUMNS, AiopsStore, utcnow

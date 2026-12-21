@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from finchat_agents.access import AccessConfig, AccessConfigError
+from text2sql_kit.access import AccessConfig, AccessConfigError
 from finchat_agents.config import get_settings
 
 CFG = {

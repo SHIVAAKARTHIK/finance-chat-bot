@@ -23,15 +23,15 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ..config import PACKAGE_DIR
-from .scoring import EvalCase, Score, load_cases, score
+from ..config import BASE_DIR, PACKAGE_DIR
+from text2sql_kit.evaluation.scoring import EvalCase, Score, load_cases, score
 
 BANKS = {
     "adra": ["question_bank_adra_part1.yaml", "question_bank_adra_part2.yaml"],
     "fynapse": ["question_bank_fynapse.yaml"],
 }
 BANK_DIR = PACKAGE_DIR / "reference" / "question_bank"
-REPORT_DIR = PACKAGE_DIR / "eval_reports"
+REPORT_DIR = BASE_DIR / "eval_reports"
 
 
 class CaseResult(BaseModel):
@@ -51,7 +51,7 @@ class CaseResult(BaseModel):
 
 
 async def run_case(orchestrator: Any, user: Any, case: EvalCase, trace_dir: Path, run: int = 1) -> CaseResult:
-    from ..tracing import JsonlFileSink
+    from text2sql_kit.tracing import JsonlFileSink
 
     trace_file = trace_dir / f"{case.id.replace('~', '_')}_{run}.jsonl"
     try:
@@ -132,12 +132,12 @@ def to_markdown(results: list[CaseResult], summary: dict[str, Any], title: str) 
 
 
 def build_live_orchestrator() -> tuple[Any, Any]:
-    from ..access import Role, UserAccess
+    from text2sql_kit.access import Role, UserAccess
     from ..config import Settings
     from ..guardrails import load_from_settings
-    from ..knowledge.loader import Knowledge
-    from ..llm.factory import response_model, sql_model
-    from ..tools import DataDeps, TTLCache, build_mcp_client
+    from text2sql_kit.knowledge.loader import Knowledge
+    from text2sql_kit.llm.factory import response_model, sql_model
+    from text2sql_kit.tools import DataDeps, TTLCache, build_mcp_client
     from ..agents.orchestrator import Orchestrator
 
     s = Settings()
@@ -157,7 +157,7 @@ async def main_async(args: argparse.Namespace) -> Path:
     if args.limit:
         cases = cases[: args.limit]
     orch, user = build_live_orchestrator()
-    from ..tools import warm_up
+    from text2sql_kit.tools import warm_up
 
     await warm_up(orch.deps)
     stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")

@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ..access.rbac import UserAccess
+from text2sql_kit.access.rbac import UserAccess
 from ..config import Settings
 from ..guardrails.audit import log_decision
 from ..guardrails.input_checks.intent import Verdict, check_input
@@ -27,22 +27,23 @@ from ..guardrails.output_checks.answer import check_output
 from ..guardrails.output_checks.filters import Scrubber
 from ..guardrails.replies import (OUT_OF_SCOPE_MARKER, PERSONAL_DATA_NOTICE, PERSONAL_DATA_TEXT, out_of_scope_reply,
                                   refusal_message)
-from ..knowledge.loader import Knowledge
-from ..llm.factory import is_claude
-from ..llm.types import LLMError, Message, ModelHandle
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm.factory import is_claude
+from text2sql_kit.llm.types import LLMError, Message, ModelHandle
 from ..pack import get_pack
-from ..runtime.agent import AgentResult
-from ..runtime.llm_call import traced_complete
-from ..runtime.size_guard import RequestTooLarge
-from ..runtime.tools import PII_REFUSED_KEY, Budget, RunContext
-from ..tools import DataDeps, build_data_tools
-from ..tools.run_sql import FAILED_KEY, RESULTS_KEY
-from ..tracing.databricks import traced_question
-from ..tracing.events import utcnow
-from ..tracing.sinks import TraceSink
-from ..tracing.tracer import Tracer, preview
+from text2sql_kit.runtime.agent import AgentResult
+from text2sql_kit.runtime.llm_call import traced_complete
+from text2sql_kit.runtime.size_guard import RequestTooLarge
+from text2sql_kit.runtime.tools import PII_REFUSED_KEY, Budget, RunContext
+from text2sql_kit.tools import DataDeps, build_data_tools
+from text2sql_kit.tools.run_sql import FAILED_KEY, RESULTS_KEY
+from text2sql_kit.tracing.databricks import traced_question
+from text2sql_kit.tracing.events import utcnow
+from text2sql_kit.tracing.sinks import TraceSink
+from text2sql_kit.tracing.tracer import Tracer, preview
 from .answer import AnswerWriter, tables_for
 from .clarify import company_clarification
+from .deep_analysis import add_number_check, build_deep_agent
 from .fast_path import FastPathAttempt, run_fast_path
 from ..memory.context import TopicState, topics_text
 from ..memory.filters import extract_filters
@@ -313,6 +314,8 @@ class Orchestrator:
             self.catalog_agent.as_tool(), self.sql_agent.as_tool(), self.analyst_agent.as_tool(),
             knowledge_tool(self.knowledge_agent), self.action_agent.as_tool(),
         ])
+        self.deep_agent = build_deep_agent(sql_llm, self.tools, [knowledge_tool(self.knowledge_agent), self.action_agent.as_tool()],
+                                           self.kb, max_steps=self.settings.deep_analysis_max_steps)
         self.writer = AnswerWriter(self.answer_llm)
         # company guardrails: rules added to the prompts, an input check and an output check
         self.guardrails = deps.guardrails
@@ -320,7 +323,7 @@ class Orchestrator:
         if self.guardrails is not None:
             self.scrubber = Scrubber(self.kb.tables, {c.name for p in self.kb.tables.values() for c in p.columns})
             self.guard_system = load_prompt("input_guard")
-            for agent in (self.supervisor, self.knowledge_agent, self.action_agent, self.writer.agent):
+            for agent in (self.supervisor, self.deep_agent, self.knowledge_agent, self.action_agent, self.writer.agent):
                 rules = self.guardrails.prompt_for(agent.name)
                 if rules:
                     agent.system_prompt = f"{agent.system_prompt}\n\n---\n\n{rules}"
@@ -342,7 +345,7 @@ class Orchestrator:
         env = AnswerEnvelope(conversation_id=conv_id, message_id=msg_id)
         env.debug.run_id = tracer.run_id
         ctx = RunContext(tracer=tracer, budget=Budget.from_settings(self.settings), user=user,
-                         extras={"react_engine": self.settings.react_engine})
+                         extras=self.settings.engine_options())
         ctx.extras[QUESTION_KEY] = message
         ctx.extras[CONVERSATION_KEY] = conv_id
         try:
@@ -537,9 +540,13 @@ class Orchestrator:
                                         result_ids=[success.result.result_id])
             else:
                 env.debug.mode = "fast->react"
-                result = await sup.run(question, work, context="\n\n".join(
-                    c for c in (attempt.as_context(), conversation.as_text() if conversation else "") if c))
+                result = await (self._deep(question, message, conversation, work, attempt.as_context())
+                                if self.settings.deep_analysis else sup.run(question, work, context="\n\n".join(
+                                    c for c in (attempt.as_context(), conversation.as_text() if conversation else "") if c)))
                 draft = draft_from(result, ctx)
+        elif self.settings.deep_analysis and route.classification == "complex":
+            env.debug.mode = "deep"
+            draft = draft_from(await self._deep(question, message, conversation, work), ctx)
         else:  # complex and workflow
             env.debug.mode = "react"
             # continue from the classification call: its route call (and any first agent call) runs as step 1
@@ -547,6 +554,16 @@ class Orchestrator:
             draft = draft_from(result, ctx)
 
         await self._finish(question, draft, ctx, env)
+
+    async def _deep(self, question: str, message: str, conversation: ConversationContext | None, work: RunContext,
+                    *more: str) -> AgentResult:
+        """The question, with the conversation as background, to the agent that has the data tools itself."""
+        parts = [*more]
+        if conversation:
+            parts += [conversation.as_text(), conversation.user_hint or ""]
+        context = "\n\n".join(p for p in parts if p)
+        add_number_check(work, [question, message])  # figures of earlier turns must be queried again, so they do not count
+        return await self.deep_agent.run(question, work, context=context or None)
 
     async def _finish(self, question: str, draft: SupervisorDraft, ctx: RunContext, env: AnswerEnvelope) -> None:
         env.status = draft.status

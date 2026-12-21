@@ -1,5 +1,8 @@
 # Comparing answers
 
+This page is about comparing with Genie and with repeated runs. For scores, labels and the dashboard use
+`python -m finchat_agents.eval.run` (`text2sql_kit/evaluation/README.md`); it reads the same questions file.
+
 Checks two things: do the bot's answers match a reference (for example Genie), and does the same question give the same
 answer every time. Nothing is compared with a stored number, because data changes with every load.
 

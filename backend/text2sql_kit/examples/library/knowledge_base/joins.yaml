@@ -1,0 +1,7 @@
+joins:
+  - id: loan_to_member
+    from: silver.loans
+    to: silver.members
+    keys: [[member_id, member_id]]
+    cardinality: many_to_one
+    status: approved

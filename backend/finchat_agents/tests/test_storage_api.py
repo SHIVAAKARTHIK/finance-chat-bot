@@ -9,12 +9,12 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from finchat_agents.access import AccessConfig
+from text2sql_kit.access import AccessConfig
 from finchat_agents.agents.orchestrator import AnswerDebug, AnswerEnvelope
 from finchat_agents.api.router import create_router
 from finchat_agents.api.service import ChatService, Identity
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
 from finchat_agents.storage.aiops import (
     AiopsStore,
     DatabricksSqlExecutor,
@@ -471,7 +471,7 @@ async def test_retries_do_not_delay_the_submitter():
 def test_the_repeated_token_exchange_warning_is_logged_once():
     import logging
 
-    from finchat_agents.storage.aiops import _OnceTokenExchangeWarning
+    from text2sql_kit.tools.databricks_sql import _OnceTokenExchangeWarning
 
     f = _OnceTokenExchangeWarning()
 

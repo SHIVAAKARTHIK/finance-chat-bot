@@ -89,7 +89,7 @@ def build_memory(user_id: str, plans: list[Any], window: int = WINDOW) -> UserMe
 
 def unnamed_entities(used_entities: list[str], question: str) -> list[str]:
     """The companies an answer was limited to that the user's question does not name."""
-    from ..tools.resolve import entity_score
+    from text2sql_kit.tools.resolve import entity_score
 
     return [e for e in used_entities if entity_score(question, e) < NAMED_SCORE]
 

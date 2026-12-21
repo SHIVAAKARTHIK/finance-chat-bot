@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ..access.rbac import AccessConfig, Role, UserAccess
+from text2sql_kit.access.rbac import AccessConfig, Role, UserAccess
 from ..agents.orchestrator import AnswerEnvelope, ConversationContext, Orchestrator, Turn
 from ..guardrails.audit import log_decision, log_request
 from ..guardrails.input_checks.redact import redact_question, redaction_notice
@@ -22,10 +22,10 @@ from ..storage.aiops import AiopsStore, utcnow
 from ..storage.records import conversation_row, final_message_row, processing_message_row
 from ..storage.trace_sink import AiopsTraceSink
 from ..storage.writer import BackgroundWriter
-from ..tracing.sinks import TraceSink
-from ..tools.resolve import prewarm_lookups
-from ..tracing.tracer import Tracer
-from ..runtime.tools import RunContext
+from text2sql_kit.tracing.sinks import TraceSink
+from text2sql_kit.tools.resolve import prewarm_lookups
+from text2sql_kit.tracing.tracer import Tracer
+from text2sql_kit.runtime.tools import RunContext
 from .daily_limit import DailyLimit, daily_limit_text
 
 log = logging.getLogger(__name__)

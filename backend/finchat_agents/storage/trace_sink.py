@@ -2,7 +2,7 @@
 the background when the orchestrator emits its final `answer` event (or on close)."""
 from __future__ import annotations
 
-from ..tracing.events import TraceEvent
+from text2sql_kit.tracing.events import TraceEvent
 from .aiops import AiopsStore
 from .records import event_row
 from .writer import BackgroundWriter

@@ -7,8 +7,8 @@ from types import SimpleNamespace as NS
 import pytest
 from botocore.exceptions import ClientError
 
-from finchat_agents.llm.claude_bedrock import ClaudeBedrockProvider, messages_to_anthropic, tools_to_anthropic
-from finchat_agents.llm.gpt_oss_bedrock import (
+from text2sql_kit.llm.claude_bedrock import ClaudeBedrockProvider, messages_to_anthropic, tools_to_anthropic
+from text2sql_kit.llm.gpt_oss_bedrock import (
     GptOssBedrockProvider,
     map_boto_error,
     messages_to_converse,
@@ -16,7 +16,7 @@ from finchat_agents.llm.gpt_oss_bedrock import (
     tools_to_converse,
     tools_to_openai,
 )
-from finchat_agents.llm.types import LLMError, Message, TextBlock, ToolResultBlock, ToolSpec, ToolUseBlock
+from text2sql_kit.llm.types import LLMError, Message, TextBlock, ToolResultBlock, ToolSpec, ToolUseBlock
 
 ADD = ToolSpec(name="add", description="Add.", input_schema={"type": "object", "properties": {"a": {"type": "number"}}})
 
@@ -217,7 +217,7 @@ def test_claude_provider_passes_explicit_keys_to_the_sdk(monkeypatch):
 
     monkeypatch.setattr(anthropic, "AsyncAnthropicBedrock", FakeClient)
     from finchat_agents.config import AwsCredentials
-    from finchat_agents.llm.claude_bedrock import ClaudeBedrockProvider
+    from text2sql_kit.llm.claude_bedrock import ClaudeBedrockProvider
 
     ClaudeBedrockProvider("us-east-1", profile="ignored", credentials=AwsCredentials("AKIAFAKE", "fake-secret", "tok"))._get_client()
     assert seen["aws_access_key"] == "AKIAFAKE" and seen["aws_secret_key"] == "fake-secret" and seen["aws_session_token"] == "tok"
@@ -241,7 +241,7 @@ def test_gpt_oss_provider_passes_explicit_keys_to_boto3(monkeypatch):
 
     monkeypatch.setattr(boto3, "Session", FakeSession)
     from finchat_agents.config import AwsCredentials
-    from finchat_agents.llm.gpt_oss_bedrock import GptOssBedrockProvider
+    from text2sql_kit.llm.gpt_oss_bedrock import GptOssBedrockProvider
 
     p = GptOssBedrockProvider("us-east-1", profile="ignored", credentials=AwsCredentials("AKIAFAKE", "fake-secret"))
     assert p._boto_client() == ("client", "bedrock-runtime", "us-east-1")
@@ -260,7 +260,7 @@ def test_gpt_oss_openai_transport_passes_explicit_keys(monkeypatch):
 
     monkeypatch.setattr(openai, "AsyncOpenAI", lambda **kw: ("openai", kw["provider"]))
     from finchat_agents.config import AwsCredentials
-    from finchat_agents.llm.gpt_oss_bedrock import GptOssBedrockProvider
+    from text2sql_kit.llm.gpt_oss_bedrock import GptOssBedrockProvider
 
     p = GptOssBedrockProvider("us-east-1", credentials=AwsCredentials("AKIAFAKE", "fake-secret", "tok"), transport="openai")
     assert p._openai_client() == ("openai", "provider")
@@ -270,7 +270,7 @@ def test_gpt_oss_openai_transport_passes_explicit_keys(monkeypatch):
 
 def test_factory_hands_the_keys_to_both_models():
     from finchat_agents.config import Settings
-    from finchat_agents.llm.factory import response_model, sql_model
+    from text2sql_kit.llm.factory import response_model, sql_model
 
     s = Settings(_env_file=None, aws_region="us-east-1", aws_access_key_id="AKIAFAKE", aws_secret_access_key="fake-secret")
     assert sql_model(s).provider._credentials == ("AKIAFAKE", "fake-secret", None)
@@ -290,7 +290,7 @@ async def test_claude_call_goes_through_the_real_sdk_create_with_a_mock_network(
     from anthropic import AsyncAnthropicBedrock
 
     from finchat_agents.config import AwsCredentials
-    from finchat_agents.llm.claude_bedrock import ClaudeBedrockProvider
+    from text2sql_kit.llm.claude_bedrock import ClaudeBedrockProvider
 
     seen = {}
 
@@ -318,7 +318,7 @@ async def test_claude_call_goes_through_the_real_sdk_create_with_a_mock_network(
 def test_gpt_oss_boto_session_is_built_with_and_without_keys():
     """Real boto3 Session objects (no network): every branch must leave a session to build the client from."""
     from finchat_agents.config import AwsCredentials
-    from finchat_agents.llm.gpt_oss_bedrock import GptOssBedrockProvider
+    from text2sql_kit.llm.gpt_oss_bedrock import GptOssBedrockProvider
 
     with_keys = GptOssBedrockProvider("us-east-1", credentials=AwsCredentials("AKIAFAKE", "fake-secret"))._boto_client()
     assert with_keys.meta.service_model.service_name == "bedrock-runtime" and with_keys.meta.region_name == "us-east-1"
@@ -328,7 +328,7 @@ def test_gpt_oss_boto_session_is_built_with_and_without_keys():
 
 
 def test_history_cache_marks_only_the_last_block_and_does_not_change_the_input():
-    from finchat_agents.llm.claude_bedrock import with_history_cache
+    from text2sql_kit.llm.claude_bedrock import with_history_cache
 
     msgs = [{"role": "user", "content": [{"type": "text", "text": "q"}]},
             {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "run_sql", "input": {}}]},
@@ -360,7 +360,7 @@ async def test_claude_request_carries_the_history_cache_point(monkeypatch):
             self.messages = FakeMessages()
 
     monkeypatch.setattr(anthropic, "AsyncAnthropicBedrock", FakeClient)
-    from finchat_agents.llm.claude_bedrock import ClaudeBedrockProvider
+    from text2sql_kit.llm.claude_bedrock import ClaudeBedrockProvider
 
     await ClaudeBedrockProvider("us-east-1").complete("sys", [Message.user("hi")], [ADD], "m", 100, 0.0)
     assert seen["messages"][-1]["content"][-1]["cache_control"] == {"type": "ephemeral"}
@@ -378,7 +378,7 @@ async def test_claude_temperature_is_sent_in_the_body_and_can_be_switched_off():
 
 def test_temperature_setting_reaches_both_claude_providers():
     from finchat_agents.config import Settings
-    from finchat_agents.llm.factory import sql_model
+    from text2sql_kit.llm.factory import sql_model
 
     assert sql_model(Settings(_env_file=None, aws_region="us-east-1")).provider.send_temperature is True
     for extra in ({"aws_region": "us-east-1"}, {"claude_provider": "anthropic_api", "anthropic_api_key": "sk-test-not-real"}):
@@ -391,9 +391,9 @@ def test_factory_selects_bedrock_by_default_and_the_api_key_provider_on_request(
     import pytest
 
     from finchat_agents.config import Settings
-    from finchat_agents.llm.claude_api import ClaudeApiProvider
-    from finchat_agents.llm.claude_bedrock import ClaudeBedrockProvider
-    from finchat_agents.llm.factory import sql_model
+    from text2sql_kit.llm.claude_api import ClaudeApiProvider
+    from text2sql_kit.llm.claude_bedrock import ClaudeBedrockProvider
+    from text2sql_kit.llm.factory import sql_model
 
     assert isinstance(sql_model(Settings(_env_file=None, aws_region="us-east-1")).provider, ClaudeBedrockProvider)
     api = sql_model(Settings(_env_file=None, claude_provider="anthropic_api", anthropic_api_key="sk-test-not-real"))
@@ -409,7 +409,7 @@ async def test_api_key_provider_goes_through_the_real_sdk_with_the_key_in_the_he
         import httpx
     from anthropic import AsyncAnthropic
 
-    from finchat_agents.llm.claude_api import ClaudeApiProvider
+    from text2sql_kit.llm.claude_api import ClaudeApiProvider
 
     seen = {}
 

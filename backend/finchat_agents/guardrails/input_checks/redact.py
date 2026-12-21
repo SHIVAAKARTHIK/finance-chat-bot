@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from ..patterns import EMAIL, PHONE, REMOVED, SECRET
+from text2sql_kit.patterns import EMAIL, PHONE, REMOVED, SECRET
 
 PASSWORD = re.compile(
     r"\b(password|passwd|pwd|passcode|client[_ ]secret|secret[_ ]key|api[_ -]?key|access[_ ]token)\b"

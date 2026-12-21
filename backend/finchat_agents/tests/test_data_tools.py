@@ -6,17 +6,17 @@ import json
 
 import pytest
 
-from finchat_agents.access import Role, UserAccess
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.runtime.agent import Agent
-from finchat_agents.runtime.tools import Budget, RunContext, ToolContext, ToolError
-from finchat_agents.tools import build_data_tools, warm_up
-from finchat_agents.tools.calculate import CalcError, evaluate
-from finchat_agents.tools.run_sql import execute_guarded
-from finchat_agents.tools.sql_guard import GuardError, guard_sql
-from finchat_agents.tracing import MemorySink, Tracer
+from text2sql_kit.access import Role, UserAccess
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.runtime.agent import Agent
+from text2sql_kit.runtime.tools import Budget, RunContext, ToolContext, ToolError
+from text2sql_kit.tools import build_data_tools, warm_up
+from text2sql_kit.tools.calculate import CalcError, evaluate
+from text2sql_kit.tools.run_sql import execute_guarded
+from text2sql_kit.tools.sql_guard import GuardError, guard_sql
+from text2sql_kit.tracing import MemorySink, Tracer
 
 from .conftest import handle
 from .fakes import L, S, FakeMcpServer, data_responder, make_deps
@@ -360,8 +360,8 @@ async def test_superseded_copy_is_refused_with_the_source(kb):
 # ---------------------------------------------------------------- latency phase 2
 
 async def test_prewarm_fills_the_caches_the_resolvers_use(kb):
-    from finchat_agents.access.rbac import Role, UserAccess
-    from finchat_agents.tools.resolve import prewarm_lookups, resolve_entity
+    from text2sql_kit.access.rbac import Role, UserAccess
+    from text2sql_kit.tools.resolve import prewarm_lookups, resolve_entity
 
     deps, server = make_deps(kb=kb)
     access = UserAccess(user_id="w", role=Role(name="all", domains=["*"]))
@@ -417,7 +417,7 @@ class _Conn:
 
 async def _connector(log):
     from finchat_agents.storage.aiops import DatabricksSqlExecutor
-    from finchat_agents.tools.sql_connector_client import SqlConnectorClient
+    from text2sql_kit.tools.sql_connector_client import SqlConnectorClient
 
     async def token():
         return "tok"
@@ -437,7 +437,7 @@ async def test_sql_connector_returns_typed_results_and_reuses_the_connection():
 
 async def test_sql_connector_refuses_writes_and_reports_driver_errors_as_query_errors():
     import pytest
-    from finchat_agents.tools.mcp_client import McpQueryError
+    from text2sql_kit.tools.mcp_client import McpQueryError
 
     client = await _connector([])
     for bad in ("DELETE FROM t", "UPDATE t SET a=1", "DROP TABLE t", "", "  insert into t values (1)"):
@@ -450,8 +450,8 @@ async def test_sql_connector_refuses_writes_and_reports_driver_errors_as_query_e
 
 def test_data_access_setting_selects_the_client(monkeypatch):
     from finchat_agents.config import Settings
-    from finchat_agents.tools.deps import build_mcp_client
-    from finchat_agents.tools.sql_connector_client import SqlConnectorClient
+    from text2sql_kit.tools.deps import build_mcp_client
+    from text2sql_kit.tools.sql_connector_client import SqlConnectorClient
 
     base = dict(azure_tenant_id="t", azure_client_id="c", azure_client_secret="s", databricks_mcp_url="https://x/mcp",
                 databricks_server_hostname="h", databricks_http_path="/p")

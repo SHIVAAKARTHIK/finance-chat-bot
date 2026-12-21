@@ -5,11 +5,11 @@ import pytest
 
 from finchat_agents.agents.orchestrator import AnswerEnvelope, _personal_data_outcome
 from finchat_agents.guardrails.replies import PERSONAL_DATA_NOTICE, PERSONAL_DATA_TEXT
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.runtime.tools import PII_REFUSED_KEY, RunContext
-from finchat_agents.tools.run_sql import RESULTS_KEY
-from finchat_agents.tools.sql_guard import PiiRefusal, guard_sql
-from finchat_agents.tracing import MemorySink, Tracer
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.runtime.tools import PII_REFUSED_KEY, RunContext
+from text2sql_kit.tools.run_sql import RESULTS_KEY
+from text2sql_kit.tools.sql_guard import PiiRefusal, guard_sql
+from text2sql_kit.tracing import MemorySink, Tracer
 
 from .test_data_tools import ALL, PII
 

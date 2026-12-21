@@ -8,7 +8,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from finchat_agents.tools.mcp_client import EntraTokenProvider, McpError, McpQueryError, McpTimeout
+from text2sql_kit.tools.mcp_client import EntraTokenProvider, McpError, McpQueryError, McpTimeout
 
 from .fakes import B, D, DT, L, S, FakeMcpServer, FakeTokens, make_client, statement
 
@@ -138,7 +138,7 @@ def test_json_rpc_error_is_mcp_error():
             body = json.loads(request.content)
             return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "error": {"code": -1, "message": "bad"}})
 
-        from finchat_agents.tools.mcp_client import DatabricksMcpClient
+        from text2sql_kit.tools.mcp_client import DatabricksMcpClient
 
         client = DatabricksMcpClient("https://x", FakeTokens(), http=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
         with pytest.raises(McpError, match="bad"):
@@ -168,7 +168,7 @@ def flaky_client(failures, error=None):
     import httpx
 
     from .fakes import FakeTokens, data_responder
-    from finchat_agents.tools.mcp_client import DatabricksMcpClient
+    from text2sql_kit.tools.mcp_client import DatabricksMcpClient
 
     server = FakeMcpServer(data_responder)
     flaky = FlakyThenServer(server, failures, error or httpx.ConnectError)

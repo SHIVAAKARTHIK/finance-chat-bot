@@ -7,10 +7,10 @@ import json
 import pytest
 
 from finchat_agents.api.service import ChatService, Identity, limit_reached_notice, rollover_notice
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.llm.types import ModelHandle
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.llm.types import ModelHandle
 from finchat_agents.memory.filters import extract_filters
 from finchat_agents.memory.summary import ConversationSummarizer, TurnRecord, context_tokens, fallback_seed, needs_summary
 from finchat_agents.memory.user_memory import ALL_ENTITIES_HINT, asks_all_entities, build_memory, company_scope_notice

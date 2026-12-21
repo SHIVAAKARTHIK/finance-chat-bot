@@ -8,6 +8,7 @@ Everything the chatbot needs to know about this industry. Text and YAML only.
 | `knowledge_base/` | table pages, domains, concepts, rules, glossary, joins, examples, `client.yaml` |
 | `rbac.yaml` | business areas, and which role sees which |
 | `summary_metrics.yaml` | scheduled summary cards |
+| `questions.yaml` | questions with known answers (git-ignored; start from `questions.example.yaml`) |
 
 Not here: code, secrets (Key Vault), Databricks host and catalog (App Service settings), `guardrail.yaml` (company file).
 

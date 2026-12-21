@@ -5,6 +5,7 @@ finchat_pack_<industry>/
   knowledge_base/         table pages, domains, concepts, rules, glossary, joins, examples
   rbac.yaml               role -> business areas
   summary_metrics.yaml    the scheduled summary cards
+  questions.yaml          questions with known answers (eval/run.py)
 
 Prompts are written with __PACK_<WORD>__ in place of industry wording; `with_pack` fills it in when they are loaded.
 """
@@ -15,7 +16,9 @@ from functools import lru_cache
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from text2sql_kit.config import Entity, Layers
 
 from .config import get_settings
 
@@ -54,40 +57,11 @@ class Replies(BaseModel):
     farewell: str
 
 
-class Layers(BaseModel):
-    """The table layers of this industry's Databricks. A layer's name is also the name of its schema."""
-
-    model_config = ConfigDict(extra="forbid", str_min_length=1)
-
-    detail: str  # cleaned source data; always there
-    business: str | None = None  # ready-made business tables, preferred when they fit; none = only detail tables
-    others: list[str] = Field(default_factory=list)  # may have pages, get no preference
-
-    @model_validator(mode="after")
-    def _check(self) -> "Layers":
-        if len(set(self.names)) != len(self.names) or not all(re.fullmatch(r"[a-z]\w*", n) for n in self.names):
-            raise ValueError("layers must be different lower-case schema names")
-        return self
-
-    @property
-    def names(self) -> list[str]:
-        return [n for n in (*self.others, self.detail, self.business) if n]
-
-
-class Entity(BaseModel):
-    """What the data is split by, e.g. company or hospital. A question that names none is asked about, when `ask`."""
-
-    model_config = ConfigDict(extra="forbid", str_min_length=1)
-
-    one: str
-    many: str
-    ask: bool = True
-
-
 class Pack(BaseModel):
     model_config = ConfigDict(extra="forbid", str_min_length=1)
 
     contract: int
+    version: str = "0.0.0"  # of the pack's content: on every evaluation result, so a change can be traced
     name: str
     assistant_name: str
     layers: Layers

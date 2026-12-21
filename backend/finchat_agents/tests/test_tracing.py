@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import json
 
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.runtime.agent import Agent
-from finchat_agents.runtime.tools import Budget, RunContext
-from finchat_agents.tracing import JsonlFileSink, MemorySink, Tracer
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.runtime.agent import Agent
+from text2sql_kit.runtime.tools import Budget, RunContext
+from text2sql_kit.tracing import JsonlFileSink, MemorySink, Tracer
 
 from .conftest import add_tool, handle
 

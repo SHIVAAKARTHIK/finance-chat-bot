@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from finchat_agents.config import CATALOG_TOKEN, with_catalog
-from finchat_agents.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.loader import Knowledge
 
 NEW = "lakehouse_other_env"
 
@@ -42,7 +42,7 @@ def test_prompts_and_summary_queries_follow_the_configured_catalog(monkeypatch):
 def test_a_query_on_the_configured_catalog_passes_the_guard_and_the_old_name_does_not():
     import pytest
 
-    from finchat_agents.tools.sql_guard import GuardError, guard_sql
+    from text2sql_kit.tools.sql_guard import GuardError, guard_sql
 
     from .test_data_tools import ALL
 
@@ -64,7 +64,7 @@ def test_examples_can_be_switched_off():
 
 
 def test_search_ranks_gold_before_a_similar_silver_table_of_the_same_area():
-    from finchat_agents.knowledge.loader import GOLD_BOOST
+    from text2sql_kit.knowledge.loader import GOLD_BOOST
 
     kb = Knowledge.load()
     q = "fynapse journal lines"
@@ -79,7 +79,7 @@ def test_search_ranks_gold_before_a_similar_silver_table_of_the_same_area():
 
 def test_gold_switched_off_leaves_only_silver():
     from finchat_agents.config import Settings
-    from finchat_agents.tools.sql_guard import GuardError, guard_sql
+    from text2sql_kit.tools.sql_guard import GuardError, guard_sql
 
     from .test_data_tools import ALL
 
@@ -128,7 +128,7 @@ def test_a_gold_concept_with_gold_off_names_the_silver_tables_it_is_built_from()
     kb = Knowledge.load(gold=False)
     concept = next(c for c in kb.concepts if c.id == "income_statement")
     assert kb.silver_sources(concept.table) and all(t.startswith("silver.") for t in kb.silver_sources(concept.table))
-    from finchat_agents.knowledge import concept_map
+    from text2sql_kit.knowledge import concept_map
 
     text = concept_map.render(concept, kb)
     assert "switched off" in text and "silver.fact_kpmg_general_journal_account_entries" in text

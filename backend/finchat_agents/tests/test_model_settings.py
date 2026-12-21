@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import pytest
 
-from finchat_agents.llm.claude_bedrock import ClaudeBedrockProvider, model_options
-from finchat_agents.llm.types import Message, ModelHandle
+from text2sql_kit.llm.claude_bedrock import ClaudeBedrockProvider, model_options
+from text2sql_kit.llm.types import Message, ModelHandle
 
 from .conftest import add_tool
 from .test_providers import ADD, NS, _FakeAnthropicMessages
-from finchat_engine_anthropic.tests.test_sdk_engine import _msg, _run, _text, make_llm
+from text2sql_kit.testing_anthropic import _msg, _run, _text, make_llm
 
 SENT = {"extra_body": {"temperature": 0.0}}
 OFF = {"thinking": {"type": "disabled"}}

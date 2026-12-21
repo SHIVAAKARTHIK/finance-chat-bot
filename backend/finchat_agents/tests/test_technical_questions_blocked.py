@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from finchat_agents.guardrails.input_checks.self_inquiry import detect
-from finchat_agents.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.loader import Knowledge
 
 
 @pytest.mark.parametrize("q", [

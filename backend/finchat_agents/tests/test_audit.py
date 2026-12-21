@@ -8,10 +8,10 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from finchat_agents.access import Role, UserAccess
+from text2sql_kit.access import Role, UserAccess
 from finchat_agents.api.router import create_router
 from finchat_agents.api.service import ChatService, Identity
-from finchat_agents.llm import fake
+from text2sql_kit.llm import fake
 from finchat_agents.storage.aiops import AiopsStore
 from finchat_agents.storage.records import event_row
 from finchat_agents.storage.writer import BackgroundWriter

@@ -6,17 +6,16 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ..access.rbac import UserAccess
 from ..config import with_catalog
-from ..knowledge.loader import Knowledge
-from ..llm.types import ModelHandle
+from text2sql_kit.agents import (CATALOG_TOOLS, SQL_TOOLS, KnowledgeAgent, SqlAgent, concept_block,  # noqa: F401
+                                 domain_notes_block, format_examples, likely_tables, pick_tools as _pick, with_rules)
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm.types import ModelHandle
 from ..pack import get_pack, with_pack
-from ..runtime.agent import Agent
-from ..runtime.tools import RunContext, Tool, ToolContext
+from text2sql_kit.runtime.agent import Agent
+from text2sql_kit.runtime.tools import Tool, ToolContext
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
-KNOWLEDGE_EXAMPLES = 3
-LIKELY_TABLES = 4  # named to the SQL agent with each task, so a table search is not needed first
 
 
 # every agent that reads results, table pages or earlier answers gets this rule (the input check has its own wording)
@@ -29,10 +28,6 @@ def load_prompt(name: str) -> str:
     if name in NO_DATA_RULE:
         return text
     return f"{text}\n\n{load_prompt('data_rule')}"
-
-
-def with_rules(prompt: str, kb: Knowledge) -> str:
-    return f"{prompt}\n\n---\n\n{kb.rules.strip()}" if kb.rules else prompt
 
 
 CATALOG_SCHEMA = {
@@ -60,58 +55,6 @@ SQL_SCHEMA = {
     "required": ["answer", "status", "result_ids", "explanation"],
 }
 
-CATALOG_TOOLS = ("search_tables", "describe_table", "get_join_path", "get_column_values", "get_glossary")
-SQL_TOOLS = ("describe_table", "get_join_path", "get_column_values", "resolve_period", "resolve_entity", "run_sql", "calculate")
-
-
-def _pick(tools: dict[str, Tool], names: tuple[str, ...]) -> list[Tool]:
-    return [tools[n] for n in names if n in tools]
-
-
-def domain_notes_block(kb: Knowledge, domains: list[str]) -> str:
-    notes = kb.notes_for(domains)
-    return f"Rules for the business areas of this task (follow them):\n\n{notes}" if notes else ""
-
-
-def concept_block(kb: Knowledge, chosen: list[Any]) -> str:
-    text = kb.concept_context(chosen)
-    return ("Business concepts of this task (use these tables, conditions, calculations and joins):\n\n"
-            + text) if text else ""
-
-
-class KnowledgeAgent(Agent):
-    """An agent that receives, with every task, the business concepts and the rules of the areas the task is about."""
-
-    def __init__(self, *args: Any, kb: Knowledge, **kw: Any):
-        super().__init__(*args, **kw)
-        self.kb = kb
-
-    async def extra_context(self, task: str, ctx: RunContext) -> str | None:
-        user = ctx.user
-        allowed = user.domains if isinstance(user, UserAccess) else None
-        chosen = self.kb.concepts_for(task, allowed, self.kb.candidate_tables(task, allowed))
-        parts = [concept_block(self.kb, chosen), domain_notes_block(self.kb, self.kb.domains_for(task, allowed)),
-                 *self.more_context(task, allowed)]
-        return "\n\n".join(p for p in parts if p) or None
-
-    def more_context(self, task: str, allowed: list[str] | None) -> list[str]:
-        return []
-
-
-class SqlAgent(KnowledgeAgent):
-    def more_context(self, task: str, allowed: list[str] | None) -> list[str]:
-        examples = self.kb.similar_examples(task, k=KNOWLEDGE_EXAMPLES, domains=allowed)
-        parts = [likely_tables(self.kb, task, allowed)]
-        return [*parts, format_examples(examples)] if examples else parts
-
-
-def likely_tables(kb: Knowledge, task: str, allowed: list[str] | None) -> str:
-    """Names and purposes of the tables the knowledge files rank first for this task."""
-    ids = kb.candidate_tables(task, allowed, k=LIKELY_TABLES)
-    lines = [f"- {kb.tables[i].meta.fqn}: {kb.tables[i].meta.purpose}" for i in ids]
-    return ("Likely tables for this task (use describe_table for their columns):\n" + "\n".join(lines)) if lines else ""
-
-
 def build_catalog_agent(llm: ModelHandle, tools: dict[str, Tool], kb: Knowledge, **kw: Any) -> Agent:
     return KnowledgeAgent(
         "catalog_agent",
@@ -124,17 +67,6 @@ def build_catalog_agent(llm: ModelHandle, tools: dict[str, Tool], kb: Knowledge,
         output_schema=CATALOG_SCHEMA,
         **kw,
     )
-
-
-def format_examples(examples: list[Any]) -> str:
-    blocks = []
-    for e in examples:
-        note = f"\nNote: {e.notes}" if e.notes else ""
-        blocks.append(f"Q: {e.question}{note}\n```sql\n{e.sql.strip()}\n```")
-    return ("Similar verified examples (adapt the pattern; check values for this question). The company, period and other "
-            "filters of an example belong to its own question: use none that this question does not ask for.\n\n"
-            + "\n\n".join(blocks))
-
 
 
 def build_sql_agent(llm: ModelHandle, tools: dict[str, Tool], kb: Knowledge, **kw: Any) -> SqlAgent:

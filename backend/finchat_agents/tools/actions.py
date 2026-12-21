@@ -14,11 +14,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from ..llm.types import ToolSpec
+from text2sql_kit.llm.types import ToolSpec
 from ..pack import get_pack
-from ..runtime.tools import RunContext, Tool, ToolContext, ToolError
-from .calculate import CALC_KEY
-from .run_sql import RESULTS_KEY, SqlResult
+from text2sql_kit.runtime.tools import RunContext, Tool, ToolContext, ToolError
+from text2sql_kit.tools.calculate import CALC_KEY
+from text2sql_kit.tools.run_sql import RESULTS_KEY, SqlResult
 
 FILES_KEY = "files"  # RunContext.extras[FILES_KEY] = [{"name", "path"}]
 QUESTION_KEY = "question"
@@ -163,7 +163,7 @@ def make_action_tools(output_dir: Path) -> list[Tool]:
             raise ToolError("Give a title and sections: [{'heading': ..., 'text': ..., 'result_ids': ['r1']}].")
         if len(sections) > MAX_SECTIONS:
             raise ToolError(f"At most {MAX_SECTIONS} sections.")
-        from ..agents.number_check import allowed_numbers, unsupported_numbers  # lazy: avoids an import cycle
+        from text2sql_kit.number_check import allowed_numbers, unsupported_numbers  # lazy: avoids an import cycle
 
         run = tctx.run
         allowed = allowed_numbers(run.extras.get(RESULTS_KEY, {}).values(), run.extras.get(CALC_KEY, []),

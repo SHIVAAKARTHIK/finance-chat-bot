@@ -7,9 +7,9 @@ import pytest
 
 from finchat_agents.agents.fast_path import _context
 from finchat_agents.agents.specialists import KnowledgeAgent, SqlAgent, format_examples
-from finchat_agents.knowledge import concept_map
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.tools.sql_guard import guard_sql
+from text2sql_kit.knowledge import concept_map
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.tools.sql_guard import guard_sql
 
 from .fakes import make_deps
 from .test_agents import ALL
@@ -52,7 +52,7 @@ def test_a_concept_that_disagrees_with_the_data_model_is_rejected(kb, change, me
 
 
 def test_a_term_is_defined_in_one_place_only(kb):
-    from finchat_agents.knowledge.models import GlossaryEntry
+    from text2sql_kit.knowledge.models import GlossaryEntry
 
     saved = kb.glossary
     kb.glossary = [*saved, GlossaryEntry(term="finalized", text="another meaning")]
@@ -269,7 +269,7 @@ def test_a_shorter_term_inside_a_longer_one_does_not_bring_another_area(kb):
 
 
 def test_the_concepts_hold_no_data_snapshot_and_the_map_is_current(kb):
-    from finchat_agents.knowledge.loader import KNOWLEDGE_DIR
+    from text2sql_kit.knowledge.loader import KNOWLEDGE_DIR
 
     text = "".join(p.read_text(encoding="utf-8") for p in (KNOWLEDGE_DIR / "concepts").glob("*.yaml"))
     assert not re.search(r"\d{1,3}(,\d{3})+|\$\d|\d+ rows|20\d\d-\d\d-\d\d|\b(Jan|Feb|Mar|Sep|Oct|Nov) \d\d\b", text)

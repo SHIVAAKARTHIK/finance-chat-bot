@@ -1,6 +1,6 @@
 # Table index
 
-Generated from the table pages by `python -m finchat_agents.knowledge.loader --write-index`. Do not edit by hand.
+Generated from the table pages by the knowledge loader (`--write-index`). Do not edit by hand.
 
 | Table | Domain | Layer | Type | Status | Grain | Purpose |
 |---|---|---|---|---|---|---|

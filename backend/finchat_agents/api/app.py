@@ -15,16 +15,16 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from ..access.rbac import AccessConfig
+from text2sql_kit.access.rbac import AccessConfig
 from ..agents.orchestrator import Orchestrator
 from ..config import Settings, get_settings
 from ..guardrails import load_from_settings
-from ..knowledge.loader import Knowledge
-from ..llm.factory import response_model, sql_model
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm.factory import response_model, sql_model
 from ..storage.aiops import build_store
 from ..storage.writer import BackgroundWriter
-from ..tools import DataDeps, TTLCache, build_mcp_client
-from ..tracing import JsonlFileSink
+from text2sql_kit.tools import DataDeps, TTLCache, build_mcp_client
+from text2sql_kit.tracing import JsonlFileSink
 from .router import IdentityProvider, body_identity, create_router
 from .service import ChatService
 

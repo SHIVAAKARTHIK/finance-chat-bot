@@ -1,0 +1,38 @@
+# This folder is the whole package, so it can become its own repository as it is.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finchat"
+version = "0.1.0"
+description = "Finance Chat: the chatbot (agents, routing, guardrails, memory, chat API) on top of text2sql-kit"
+requires-python = ">=3.11"
+dependencies = [
+    "text2sql-kit>=0.1,<0.2",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.32,<1",
+    "python-dotenv>=1.0,<2",
+]
+# The industry pack (finchat-pack-<industry>) is not listed: the app that installs finchat chooses it.
+
+[tool.setuptools]
+include-package-data = false  # only what is listed below: company guardrails, .env and reports must never get into a package
+package-dir = { "finchat_agents" = "." }
+packages = [
+    "finchat_agents", "finchat_agents.agents", "finchat_agents.api", "finchat_agents.deploy", "finchat_agents.eval",
+    "finchat_agents.guardrails", "finchat_agents.guardrails.input_checks", "finchat_agents.guardrails.output_checks",
+    "finchat_agents.integration", "finchat_agents.knowledge", "finchat_agents.memory", "finchat_agents.storage",
+    "finchat_agents.summary", "finchat_agents.tools",
+]
+
+[tool.setuptools.package-data]
+finchat_agents = [
+    "config/environments/*.example.yaml", "config/environments/README.md",
+    # the content of an industry branch; questions.yaml stays out (it can hold client data)
+    "industries/*/pack.yaml", "industries/*/rbac.yaml", "industries/*/summary_metrics.yaml", "industries/*/knowledge_base/**/*",
+]
+"finchat_agents.agents" = ["prompts/*.md"]
+"finchat_agents.eval" = ["workflows.yaml"]
+"finchat_agents.guardrails" = ["application_notes.md", "overrides/*.md", "evals/attacks.yaml", "guardrail.yaml.example"]
+"finchat_agents.storage" = ["*.sql"]

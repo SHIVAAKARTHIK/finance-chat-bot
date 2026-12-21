@@ -1,6 +1,6 @@
 # Industry pack (company laptop)
 
-Do this after `engines_split.md`. Tell Dhivya: `config.py`, `knowledge/loader.py` and the prompts change.
+Do this after `kit_split.md`. Tell the team: `config.py`, `knowledge/loader.py` and the prompts change.
 
 1. Create `backend/finchat_pack_insurance/`. Copy from this repo: `pack.yaml`, `__init__.py`, `pyproject.toml`,
    `requirements.txt`, `README.md`. Copy `finchat_agents/pack.py` and `tests/test_pack.py` as well (all new files).
@@ -12,7 +12,7 @@ Do this after `engines_split.md`. Tell Dhivya: `config.py`, `knowledge/loader.py
    They win over the pack, and the old files are gone.
 4. Copilot prompt (attach our `config.py`, `pack.py` and `agents/prompts/` for reference):
 
-   > Read finchat_agents/pack.py. In config.py add industry, pack_dir, pack_path, knowledge_path, rbac_path and
+   > Read finchat_agents/pack.py and text2sql_kit/config.py (Layers and Entity are there). In config.py add industry, pack_dir, pack_path, knowledge_path, rbac_path and
    > summary_metrics_path as in the attached file, and make knowledge_dir, rbac_file and summary_metrics_file default to "".
    > Use those paths in knowledge/loader.py, api/app.py, summary/run.py and deploy/uc_grants.py. In agents/prompts/*.md
    > replace only the industry words with the __PACK_...__ words used in the attached prompts, and keep every other difference

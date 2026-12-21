@@ -12,7 +12,7 @@ from finchat_agents.api.app import create_app, mount_v3
 from finchat_agents.api.health import HealthChecker
 from finchat_agents.api.service import ChatService
 from finchat_agents.deploy.smoke import run_smoke
-from finchat_agents.llm import fake
+from text2sql_kit.llm import fake
 from finchat_agents.storage.aiops import AiopsStore
 
 from .test_agents import make_orch
@@ -193,7 +193,7 @@ def test_image_excludes_secrets_and_local_data():
     dockerfile = (PKG / "deploy" / "Dockerfile.v3").read_text(encoding="utf-8")
     assert "ENV AWS_" not in dockerfile and "AZURE_CLIENT_SECRET" not in dockerfile and "COPY .env" not in dockerfile
     assert "/v3/health/live" in dockerfile
-    assert "COPY finchat_pack_${INDUSTRY}/" in dockerfile and "COPY finchat_engine_python/" in dockerfile
+    assert "COPY finchat_pack_${INDUSTRY}/" in dockerfile and "COPY text2sql_kit/" in dockerfile
 
 
 def test_runtime_never_imports_excluded_folders():

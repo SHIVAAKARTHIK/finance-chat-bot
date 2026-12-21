@@ -12,9 +12,9 @@ from typing import Any, Callable
 import httpx
 
 from finchat_agents.config import Settings
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.tools.deps import DataDeps, TTLCache
-from finchat_agents.tools.mcp_client import DatabricksMcpClient
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.tools.deps import DataDeps, TTLCache
+from text2sql_kit.tools.mcp_client import DatabricksMcpClient
 
 Table = tuple[list[tuple[str, str]], list[list[Any]]]  # ([(name, TYPE_NAME)], rows)
 

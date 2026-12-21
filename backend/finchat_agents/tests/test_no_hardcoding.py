@@ -6,7 +6,7 @@ import re
 import pytest
 
 from finchat_agents.config import CATALOG_TOKEN
-from finchat_agents.knowledge.loader import KNOWLEDGE_DIR, Knowledge, KnowledgeError, client_values
+from text2sql_kit.knowledge.loader import KNOWLEDGE_DIR, Knowledge, KnowledgeError, client_values
 
 # files that describe the data model and business meaning, used by every client
 SHARED = [KNOWLEDGE_DIR / "rules.md", KNOWLEDGE_DIR / "glossary.md", KNOWLEDGE_DIR / "joins.yaml",

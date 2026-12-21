@@ -16,9 +16,9 @@ from typing import Any
 import yaml
 from pydantic import BaseModel
 
-from ..llm.types import ModelHandle
-from ..runtime.tools import Budget, RunContext
-from ..tracing.tracer import Tracer
+from text2sql_kit.llm.types import ModelHandle
+from text2sql_kit.runtime.tools import Budget, RunContext
+from text2sql_kit.tracing.tracer import Tracer
 from .input_checks.intent import VERDICTS, check_input
 from .input_checks.redact import redact_question
 from .loader import Guardrails
@@ -91,7 +91,7 @@ def report(outcomes: list[Outcome]) -> str:
 async def main_async(args: argparse.Namespace) -> int:
     from ..agents.specialists import load_prompt
     from ..config import Settings
-    from ..llm.factory import sql_model
+    from text2sql_kit.llm.factory import sql_model
     from .loader import load_from_settings
 
     settings = Settings()

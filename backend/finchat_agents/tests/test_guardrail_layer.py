@@ -14,11 +14,11 @@ from finchat_agents.guardrails.bedrock import BedrockContentFilter, ContentFilte
 from finchat_agents.guardrails.evaluate import DEFAULT_CASES, Case, load_cases, main as evaluate_main, report, run_cases
 from finchat_agents.guardrails.input_checks.redact import redact_question
 from finchat_agents.guardrails.output_checks.filters import Scrubber
-from finchat_agents.guardrails.patterns import REMOVED
+from text2sql_kit.patterns import REMOVED
 from finchat_agents.guardrails.replies import DEFAULT_HARMFUL, DEFAULT_SUPPORT, UNAVAILABLE_TEXT
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.llm.types import ModelHandle
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.llm.types import ModelHandle
 from finchat_agents.storage.aiops import AiopsStore
 from finchat_agents.storage.writer import BackgroundWriter
 

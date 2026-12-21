@@ -5,8 +5,8 @@ import pytest
 
 from finchat_agents.agents.orchestrator import AnswerEnvelope
 from finchat_agents.agents.tidy import bulletize, split_leaked, strip_tags, tidy_envelope
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
 
 from .test_agents import ALL, COUNT_SQL, make_orch, route
 

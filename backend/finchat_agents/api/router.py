@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 
 from ..agents.orchestrator import AnswerEnvelope
 from ..guardrails.audit import log_request
-from ..tracing.events import TraceEvent
+from text2sql_kit.tracing.events import TraceEvent
 from .service import ChatService, Identity
 
 log = logging.getLogger(__name__)

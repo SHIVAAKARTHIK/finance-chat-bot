@@ -11,7 +11,7 @@ import logging
 import time
 from typing import Any, Awaitable, Callable
 
-from ..llm.types import Message, ModelHandle
+from text2sql_kit.llm.types import Message, ModelHandle
 
 log = logging.getLogger(__name__)
 

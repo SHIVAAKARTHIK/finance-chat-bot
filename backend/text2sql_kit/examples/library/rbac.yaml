@@ -1,0 +1,5 @@
+default_role: null
+domains:
+  lending: Loans and members
+roles:
+  staff: {domains: [lending], pii_allowed: false}

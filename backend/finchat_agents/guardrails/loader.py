@@ -34,6 +34,8 @@ AUDIENCE: dict[str, tuple[str, ...]] = {
                     "disallowed_capabilities", "history_isolation"),
     "supervisor": ("prompt_injection_shield", "system_prompt_confidentiality", "scope_enforcement",
                    "disallowed_capabilities", "content_safety", "demographic_neutrality", "history_isolation"),
+    "analysis_agent": ("prompt_injection_shield", "system_prompt_confidentiality", "scope_enforcement",
+                       "disallowed_capabilities", "content_safety", "demographic_neutrality", "history_isolation"),
     "knowledge_agent": ("system_prompt_confidentiality", "scope_enforcement", "disallowed_capabilities",
                         "grounded_answering", "content_safety", "demographic_neutrality"),
     "answer_writer": ("system_prompt_confidentiality", "grounded_answering", "content_safety", "demographic_neutrality"),

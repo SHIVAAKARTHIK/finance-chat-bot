@@ -7,18 +7,18 @@ import logging
 import httpx
 import pytest
 
-from finchat_agents.access import Role, UserAccess
+from text2sql_kit.access import Role, UserAccess
 from finchat_agents.api.daily_limit import WINDOW_S, DailyLimit
 from finchat_agents.api.service import ChatService, Identity
-from finchat_engine_anthropic.loop import run_loop_sdk
+from text2sql_kit.engines.anthropic_sdk import run_loop_sdk
 from finchat_agents.storage.aiops import AiopsStore
 from finchat_agents.storage.writer import BackgroundWriter
-from finchat_agents.tools.sql_guard import GuardError, guard_sql
+from text2sql_kit.tools.sql_guard import GuardError, guard_sql
 
 from .conftest import add_tool
 from .test_agents import kb, make_orch  # noqa: F401 - kb is a fixture
-from finchat_engine_anthropic.tests.test_sdk_engine import _msg, _text, _use, make_llm
-from finchat_engine_anthropic.tests.test_sdk_engine import httpx as sdk_httpx
+from text2sql_kit.testing_anthropic import _msg, _text, _use, make_llm
+from text2sql_kit.testing_anthropic import httpx as sdk_httpx
 from .test_storage_api import ACCESS, FakeExecutor, app_for, fast_script
 
 FACTS = "lakehouse_mvpai.silver.adra_account_facts"
@@ -168,7 +168,7 @@ def _failing_llm(failures: list, responses: list, bodies: list):
 
 
 async def _sdk(llm, ctx):
-    from finchat_agents.llm.types import Message
+    from text2sql_kit.llm.types import Message
 
     return await run_loop_sdk(llm=llm, system="sys", messages=[Message.user("q")], tools=[add_tool], ctx=ctx,
                               agent="test", max_steps=15, retry_base_delay=0.001)

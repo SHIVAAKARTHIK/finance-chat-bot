@@ -14,7 +14,7 @@ import time
 from typing import Any, AsyncIterator, Awaitable, Callable
 
 from ..api.service import ChatService, Identity
-from ..tracing.events import TraceEvent
+from text2sql_kit.tracing.events import TraceEvent
 from .ui_contract import chunk_text, to_ui_body
 
 log = logging.getLogger(__name__)

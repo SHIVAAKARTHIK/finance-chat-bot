@@ -7,13 +7,13 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ..llm.types import ModelHandle
-from ..runtime.agent import Agent
-from ..runtime.tools import RunContext
-from ..tools.calculate import CALC_KEY
-from ..tools.run_sql import RESULTS_KEY, SqlResult
-from ..tracing.events import utcnow
-from .number_check import allowed_numbers, unsupported_numbers
+from text2sql_kit.llm.types import ModelHandle
+from text2sql_kit.runtime.agent import Agent
+from text2sql_kit.runtime.tools import RunContext
+from text2sql_kit.tools.calculate import CALC_KEY
+from text2sql_kit.tools.run_sql import RESULTS_KEY, SqlResult
+from text2sql_kit.tracing.events import utcnow
+from text2sql_kit.number_check import allowed_numbers, unsupported_numbers
 from .specialists import KNOWLEDGE_KEY, load_prompt
 from .supervisor import SupervisorDraft
 from .tidy import split_leaked

@@ -11,7 +11,7 @@ finchat_agents/traces
 finchat_agents/outputs
 finchat_agents/eval_reports
 finchat_agents/tests
-finchat_engine_*/tests
+text2sql_kit/tests
 finchat_agents/eval
 finchat_agents/reference
 finchat_agents/docs

@@ -6,8 +6,8 @@ from decimal import Decimal
 import pytest
 
 from finchat_agents.eval.compare import Case, load_cases, result_numbers, run_once, run_reference, summarize, write_reports
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
 
 from .fakes import FakeMcpServer, data_responder, make_deps
 from .test_agents import ALL, COUNT_SQL, make_orch, route, writer

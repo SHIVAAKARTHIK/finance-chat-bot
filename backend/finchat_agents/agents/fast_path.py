@@ -10,22 +10,21 @@ import json
 import re
 from pydantic import BaseModel, Field
 
-from ..access.rbac import UserAccess
-from ..llm.types import LLMError, LLMResult, Message, ModelHandle, ToolResultBlock, ToolSpec
-from ..runtime.llm_call import traced_complete
-from ..runtime.tools import GuardrailRefusal, RunContext, ToolError
-from ..tools.deps import DataDeps
-from ..tools.resolve import resolve_entity, resolve_period
-from ..tracing.databricks import called_by
+from text2sql_kit.access.rbac import UserAccess
+from text2sql_kit.llm.types import LLMError, LLMResult, Message, ModelHandle, ToolResultBlock, ToolSpec
+from text2sql_kit.runtime.llm_call import traced_complete
+from text2sql_kit.runtime.tools import GuardrailRefusal, RunContext, ToolError
+from text2sql_kit.tools.deps import DataDeps
+from text2sql_kit.tools.resolve import resolve_entity, resolve_period
+from text2sql_kit.tracing.databricks import called_by
 from ..guardrails.audit import log_decision
-from ..runtime.tools import PII_REFUSED_KEY, PersonalDataRefusal
-from ..tools.run_sql import FAILED_KEY, SqlResult, audit_query, execute_guarded, register_result
-from ..tracing.events import utcnow
-from ..tracing.tracer import preview
+from text2sql_kit.runtime.tools import PII_REFUSED_KEY, PersonalDataRefusal
+from text2sql_kit.tools.run_sql import FAILED_KEY, SqlResult, audit_query, execute_guarded, register_result
+from text2sql_kit.tracing.events import utcnow
+from text2sql_kit.tracing.tracer import preview
 from .specialists import concept_block, domain_notes_block, format_examples, load_prompt, with_rules
 
 AGENT = "fast_path"
-MAX_TABLES = 3
 ENTITY_MIN_SCORE = 0.7
 
 SUBMIT_SQL = ToolSpec(
@@ -181,11 +180,17 @@ async def run_fast_path(
 ) -> tuple[FastPathSuccess | None, FastPathAttempt]:
     access: UserAccess = ctx.user
     attempt = FastPathAttempt()
-    tables = deps.kb.candidate_tables(question, access.domains, k=MAX_TABLES)
+    tables = deps.kb.candidate_tables(question, access.domains, k=deps.kb.fast_tables)
     if not tables:
         attempt.reason = "no accessible table matches the question"
         return None, attempt
     attempt.tables = [deps.kb.tables[t].meta.fqn for t in tables]
+    if deps.settings.fast_path_needs_joins and (apart := deps.kb.unjoined_tables(question, tables, access.domains)):
+        # one query cannot rebuild the figure safely: the longer route can read the tables one by one
+        attempt.reason = ("no approved join connects " + deps.kb.tables[tables[0]].meta.fqn + " with "
+                          + ", ".join(deps.kb.tables[t].meta.fqn for t in apart))
+        await ctx.tracer.emit("tool_call", agent=AGENT, step=0, name="tables_do_not_fit", payload={"input": question, "output": attempt.reason})
+        return None, attempt
     hints = await _hints(deps, access, question, tables[0]) + list(extra_hints or [])
     system = with_rules(load_prompt("fast_sql"), deps.kb)
     messages = [Message.user(f"Question: {question}\n\n{_context(deps, access, question, tables, hints)}")]

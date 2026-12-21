@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from openpyxl import Workbook
 
-from finchat_agents.knowledge.generator import generate
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.knowledge.page import parse_columns, parse_page
+from text2sql_kit.knowledge.generator import generate
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.page import parse_columns, parse_page
 
 FILL_HEADER = ["schema", "table", "layer", "domain (ar/ap/gl/fa/cash/recon/subledger)", "purpose",
                "grain (one row = ?)", "primary_key", "entity_column", "period_columns", "pii_columns",

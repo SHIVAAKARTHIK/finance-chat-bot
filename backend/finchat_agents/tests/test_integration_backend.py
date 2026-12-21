@@ -14,9 +14,9 @@ from finchat_agents.api.service import ChatService
 from finchat_agents.integration import UiChatRequest, chunk_text, create_backend_router, install_backend, to_ui_body
 from finchat_agents.integration.backend import history_body, question_text
 from finchat_agents.integration.stream import stage_of
-from finchat_agents.llm import fake
+from text2sql_kit.llm import fake
 from finchat_agents.storage.aiops import AiopsStore
-from finchat_agents.tracing.events import TraceEvent
+from text2sql_kit.tracing.events import TraceEvent
 
 from .test_storage_api import ACCESS, FakeExecutor, fast_script, kb, make_service  # noqa: F401 (kb fixture)
 from .test_agents import make_orch

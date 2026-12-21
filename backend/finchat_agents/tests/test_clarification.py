@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from finchat_agents.access.rbac import Role, UserAccess
+from text2sql_kit.access.rbac import Role, UserAccess
 from finchat_agents.agents.clarify import _area_tables, company_clarification
 from finchat_agents.agents.fast_path import SUBMIT_SQL
 from finchat_agents.agents.specialists import load_prompt
 from finchat_agents.agents.supervisor import ROUTE_SPEC
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
 
 from .fakes import FakeMcpServer, L, S, data_responder, make_deps
 from .test_agents import make_orch, writer

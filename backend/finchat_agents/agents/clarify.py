@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import logging
 
-from ..access.rbac import UserAccess
+from text2sql_kit.access.rbac import UserAccess
 from ..pack import get_pack
 from ..memory.user_memory import asks_all_entities, unnamed_entities
-from ..tools.catalog import column_values, visible_table
-from ..tools.deps import DataDeps
-from ..tools.resolve import _entity_columns, _entity_table
-from ..tracing.databricks import called_by
+from text2sql_kit.tools.catalog import column_values, visible_table
+from text2sql_kit.tools.deps import DataDeps
+from text2sql_kit.tools.resolve import _entity_columns, _entity_table
+from text2sql_kit.tracing.databricks import called_by
 
 log = logging.getLogger(__name__)
 

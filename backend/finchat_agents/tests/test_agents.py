@@ -7,17 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from finchat_agents.access import Role, UserAccess
-from finchat_agents.agents.number_check import allowed_numbers, extract_numbers, unsupported_numbers
+from text2sql_kit.access import Role, UserAccess
+from text2sql_kit.number_check import allowed_numbers, extract_numbers, unsupported_numbers
 from finchat_agents.agents.orchestrator import ConversationContext, Orchestrator, Turn
 from finchat_agents.config import PACKAGE_DIR
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.llm.types import ModelHandle
-from finchat_agents.tools.run_sql import SqlResult
-from finchat_agents.runtime.tools import Budget, RunContext
-from finchat_agents.tracing import MemorySink, Tracer
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.llm.types import ModelHandle
+from text2sql_kit.tools.run_sql import SqlResult
+from text2sql_kit.runtime.tools import Budget, RunContext
+from text2sql_kit.tracing import MemorySink, Tracer
 
 from .fakes import L, S, FakeMcpServer, data_responder, make_deps
 
@@ -128,8 +128,8 @@ async def test_complex_react_reuses_first_call_and_delegates(kb):
 
 
 async def test_sql_agent_repairs_after_error(kb):
-    from finchat_agents.runtime.tools import Budget, RunContext
-    from finchat_agents.tracing import Tracer
+    from text2sql_kit.runtime.tools import Budget, RunContext
+    from text2sql_kit.tracing import Tracer
 
     orch, sql_p, *_ = make_orch(kb, [
         fake.tool_call("run_sql", {"sql": f"SELECT error_me FROM {FACTS}"}),
@@ -215,7 +215,7 @@ async def test_tables_only_for_more_than_three_rows(kb):
 
 
 async def test_model_failure_gives_failed_envelope(kb):
-    from finchat_agents.llm.types import LLMError
+    from text2sql_kit.llm.types import LLMError
 
     orch, *_ = make_orch(kb, [LLMError("bad request", retryable=False)], [])
     env = await orch.answer("anything", ALL)
@@ -258,8 +258,8 @@ async def test_hi_gets_a_fixed_reply_with_no_model_call_and_no_data(kb):
 
 async def test_a_query_that_databricks_rejects_is_kept_as_not_run(kb):
     from finchat_agents.agents.fast_path import _run
-    from finchat_agents.runtime.tools import ToolError
-    from finchat_agents.tools.run_sql import FAILED_KEY
+    from text2sql_kit.runtime.tools import ToolError
+    from text2sql_kit.tools.run_sql import FAILED_KEY
 
     deps, server = make_deps(FakeMcpServer(data_responder), kb=kb)
     ctx = RunContext(tracer=Tracer([MemorySink()], message_id="m"), budget=Budget.from_settings(deps.settings), user=ALL)

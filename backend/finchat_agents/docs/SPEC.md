@@ -60,7 +60,7 @@ result (answer text, rows sample, SQL, notes). Only the supervisor talks to the 
 
 ### Two modes in one runtime (no LangGraph)
 
-Orchestration is plain Python: our ReAct loop (`finchat_engine_python/loop.py`; each engine is its own package next to `finchat_agents`, found by `runtime/engine.py`), `asyncio` for parallel calls and
+Orchestration is plain Python: our ReAct loop (`text2sql_kit/engines/python_loop.py`; the reusable parts are in `text2sql_kit`, which knows nothing of this chatbot), `asyncio` for parallel calls and
 timeouts, and pydantic models for state. A "node" is a function, an "edge" is an `if`, state is a pydantic object.
 
 1. **Classify** inside the supervisor's first step (no separate router LLM call): `general`, `simple_data`
@@ -91,7 +91,7 @@ Record per answer which mode ran (`fast` / `react` / `fast->react`) in the trace
 
 ## 5. Knowledge layer
 
-Lives in `backend/finchat_pack_insurance/knowledge_base/` (the industry pack chosen by INDUSTRY; wording is in its `pack.yaml`; the code that reads it is `finchat_agents/knowledge/`) as reviewed Markdown + YAML, generated then edited by people:
+Lives in `backend/finchat_pack_insurance/knowledge_base/` (the industry pack chosen by INDUSTRY; wording is in its `pack.yaml`; the code that reads it is `text2sql_kit/knowledge/`) as reviewed Markdown + YAML, generated then edited by people:
 
 - `tables/<schema>.<table>.md`: purpose, layer, domain, grain, keys, columns (type, meaning, synonyms,
   real values, pii flag), joins, known issues, 2-3 verified examples. Format: `reference/semantic_pages/`.

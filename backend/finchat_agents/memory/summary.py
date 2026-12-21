@@ -8,8 +8,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ..llm.types import Message, ModelHandle
-from ..runtime.retry import call_with_retry
+from text2sql_kit.llm.types import Message, ModelHandle
+from text2sql_kit.runtime.retry import call_with_retry
 
 ANSWER_CHARS = 1500
 SUMMARY_MAX_TOKENS = 1000

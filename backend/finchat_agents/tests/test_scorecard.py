@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from finchat_agents.eval.scorecard import BANK_DIR, BANKS, CaseResult, run_case, summarize, to_markdown
-from finchat_agents.eval.scoring import EvalCase, Score, load_cases, score
+from text2sql_kit.evaluation.scoring import EvalCase, Score, load_cases, score
 
 
 def case(expect, q="What is the balance of account 141111 for 100-Northwind in Feb 25?"):

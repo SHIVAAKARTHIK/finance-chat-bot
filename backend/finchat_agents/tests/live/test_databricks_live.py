@@ -9,12 +9,12 @@ from decimal import Decimal
 
 import pytest
 
-from finchat_agents.access import Role, UserAccess
+from text2sql_kit.access import Role, UserAccess
 from finchat_agents.config import Settings
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.tools import DataDeps, TTLCache, build_mcp_client, warm_up
-from finchat_agents.tools.catalog import column_values
-from finchat_agents.tools.run_sql import execute_guarded
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.tools import DataDeps, TTLCache, build_mcp_client, warm_up
+from text2sql_kit.tools.catalog import column_values
+from text2sql_kit.tools.run_sql import execute_guarded
 
 pytestmark = [pytest.mark.live, pytest.mark.skipif(os.getenv("RUN_LIVE") != "1", reason="live test: set RUN_LIVE=1")]
 

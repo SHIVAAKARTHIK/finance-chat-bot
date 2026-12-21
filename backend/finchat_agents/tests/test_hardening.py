@@ -13,11 +13,11 @@ from finchat_agents.agents.specialists import load_prompt
 from finchat_agents.api.router import create_router
 from finchat_agents.api.service import Identity
 from finchat_agents.config import PACKAGE_DIR, Settings
-from finchat_agents.knowledge.generator import EMAIL, looks_pii, scrub_personal
-from finchat_agents.knowledge.loader import KNOWLEDGE_DIR
-from finchat_agents.knowledge.page import parse_columns, parse_page, parse_values
+from text2sql_kit.knowledge.generator import EMAIL, looks_pii, scrub_personal
+from text2sql_kit.knowledge.loader import KNOWLEDGE_DIR
+from text2sql_kit.knowledge.page import parse_columns, parse_page, parse_values
 from finchat_agents.tools.actions import write_workbook
-from finchat_agents.tools.run_sql import SqlResult
+from text2sql_kit.tools.run_sql import SqlResult
 
 from .test_summary import ACCESS
 

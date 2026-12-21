@@ -18,10 +18,10 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, Field
 
-from ..config import PACKAGE_DIR
+from ..config import BASE_DIR
 
 WORKFLOWS_FILE = Path(__file__).resolve().parent / "workflows.yaml"
-REPORT_DIR = PACKAGE_DIR / "eval_reports"
+REPORT_DIR = BASE_DIR / "eval_reports"
 STEP_LINE = re.compile(r"^\s*(\d+)\. .*\((done|done, with a caveat|not done)\)", re.M)
 
 

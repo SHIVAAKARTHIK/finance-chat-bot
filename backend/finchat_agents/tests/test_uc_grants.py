@@ -4,9 +4,9 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from finchat_agents.access.rbac import AccessConfig
+from text2sql_kit.access.rbac import AccessConfig
 from finchat_agents.deploy import uc_grants
-from finchat_agents.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.loader import Knowledge
 
 ACCESS = {
     "domains": {"aa": "Area A", "bb": "Area B"},

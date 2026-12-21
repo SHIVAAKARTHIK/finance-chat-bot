@@ -9,17 +9,17 @@ import pytest
 
 from finchat_agents.agents.orchestrator import Orchestrator
 from finchat_agents.config import Settings
-from finchat_agents.llm.factory import response_model
+from text2sql_kit.llm.factory import response_model
 from finchat_agents.agents.specialists import SQL_SCHEMA, build_sql_agent, likely_tables
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.llm.gpt_oss_bedrock import GptOssBedrockProvider
-from finchat_agents.llm.types import LLMError, Message, ModelHandle
-from finchat_agents.runtime.llm_call import traced_complete
-from finchat_engine_python.loop import run_loop
-from finchat_agents.runtime.tools import RunContext
-from finchat_agents.tools import build_data_tools
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.llm.gpt_oss_bedrock import GptOssBedrockProvider
+from text2sql_kit.llm.types import LLMError, Message, ModelHandle
+from text2sql_kit.runtime.llm_call import traced_complete
+from text2sql_kit.engines.python_loop import run_loop
+from text2sql_kit.runtime.tools import RunContext
+from text2sql_kit.tools import build_data_tools
 
 from .conftest import add_tool, handle
 from .fakes import make_deps
@@ -123,7 +123,7 @@ async def test_the_last_step_asks_for_the_report(make_ctx):
     script = [fake.tool_call("add", {"a": 1, "b": 2}), fake.tool_call("add", {"a": 2, "b": 2}),
               fake.tool_call("submit_result", {"answer": "found"})]
     provider = FakeProvider(script)
-    from finchat_agents.llm.types import ToolSpec
+    from text2sql_kit.llm.types import ToolSpec
 
     result = await run_loop(llm=handle(provider), system="s", messages=[Message.user("q")], tools=[add_tool],
                             ctx=make_ctx(), agent="catalog_agent", max_steps=3,

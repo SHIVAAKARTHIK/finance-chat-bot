@@ -3,9 +3,9 @@ from __future__ import annotations
 import pytest
 
 from finchat_agents.config import Settings
-from finchat_agents.llm.types import LLMError
-from finchat_agents.runtime.retry import call_with_retry
-from finchat_agents.runtime.tools import Budget
+from text2sql_kit.llm.types import LLMError
+from text2sql_kit.runtime.retry import call_with_retry
+from text2sql_kit.runtime.tools import Budget
 
 
 def test_settings_from_env(monkeypatch):

@@ -17,7 +17,7 @@ def envdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for k in KEYS:
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(cfg, "ENVIRONMENTS_DIR", tmp_path)
-    monkeypatch.setattr(cfg, "BACKEND_DIR", tmp_path)  # no .env here
+    monkeypatch.setattr(cfg, "ENV_FILE", tmp_path / ".env")  # no .env here
     return tmp_path
 
 

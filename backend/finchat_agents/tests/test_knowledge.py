@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 from sqlglot import exp, parse_one
 
-from finchat_agents.knowledge.loader import KNOWLEDGE_DIR, Knowledge, KnowledgeError, parse_glossary
-from finchat_agents.knowledge.page import is_sample_amount_or_date, parse_values, without_sample_data
+from text2sql_kit.knowledge.loader import KNOWLEDGE_DIR, Knowledge, KnowledgeError, parse_glossary
+from text2sql_kit.knowledge.page import is_sample_amount_or_date, parse_values, without_sample_data
 
 
 @pytest.fixture(scope="module")
@@ -346,7 +346,7 @@ def test_superseded_copies_point_to_adra_and_are_not_searchable(kb):
 def test_content_is_kept_apart_from_the_code():
     from finchat_agents.config import PACKAGE_DIR
 
-    assert PACKAGE_DIR not in KNOWLEDGE_DIR.parents and any((KNOWLEDGE_DIR / "tables").glob("*.md"))
+    assert PACKAGE_DIR / "knowledge" not in (KNOWLEDGE_DIR, *KNOWLEDGE_DIR.parents) and any((KNOWLEDGE_DIR / "tables").glob("*.md"))
     left = [p.name for p in (PACKAGE_DIR / "knowledge").iterdir() if p.suffix in (".md", ".yaml") or p.name == "tables"]
     assert left == []  # one copy only
 

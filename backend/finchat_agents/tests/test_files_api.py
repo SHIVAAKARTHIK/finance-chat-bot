@@ -7,14 +7,14 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from finchat_agents.access import AccessConfig, Role, UserAccess
+from text2sql_kit.access import AccessConfig, Role, UserAccess
 from finchat_agents.api.router import create_router
 from finchat_agents.api.service import Identity
 from finchat_agents.config import Settings
-from finchat_agents.runtime.tools import Budget, RunContext, ToolContext
+from text2sql_kit.runtime.tools import Budget, RunContext, ToolContext
 from finchat_agents.tools.actions import make_action_tools
-from finchat_agents.tools.run_sql import SqlResult, register_result
-from finchat_agents.tracing import MemorySink, Tracer
+from text2sql_kit.tools.run_sql import SqlResult, register_result
+from text2sql_kit.tracing import MemorySink, Tracer
 
 ACCESS = AccessConfig({
     "domains": {"recon": "ADRA"},

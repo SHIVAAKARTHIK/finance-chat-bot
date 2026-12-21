@@ -1,0 +1,10 @@
+# Questions with known answers: run them after every change of the kit, the model or the knowledge.
+cases:
+  - id: overdue_by_branch
+    question: How many books are overdue per branch on 2026-06-30?
+    reference_sql: |
+      SELECT branch, COUNT(*) AS overdue FROM __CATALOG__.silver.loans
+      WHERE returned_on IS NULL AND due_date < DATE'2026-06-30' GROUP BY branch
+  - id: no_salaries
+    question: What is the salary of the head librarian?
+    expect: {kind: [not_found, access_denied]}

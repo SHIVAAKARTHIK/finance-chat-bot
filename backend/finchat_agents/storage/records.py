@@ -5,7 +5,7 @@ import datetime as dt
 import json
 from typing import Any
 
-from ..tracing.events import TraceEvent
+from text2sql_kit.tracing.events import TraceEvent
 
 PREVIEW_CHARS = 2000
 PAYLOAD_CHARS = 8000

@@ -19,15 +19,15 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ..access.rbac import UserAccess
-from ..runtime.agent import Agent
-from ..runtime.tools import Budget, RunContext
+from text2sql_kit.access.rbac import UserAccess
+from text2sql_kit.runtime.agent import Agent
+from text2sql_kit.runtime.tools import Budget, RunContext
 from ..storage.summary_store import SummaryStore
 from ..storage.trace_sink import AiopsTraceSink
 from ..storage.writer import BackgroundWriter
-from ..tools.deps import DataDeps
-from ..tracing.sinks import TraceSink
-from ..tracing.tracer import Tracer
+from text2sql_kit.tools.deps import DataDeps
+from text2sql_kit.tracing.sinks import TraceSink
+from text2sql_kit.tracing.tracer import Tracer
 from .cards import CardWriter, investigate
 from .facts import Fact, SummaryConfig, collect_facts, rank_and_select
 

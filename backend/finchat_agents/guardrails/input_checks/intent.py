@@ -6,9 +6,9 @@ import asyncio
 
 from pydantic import BaseModel
 
-from ...llm.types import LLMError, Message, ModelHandle, ToolSpec
-from ...runtime.llm_call import traced_complete
-from ...runtime.tools import RunContext
+from text2sql_kit.llm.types import LLMError, Message, ModelHandle, ToolSpec
+from text2sql_kit.runtime.llm_call import traced_complete
+from text2sql_kit.runtime.tools import RunContext
 from ..audit import log_decision
 from ..bedrock import ContentFilterError
 from ..loader import Guardrails

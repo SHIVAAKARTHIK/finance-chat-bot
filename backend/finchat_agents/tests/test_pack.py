@@ -15,13 +15,25 @@ from pydantic import ValidationError
 from finchat_agents.config import PACKAGE_DIR, Settings
 from finchat_agents.pack import CONTRACT, PackError, get_pack, load_pack
 
-PACK = PACKAGE_DIR.parent / "finchat_pack_insurance"
+PACK = Settings(_env_file=None, industry="insurance").pack_path  # next to the code, or industries/insurance on its branch
 
 
 def test_the_default_pack_is_insurance_and_complete():
     s = Settings(_env_file=None)
     assert s.pack_path == PACK and get_pack().name == "insurance"
     assert s.knowledge_path == PACK / "knowledge_base" and s.rbac_path.is_file() and s.summary_metrics_path.is_file()
+
+
+def test_the_content_of_an_industry_branch_is_found_in_the_package(tmp_path, monkeypatch):
+    from finchat_agents import config
+
+    monkeypatch.setattr(config, "PACKAGE_DIR", tmp_path / "finchat_agents")
+    s = Settings(_env_file=None, industry="health")
+    assert s.pack_path == tmp_path / "finchat_pack_health"
+    inside = tmp_path / "finchat_agents" / "industries" / "health"
+    inside.mkdir(parents=True)
+    (inside / "pack.yaml").write_text("x", encoding="utf-8")
+    assert s.pack_path == inside and s.rbac_path == inside / "rbac.yaml"
 
 
 def test_every_word_in_the_prompts_exists_and_is_filled():
@@ -100,9 +112,9 @@ from finchat_agents.agents.specialists import load_prompt
 from finchat_agents.agents.supervisor import ROUTE_SPEC
 from finchat_agents.agents.tidy import business_words
 from finchat_agents.config import get_settings
-from finchat_agents.access.rbac import AccessConfig
+from text2sql_kit.access.rbac import AccessConfig
 from finchat_agents.guardrails.replies import out_of_scope_reply
-from finchat_agents.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.loader import Knowledge
 import finchat_agents.agents.orchestrator, finchat_agents.api.app
 from finchat_agents.memory.user_memory import asks_all_entities
 from finchat_agents.storage import aiops
@@ -156,7 +168,7 @@ def test_layers_and_entity_are_checked(tmp_path):
 
 
 def test_a_page_in_an_unknown_layer_is_an_error():
-    from finchat_agents.knowledge.loader import Knowledge
+    from text2sql_kit.knowledge.loader import Knowledge
 
     kb = Knowledge.load()
     page = kb.tables["silver.adra_account_facts"]
@@ -183,7 +195,7 @@ def test_the_app_tables_never_go_into_a_data_layer():
 async def test_a_pack_can_switch_the_question_off(monkeypatch):
     """entity.ask: false -> a question that names no company is answered for all of them."""
     from finchat_agents.agents import orchestrator
-    from finchat_agents.knowledge.loader import Knowledge
+    from text2sql_kit.knowledge.loader import Knowledge
 
     from .test_clarification import QUESTION, answering, ask
 

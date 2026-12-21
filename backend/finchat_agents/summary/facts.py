@@ -16,11 +16,11 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, Field
 
-from ..access.rbac import UserAccess
+from text2sql_kit.access.rbac import UserAccess
 from ..config import with_catalog
-from ..runtime.tools import ToolError
-from ..tools.deps import DataDeps
-from ..tools.run_sql import execute_guarded
+from text2sql_kit.runtime.tools import ToolError
+from text2sql_kit.tools.deps import DataDeps
+from text2sql_kit.tools.run_sql import execute_guarded
 
 
 class Thresholds(BaseModel):

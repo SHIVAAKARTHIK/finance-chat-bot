@@ -17,21 +17,41 @@ import os
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Literal
 
 from dotenv import dotenv_values
-from pydantic import SecretStr, ValidationInfo, field_validator, model_validator
+from pydantic import ValidationInfo, field_validator, model_validator
+from text2sql_kit.config import CATALOG_TOKEN, ENGINE_MODULES, AwsCredentials, KitSettings, engine_module, with_catalog  # noqa: F401
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, YamlConfigSettingsSource
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = PACKAGE_DIR.parent
-ENVIRONMENTS_DIR = PACKAGE_DIR / "config" / "environments"
+
+
+def is_installed(package: Path = PACKAGE_DIR) -> bool:
+    """True when this package was installed with pip, False when it runs from its folder in the repository."""
+    return bool({"site-packages", "dist-packages"} & set(package.parts))
+
+
+def app_folder(package: Path = PACKAGE_DIR) -> Path | None:
+    """The folder of the running app, for everything that is not code: .env, config/environments, guardrails, traces, outputs.
+    FINCHAT_HOME, else the working folder when this package is installed: Python's library folder can be read-only and is replaced by
+    every update. None = run from the repository, where these files are next to the code."""
+    if os.environ.get("FINCHAT_HOME"):
+        return Path(os.environ["FINCHAT_HOME"]).resolve()
+    return Path.cwd() if is_installed(package) else None
+
+
+APP_DIR = app_folder()
+BASE_DIR = APP_DIR or PACKAGE_DIR  # relative paths in settings start here
+ENV_FILE = (APP_DIR or BACKEND_DIR) / ".env"
+ENVIRONMENTS_DIR = BASE_DIR / "config" / "environments"
 APP_ENVIRONMENTS = ("dev", "qa", "demo", "prod")
 
 
 def current_app_env() -> str:
     """APP_ENV from the real environment, else backend/.env, else "dev". Anything outside the four names is an error."""
-    value = os.environ.get("APP_ENV") or dotenv_values(BACKEND_DIR / ".env").get("APP_ENV") or "dev"
+    value = os.environ.get("APP_ENV") or dotenv_values(ENV_FILE).get("APP_ENV") or "dev"
     value = value.strip().lower()
     if value not in APP_ENVIRONMENTS:
         raise ValueError(f"APP_ENV must be one of {', '.join(APP_ENVIRONMENTS)}, got {value!r}")
@@ -44,28 +64,11 @@ def environment_files(app_env: str, directory: Path | None = None) -> list[Path]
     return [f for f in (directory / "base.yaml", directory / f"{app_env}.yaml") if f.is_file()]
 
 
-# REACT_ENGINE value -> the package that holds the engine. Any other value `x` means a package named finchat_engine_x, so a
-# new engine needs no change here.
-ENGINE_MODULES = {"own": "finchat_engine_python", "anthropic_sdk": "finchat_engine_anthropic",
-                  "claude_agent_sdk": "finchat_engine_claude_agent"}
+class Settings(KitSettings):
+    """The kit's settings (models, engines, Databricks, limits: text2sql_kit/config.py) plus the chatbot's own."""
 
-
-def engine_module(name: str) -> str:
-    return ENGINE_MODULES.get(name) or f"finchat_engine_{name}"
-
-
-class AwsCredentials(NamedTuple):
-    access_key_id: str
-    secret_access_key: str
-    session_token: str | None = None
-
-    def __repr__(self) -> str:  # never print keys
-        return "AwsCredentials(<redacted>)"
-
-
-class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=BACKEND_DIR / ".env",
+        env_file=ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
         hide_input_in_errors=True,  # a start-up error must never echo secret values into logs
@@ -77,34 +80,14 @@ class Settings(BaseSettings):
     # the settings it needs missing (see check_prod_ready).
     app_env: Literal["dev", "qa", "demo", "prod"] = "dev"
 
-    # AWS Bedrock
-    aws_region: str | None = None
-    # Named AWS profile (e.g. an SSO profile). The SDKs do not read backend/.env, so it is passed explicitly.
-    aws_profile: str | None = None
-    # Optional explicit keys (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN). When set they are passed to the
-    # SDKs directly, so keys that only exist in backend/.env work without being exported; they win over AWS_PROFILE.
-    aws_access_key_id: SecretStr | None = None
-    aws_secret_access_key: SecretStr | None = None
-    aws_session_token: SecretStr | None = None
-    # Which Claude endpoint to use: "bedrock" (default) or "anthropic_api" (Anthropic API key from ANTHROPIC_API_KEY).
-    # gpt-oss always stays on Bedrock.
-    claude_provider: Literal["bedrock", "anthropic_api"] = "bedrock"
-    anthropic_api_key: SecretStr | None = None
-    anthropic_model_sql: str = "claude-sonnet-5"
-    # Who runs the ReAct loop of the Claude agents: our own loop (default), the Anthropic SDK tool runner, or the Claude
-    # Agent SDK (optional install: finchat_engine_claude_agent/requirements.txt). Each engine is a package of its own next
-    # to this one (runtime/engine.py finds it). The SDK engines need a Claude
-    # provider (bedrock or anthropic_api); other models always use our loop, and so does the Claude Agent SDK engine when
-    # its package is not installed.
-    react_engine: str = "own"
-    # Send the temperature to Claude (0 for routing and SQL, so the same question gets the same query). Turn off only for a
-    # model that refuses the setting.
-    claude_send_temperature: bool = True
-    bedrock_model_sql: str = "us.anthropic.claude-sonnet-5"
-    bedrock_model_response: str = "openai.gpt-oss-120b-1:0"
-    # How gpt-oss is called: boto3 Converse (default) or the openai SDK on Bedrock's OpenAI-compatible endpoint.
-    gpt_oss_transport: Literal["converse", "openai"] = "converse"
-    llm_timeout_seconds: float = 120.0
+    # With gold switched off: a simple question whose silver tables have no approved join between them skips the fast path and
+    # goes to the longer route at once.
+    fast_path_needs_joins: bool = True
+    # Complex questions go to one agent that has the data tools itself, instead of the supervisor and its agents
+    # (agents/deep_analysis.py). Works with every REACT_ENGINE. Simple questions keep the fast path. Off until a comparison
+    # shows it answers better.
+    deep_analysis: bool = False
+    deep_analysis_max_steps: int = 25  # its model calls per question; the time and SQL limits are the same as before
     # Who writes the final answer and answers general questions: the Claude model (BEDROCK_MODEL_SQL, default) or gpt-oss
     # (BEDROCK_MODEL_RESPONSE). Summaries and titles stay on gpt-oss either way.
     answer_model: Literal["claude", "gpt-oss"] = "claude"
@@ -114,63 +97,27 @@ class Settings(BaseSettings):
     # A finished answer is given again for the same question (any wording) for this many seconds, so repeats never differ.
     # 0 turns it off. Data that changes during the day needs a short time.
     answer_cache_seconds: float = 3600.0
-    # What the chat UI shows under a data answer (new replies and history). Both are still saved for the audit.
-    # true (default): gold tables are used, gold first. false: every query is written on silver tables only; gold tables
-    # are never searched, described or queried.
-    gold_required: bool = True
     show_source: bool = True  # the "Source" line: the business area the data came from
     show_how_calculated: bool = True  # the "How this was calculated" text
     # The industry pack this instance uses: the folder (or installed package) finchat_pack_<industry>, see pack.py. It holds
     # the wording, the knowledge base, the access file and the summary metrics. PACK_DIR points to a folder anywhere else.
     industry: str = "insurance"
     pack_dir: str = ""
-    # Knowledge content. Empty = knowledge_base/ of the pack. A relative path starts from the finchat_agents folder.
-    knowledge_dir: str = ""
-
-    # Use the pack's knowledge_base/examples.yaml (verified question -> SQL pairs) as few-shot examples for the SQL writers. Off by default:
-    # the examples hold one client's data values (accounts, entities, periods), which mislead on another client's data.
-    sql_examples_enabled: bool = False
-
-    # Databricks (service principal only)
-    databricks_server_hostname: str | None = None
-    databricks_http_path: str | None = None
     databricks_catalog: str = "lakehouse_ins_dev"
+    # A code for the client this instance serves, on evaluation results (never the client's name). Empty = none.
+    client_code: str = ""
     # Where the app keeps its own tables (finance_chat_*): APP_CATALOG (empty = DATABRICKS_CATALOG) and APP_SCHEMA. The only
     # place it ever writes to; a data layer of the pack is refused (storage/aiops.py). DATABRICKS_SCHEMA in a shared
     # backend/.env (the backend uses "silver") is deliberately ignored by v3.
     app_catalog: str = ""
     app_schema: str = "aiops"
-    databricks_auth: str = "azure_spn"
-    azure_tenant_id: str | None = None
-    azure_client_id: str | None = None
-    azure_client_secret: SecretStr | None = None
-    databricks_mcp_url: str | None = None
-    # How data is read: "mcp" (Databricks MCP bridge, default) or "sql_connector" (databricks-sql-connector with the same
-    # service principal; needs DATABRICKS_SERVER_HOSTNAME and DATABRICKS_HTTP_PATH).
-    data_access: Literal["mcp", "sql_connector"] = "mcp"
-    # Entra scope of the Azure Databricks resource (public application id, not a secret)
-    azure_databricks_scope: str = "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default"
-    sql_timeout_seconds: float = 60.0
     # Loading a conversation's history from aiops (Databricks): after this many seconds the question is answered without
     # history. A SQL warehouse that is starting up can take longer than a few seconds.
     context_timeout_seconds: float = 20.0
-    mcp_poll_interval_seconds: float = 1.0
-    column_values_cache_seconds: float = 21600.0  # 6 h; stored values and period lists change rarely
-
-    # Agent budgets
-    agent_max_steps: int = 15
     catalog_max_steps: int = 6  # model calls of the table search; on the last one it must report what it found
-    agent_max_seconds: float = 300.0
     # Part of agent_max_seconds kept back for writing the answer: the analysis stops this much earlier, so results that
     # were already read still reach the user. Never more than a quarter of agent_max_seconds.
     answer_reserve_seconds: float = 45.0
-    # Size of one model request, in estimated tokens (0 = no limit). Above the first, old lookup results and long error
-    # texts are removed from the conversation; a request still above the second is not sent.
-    request_trim_tokens: int = 70_000
-    request_max_tokens: int = 120_000
-    agent_max_sql_calls: int = 10
-    sql_row_limit: int = 1000
-    sql_rows_to_model: int = 50
     # Conversation memory (token based). One continuous chat per user: 0 = no question limit (a number > 0 brings back
     # the old behaviour: at that many questions a new conversation starts, seeded with the summary).
     conversation_question_limit: int = 0
@@ -195,9 +142,6 @@ class Settings(BaseSettings):
     bedrock_guardrail_id: str | None = None
     bedrock_guardrail_version: str | None = None
 
-    # Access file. Empty = rbac.yaml of the pack (relative paths resolve against the package directory)
-    rbac_file: str = ""
-
     # Tracing
     trace_dir: str = "traces"
 
@@ -214,13 +158,6 @@ class Settings(BaseSettings):
 
     # Tests
     run_live: bool = False
-
-    def aws_credentials(self) -> "AwsCredentials | None":
-        """Explicit keys if both are set, else None (the SDKs then use the profile, the role or exported env keys)."""
-        if self.aws_access_key_id and self.aws_secret_access_key:
-            token = self.aws_session_token.get_secret_value() if self.aws_session_token else None
-            return AwsCredentials(self.aws_access_key_id.get_secret_value(), self.aws_secret_access_key.get_secret_value(), token)
-        return None
 
     @classmethod
     def settings_customise_sources(
@@ -250,14 +187,6 @@ class Settings(BaseSettings):
             raise ValueError("INDUSTRY must be a plain name such as insurance or health")
         return value
 
-    @field_validator("react_engine")
-    @classmethod
-    def check_react_engine(cls, value: str) -> str:
-        """A misspelt engine stops the app at start-up."""
-        if value in ENGINE_MODULES or (value.isidentifier() and importlib.util.find_spec(engine_module(value))):
-            return value
-        raise ValueError(f"REACT_ENGINE must be one of {', '.join(ENGINE_MODULES)}, or an installed finchat_engine_<name>")
-
     @model_validator(mode="after")
     def check_prod_ready(self) -> "Settings":
         """In prod a missing setting stops the app at start-up instead of failing on the first question."""
@@ -279,13 +208,17 @@ class Settings(BaseSettings):
 
     def resolve_path(self, value: str) -> Path:
         path = Path(value)
-        return path if path.is_absolute() else PACKAGE_DIR / path
+        return path if path.is_absolute() else BASE_DIR / path
 
     @property
     def pack_path(self) -> Path:
-        """Folder of the industry pack: PACK_DIR, else finchat_pack_<industry> next to this package, else installed."""
+        """Folder of the industry's content: PACK_DIR, else industries/<industry> in this package (an industry branch), else
+        finchat_pack_<industry> next to this package, else installed."""
         if self.pack_dir:
             return self.resolve_path(self.pack_dir).resolve()
+        inside = PACKAGE_DIR / "industries" / self.industry
+        if (inside / "pack.yaml").is_file():
+            return inside
         name = f"finchat_pack_{self.industry}"
         beside = PACKAGE_DIR.parent / name
         if not beside.is_dir():
@@ -313,15 +246,3 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
-
-
-# One catalog for the whole chat: DATABRICKS_CATALOG in backend/.env. Different Databricks instances use different catalog
-# names; the table names are the same in every catalog. Knowledge pages, prompts and the summary queries are written with
-# CATALOG_TOKEN in place of the catalog name and it is filled in whenever they are loaded (with_catalog).
-CATALOG = get_settings().databricks_catalog
-CATALOG_TOKEN = "__CATALOG__"
-
-
-def with_catalog(text: str, catalog: str | None = None) -> str:
-    """Text written with CATALOG_TOKEN, with the configured catalog (or the one given) in its place."""
-    return text.replace(CATALOG_TOKEN, catalog or get_settings().databricks_catalog)

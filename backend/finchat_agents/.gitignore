@@ -4,10 +4,13 @@ __pycache__/
 .pytest_cache/
 eval_reports/traces/
 outputs/
-eval_reports/compare_*
+eval_reports/
 eval_cases/
 config/uc_groups.yaml
 
 # Real per-instance settings (company values); only the *.example.yaml files are committed
 config/environments/*.yaml
 !config/environments/*.example.yaml
+
+# Real evaluation questions can hold client data
+industries/*/questions.yaml

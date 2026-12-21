@@ -7,14 +7,14 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ..access.rbac import UserAccess
-from ..agents.number_check import allowed_numbers, unsupported_numbers
+from text2sql_kit.access.rbac import UserAccess
+from text2sql_kit.number_check import allowed_numbers, unsupported_numbers
 from ..agents.specialists import load_prompt
-from ..llm.types import ModelHandle
-from ..runtime.agent import Agent
-from ..runtime.tools import Budget, Counters, RunContext
-from ..tools.run_sql import RESULTS_KEY
-from ..tracing.tracer import Tracer
+from text2sql_kit.llm.types import ModelHandle
+from text2sql_kit.runtime.agent import Agent
+from text2sql_kit.runtime.tools import Budget, Counters, RunContext
+from text2sql_kit.tools.run_sql import RESULTS_KEY
+from text2sql_kit.tracing.tracer import Tracer
 from .facts import Fact
 
 INVESTIGATOR_SQL_BUDGET = 2

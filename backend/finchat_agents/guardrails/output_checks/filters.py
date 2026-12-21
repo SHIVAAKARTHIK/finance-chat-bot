@@ -7,7 +7,8 @@ from typing import Any, Iterable
 
 from ...config import get_settings
 from ...pack import get_pack
-from ..patterns import EMAIL, MODEL, PATH, PHONE, REMOVED, SECRET
+from text2sql_kit.content import clean_cell, clean_rows
+from text2sql_kit.patterns import EMAIL, MODEL, PATH, PHONE, REMOVED, SECRET
 
 INTERNAL_DATA = get_pack().wording.data
 WORD_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|_+")
@@ -28,7 +29,6 @@ def _words(identifier: str) -> str:
 def _any_of(names: list[str], flags: int = 0) -> re.Pattern[str] | None:
     ordered = sorted(names, key=len, reverse=True)
     return re.compile(r"\b(?:" + "|".join(re.escape(n) for n in ordered) + r")\b", flags) if ordered else None
-PHONE_COLUMN = re.compile(r"phone|mobile|telephone", re.I)
 
 
 class Scrubber:
@@ -66,25 +66,5 @@ class Scrubber:
                 removed.append("column_name")
         return value, removed
 
-    @staticmethod
-    def cell(value: Any, column: str = "") -> Any:
-        """One value returned by a query: contact details, credentials and storage paths are removed. Table and model
-        names stay (they can be real data, for example in pipeline logs)."""
-        if not isinstance(value, str) or not value:
-            return value
-        if PHONE_COLUMN.search(column or ""):
-            return REMOVED
-        for pattern in (SECRET, EMAIL, PHONE, PATH):
-            value = pattern.sub(REMOVED, value)
-        return value
-
-    def rows(self, columns: list[str], rows: list[list[Any]]) -> int:
-        """Clean query rows in place; returns how many values changed."""
-        changed = 0
-        for row in rows:
-            for i, value in enumerate(row):
-                clean = self.cell(value, columns[i] if i < len(columns) else "")
-                if clean != value:
-                    row[i] = clean
-                    changed += 1
-        return changed
+    cell = staticmethod(clean_cell)
+    rows = staticmethod(clean_rows)

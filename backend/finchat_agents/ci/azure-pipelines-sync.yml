@@ -1,0 +1,35 @@
+# Runs after every change of `main` and merges it into every industry/* branch. Not tried on Azure DevOps yet.
+#
+# Set up once (Azure DevOps):
+#   1. Pipelines > New pipeline > this file.
+#   2. Project settings > Repositories > finchat > Security > "<project> Build Service": Contribute = Allow, and for the industry/ branches
+#      "Bypass policies when pushing" = Allow. Ask an admin. Do not give it bypass on `main`: this pipeline never pushes there.
+#   3. Fill in the feed name below.
+# When a branch cannot be updated (conflict, forbidden change, failing tests) the run fails and names it: the others are updated anyway.
+trigger:
+  branches: {include: [main]}
+pr: none
+
+pool: {vmImage: ubuntu-latest}
+
+variables:
+  feed: YOUR_PROJECT/YOUR_FEED
+
+steps:
+  - checkout: self
+    fetchDepth: 0
+    path: finchat_agents
+    persistCredentials: true  # so the script can push
+
+  - task: UsePythonVersion@0
+    inputs: {versionSpec: "3.13"}
+
+  - task: PipAuthenticate@1
+    inputs: {artifactFeeds: $(feed)}
+
+  - bash: |
+      python -m pip install --quiet -r requirements.txt text2sql-kit setuptools
+      git config user.name "finchat sync"
+      git config user.email "finchat-sync@example.invalid"
+      python ci/sync_branches.py --push --test "python ci/run_tests.py"
+    displayName: Merge main into every industry branch

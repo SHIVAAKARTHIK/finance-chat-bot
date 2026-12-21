@@ -10,23 +10,23 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from finchat_agents.access import AccessConfig, Role, UserAccess
+from text2sql_kit.access import AccessConfig, Role, UserAccess
 from finchat_agents.agents.specialists import build_sql_agent
 from finchat_agents.api.router import create_router
 from finchat_agents.config import Settings
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.llm.types import LLMResult, ModelHandle, ToolCall
-from finchat_agents.runtime.tools import RunContext
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.llm.types import LLMResult, ModelHandle, ToolCall
+from text2sql_kit.runtime.tools import RunContext
 from finchat_agents.storage.aiops import AiopsStore
 from finchat_agents.storage.summary_store import SummaryStore, SummaryTablesMissing, build_supersede
 from finchat_agents.summary.cards import NO_CAUSE, CardWriter, investigate, plain_card
 from finchat_agents.summary.facts import Fact, collect_facts, load_config, rank_and_select, render, sql_literal
 from finchat_agents.summary.pipeline import cards_markdown, run_summary
-from finchat_agents.tools import build_data_tools
-from finchat_agents.tools.sql_guard import guard_sql
-from finchat_agents.tracing import MemorySink, Tracer
+from text2sql_kit.tools import build_data_tools
+from text2sql_kit.tools.sql_guard import guard_sql
+from text2sql_kit.tracing import MemorySink, Tracer
 
 from .fakes import DT, L, S, FakeMcpServer, data_responder, make_deps
 

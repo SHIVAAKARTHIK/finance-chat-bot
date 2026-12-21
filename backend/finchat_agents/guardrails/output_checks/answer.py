@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from ...runtime.tools import RunContext
+from text2sql_kit.runtime.tools import RunContext
 from ..audit import log_decision
 from ..bedrock import ContentFilterError
 from ..loader import Guardrails

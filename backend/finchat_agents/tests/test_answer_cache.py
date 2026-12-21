@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from finchat_agents.agents.answer_cache import AnswerCache, question_key
-from finchat_agents.llm import fake
+from text2sql_kit.llm import fake
 
 from .test_agents import ALL, COUNT_SQL, kb, make_orch, route, writer  # noqa: F401
 
@@ -56,7 +56,7 @@ async def test_the_same_question_gets_the_same_answer_without_new_work(kb):  # n
 
 
 async def test_a_different_access_scope_does_not_share_answers(kb):  # noqa: F811
-    from finchat_agents.access import Role, UserAccess
+    from text2sql_kit.access import Role, UserAccess
 
     other = UserAccess(user_id="o", role=Role(name="gl_only", domains=["gl"]))
     q1 = "How many account reconciliations are there?"

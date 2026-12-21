@@ -17,7 +17,8 @@ Read `docs/SPEC.md` and `docs/MCP_NOTES.md` before any task. SPEC.md is the sour
 - Import from the v2 code. Copy what you need into `finchat_agents/` and adapt it.
 
 ## Always
-- Work inside `backend/finchat_agents/` unless the task says otherwise.
+- Work inside `backend/finchat_agents/` and `backend/text2sql_kit/` unless the task says otherwise. The kit is used by other
+  projects: no import from the chatbot, no finance, client or industry wording in it.
 - Keep guardrails in code inside tools (see SPEC section 4), with tests.
 - Every number in an answer must come from a tool result.
 - Write unit tests with fake providers and a fake MCP server; live tests run only when `RUN_LIVE=1`.

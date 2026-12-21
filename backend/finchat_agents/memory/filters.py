@@ -11,8 +11,8 @@ from typing import Any
 import sqlglot
 from sqlglot import exp
 
-from ..knowledge.loader import Knowledge
-from ..knowledge.models import TablePage
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.models import TablePage
 from ..pack import get_pack
 
 

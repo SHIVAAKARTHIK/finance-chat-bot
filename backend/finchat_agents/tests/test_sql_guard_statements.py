@@ -6,8 +6,8 @@ import logging
 
 import pytest
 
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.tools.sql_guard import GuardError
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.tools.sql_guard import GuardError
 
 from .test_data_tools import FACTS, guard
 

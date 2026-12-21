@@ -36,3 +36,6 @@ backend/finchat_agents/guardrails/guardrail*.yaml
 
 # Business domain documentation (private): never commit (public repository)
 domain_local/
+
+# Real evaluation questions can hold client data: only questions.example.yaml is committed
+backend/finchat_pack_*/questions.yaml

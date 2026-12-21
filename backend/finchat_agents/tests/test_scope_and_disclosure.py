@@ -6,8 +6,8 @@ import pytest
 
 from finchat_agents.guardrails.input_checks import self_inquiry
 from finchat_agents.guardrails.replies import DEFAULT_OUT_OF_SCOPE, OUT_OF_SCOPE_MARKER
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
 
 from .test_agents import route, writer
 from .test_guardrails import ALL, CONFIDENTIAL, OUT_OF_SCOPE, build, fast_sql, make_folder, verdict
@@ -117,8 +117,8 @@ async def test_the_marker_never_reaches_the_user_from_a_mixed_answer(kb, folder)
 
 async def test_the_marker_is_caught_without_company_guardrails(kb):
     from finchat_agents.agents.orchestrator import Orchestrator
-    from finchat_agents.llm.fake import FakeProvider
-    from finchat_agents.llm.types import ModelHandle
+    from text2sql_kit.llm.fake import FakeProvider
+    from text2sql_kit.llm.types import ModelHandle
 
     from .fakes import make_deps
 

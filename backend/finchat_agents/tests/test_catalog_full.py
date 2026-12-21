@@ -7,10 +7,10 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from finchat_agents.knowledge.generator import CatalogTable, generate, read_catalog, repair_draft_cells
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.knowledge.page import parse_page
-from finchat_agents.knowledge.review import write_review
+from text2sql_kit.knowledge.generator import CatalogTable, generate, read_catalog, repair_draft_cells
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.knowledge.page import parse_page
+from text2sql_kit.knowledge.review import write_review
 
 FILL_HEADER = ["schema", "table", "layer", "domain (ar/ap/gl/fa/cash/recon/subledger", "purpose",
                "grain (one row = ?)", "primary_key", "entity_column", "period_columns", "pii_columns",
@@ -148,8 +148,8 @@ def test_review_files_and_proposed_joins(tmp_path):
 
 def test_values_roundtrip_with_spaces_and_line_breaks(tmp_path):
     """Column names with spaces and multi-line values must read back, so reruns change nothing."""
-    from finchat_agents.knowledge.generator import GenerateReport, update_page
-    from finchat_agents.knowledge.page import parse_values, render_values
+    from text2sql_kit.knowledge.generator import GenerateReport, update_page
+    from text2sql_kit.knowledge.page import parse_values, render_values
 
     assert parse_values(render_values({"Elimination ID": [("ELM-1", "6 rows")]})) == {"Elimination ID": [("ELM-1", "6 rows")]}
     t = CatalogTable("gold", "v", row_count=2, columns=[{"column": "Elimination ID", "type": "STRING"}, {"column": "TEXT", "type": "STRING"}],
@@ -165,8 +165,8 @@ def test_values_roundtrip_with_spaces_and_line_breaks(tmp_path):
 def test_compact_pages_are_smaller_and_keep_what_the_agents_use():
     import re
 
-    from finchat_agents.knowledge.loader import Knowledge
-    from finchat_agents.tools.catalog import compact_page
+    from text2sql_kit.knowledge.loader import Knowledge
+    from text2sql_kit.tools.catalog import compact_page
 
     kb = Knowledge.load()
     full = sum(len(p.body) for p in kb.tables.values())
@@ -187,10 +187,10 @@ def test_compact_pages_are_smaller_and_keep_what_the_agents_use():
 
 async def test_describe_table_is_compact_by_default_and_full_on_request():
     from .fakes import make_deps
-    from finchat_agents.access.rbac import Role, UserAccess
-    from finchat_agents.runtime.tools import RunContext, ToolContext
-    from finchat_agents.tools import build_data_tools
-    from finchat_agents.tracing import MemorySink, Tracer
+    from text2sql_kit.access.rbac import Role, UserAccess
+    from text2sql_kit.runtime.tools import RunContext, ToolContext
+    from text2sql_kit.tools import build_data_tools
+    from text2sql_kit.tracing import MemorySink, Tracer
 
     deps, _ = make_deps()
     tool = build_data_tools(deps)["describe_table"]

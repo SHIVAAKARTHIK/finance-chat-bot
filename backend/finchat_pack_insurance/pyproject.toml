@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "finchat-pack-insurance"
-version = "0.1.0"
+version = "1.0.0"  # the same as in pack.yaml
 description = "Finance Chat industry pack: insurance (knowledge base, wording, access file, summary metrics)"
 requires-python = ">=3.11"
 
@@ -14,4 +14,4 @@ packages = ["finchat_pack_insurance"]
 package-dir = { "finchat_pack_insurance" = "." }
 
 [tool.setuptools.package-data]
-finchat_pack_insurance = ["*.yaml", "knowledge_base/**/*"]
+finchat_pack_insurance = ["pack.yaml", "rbac.yaml", "summary_metrics.yaml", "questions.example.yaml", "README.md", "knowledge_base/**/*"]  # not questions.yaml: it can hold client data

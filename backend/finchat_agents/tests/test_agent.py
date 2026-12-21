@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import json
 
-from finchat_agents.llm import fake
-from finchat_agents.llm.fake import FakeProvider
-from finchat_agents.runtime.agent import Agent, AgentResult
+from text2sql_kit.llm import fake
+from text2sql_kit.llm.fake import FakeProvider
+from text2sql_kit.runtime.agent import Agent, AgentResult
 
 from .conftest import add_tool, fake_sql_tool, handle
 
@@ -77,7 +77,7 @@ async def test_partial_child_is_reported_to_parent(make_ctx):
 # ---------------------------------------------------------------- structured output written as plain JSON text
 
 def test_recover_structured_accepts_plain_fenced_and_surrounded_json():
-    from finchat_agents.runtime.agent import recover_structured
+    from text2sql_kit.runtime.agent import recover_structured
 
     schema = {"type": "object", "properties": {"answer": {}, "how_calculated": {}}, "required": ["answer", "how_calculated"]}
     raw = '{"answer": "Done.", "how_calculated": "From the records.", "suggestions": ["Show by entity"]}'
@@ -94,11 +94,11 @@ async def test_writer_that_answers_in_json_text_never_shows_the_json_to_the_user
 
     from finchat_agents.agents.answer import AnswerWriter
     from finchat_agents.agents.supervisor import SupervisorDraft
-    from finchat_agents.llm import fake
-    from finchat_agents.llm.fake import FakeProvider
-    from finchat_agents.llm.types import ModelHandle
-    from finchat_agents.runtime.tools import RunContext
-    from finchat_agents.tracing import MemorySink, Tracer
+    from text2sql_kit.llm import fake
+    from text2sql_kit.llm.fake import FakeProvider
+    from text2sql_kit.llm.types import ModelHandle
+    from text2sql_kit.runtime.tools import RunContext
+    from text2sql_kit.tracing import MemorySink, Tracer
 
     raw = json.dumps({"answer": "I could not find commission figures for UK07.", "how_calculated": "Commission records for the latest period.",
                       "suggestions": ["Show commission for entity 100"]})
@@ -122,11 +122,11 @@ async def test_number_check_rewrite_is_logged_with_the_numbers_and_their_context
 
     from finchat_agents.agents.answer import AnswerWriter
     from finchat_agents.agents.supervisor import SupervisorDraft
-    from finchat_agents.llm import fake
-    from finchat_agents.llm.fake import FakeProvider
-    from finchat_agents.llm.types import ModelHandle
-    from finchat_agents.runtime.tools import RunContext
-    from finchat_agents.tracing import MemorySink, Tracer
+    from text2sql_kit.llm import fake
+    from text2sql_kit.llm.fake import FakeProvider
+    from text2sql_kit.llm.types import ModelHandle
+    from text2sql_kit.runtime.tools import RunContext
+    from text2sql_kit.tracing import MemorySink, Tracer
 
     bad = json.dumps({"answer": "Revenue grew by 987654 last year.", "how_calculated": "Summed."})
     good = json.dumps({"answer": "I do not have that figure.", "how_calculated": "Summed."})

@@ -1,0 +1,41 @@
+# This folder is the whole package, so it can become its own repository as it is.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "text2sql-kit"
+version = "0.1.0"
+description = "Text-to-SQL kit: agent engines, safe data tools and a standard knowledge base"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic[bedrock]>=2.12,<3",  # calls Claude (Bedrock or the Anthropic API) for every engine
+    "openai>=3.57,<4",
+    "boto3>=1.44.7,<2",
+    "sqlglot>=30.33,<31",
+    "databricks-sql-connector>=4.0,<5",
+    "pydantic>=2.7,<3",
+    "pydantic-settings>=2.6,<3",
+    "httpx>=0.27,<1",
+    "pyyaml>=6.0,<7",
+    "openpyxl>=3.1,<4",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.3,<10", "pytest-asyncio>=1.0,<2"]
+
+[tool.setuptools]
+package-dir = { "text2sql_kit" = "." }
+packages = ["text2sql_kit", "text2sql_kit.access", "text2sql_kit.engines", "text2sql_kit.evaluation", "text2sql_kit.examples", "text2sql_kit.examples.library",
+            "text2sql_kit.knowledge", "text2sql_kit.llm", "text2sql_kit.runtime", "text2sql_kit.tools", "text2sql_kit.tracing"]
+
+[tool.setuptools.package-data]
+"text2sql_kit.evaluation" = ["*.md"]
+text2sql_kit = ["prompts/*.md", "*.md"]
+"text2sql_kit.examples.library" = ["*.yaml", "knowledge_base/**/*"]
+
+[tool.pytest.ini_options]
+pythonpath = [".."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

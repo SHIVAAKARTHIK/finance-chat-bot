@@ -1,0 +1,40 @@
+# Runs for every pull request and every push: the branch rules, then the tests. Not tried on Azure DevOps yet.
+#
+# Set up once (Azure DevOps):
+#   1. Pipelines > New pipeline > this file.
+#   2. Project settings > Repositories > finchat > Policies: for `main` and for the prefix `industry/` require a pull request, at least one
+#      reviewer, and this pipeline as Build validation (Required). Without step 2 the check only reports; it does not stop a merge.
+#   3. Fill in the feed name below. The feed holds text2sql-kit.
+trigger:
+  branches: {include: [main, industry/*]}
+pr:   # only for GitHub; for Azure Repos the branch policy of step 2 starts it
+  branches: {include: [main, industry/*]}
+
+pool: {vmImage: ubuntu-latest}
+
+variables:
+  feed: YOUR_PROJECT/YOUR_FEED
+
+steps:
+  - checkout: self
+    fetchDepth: 0            # the whole history: needed to compare with main
+    path: finchat_agents     # the folder is the Python package, so its name matters
+
+  - task: UsePythonVersion@0
+    inputs: {versionSpec: "3.13"}
+
+  - bash: |
+      git fetch --quiet origin main:refs/remotes/origin/main
+      python ci/check_branch.py
+    displayName: An industry branch changes only its own folder
+
+  - task: PipAuthenticate@1
+    inputs: {artifactFeeds: $(feed)}
+
+  - bash: |
+      python -m pip install --quiet -r requirements.txt text2sql-kit setuptools
+      TARGET="${SYSTEM_PULLREQUEST_TARGETBRANCH:-$BUILD_SOURCEBRANCH}"
+      NAME="${TARGET#refs/heads/}"
+      case "$NAME" in industry/*) export INDUSTRY="${NAME#industry/}" ;; esac
+      python ci/run_tests.py
+    displayName: Tests

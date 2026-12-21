@@ -5,10 +5,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ..llm.types import LLMResult, ModelHandle, ToolSpec
+from text2sql_kit.llm.types import LLMResult, ModelHandle, ToolSpec
 from ..pack import get_pack
-from ..runtime.agent import Agent
-from ..runtime.tools import Tool, ToolContext
+from text2sql_kit.runtime.agent import Agent
+from text2sql_kit.runtime.tools import Tool, ToolContext
 from .specialists import load_prompt
 
 Classification = Literal["general", "simple_data", "complex", "workflow"]
@@ -174,7 +174,7 @@ def record_plan_tool() -> Tool:
     async def handler(args: dict[str, Any], tctx: ToolContext) -> str:
         steps = [str(s).strip() for s in (args.get("steps") or []) if str(s).strip()]
         if not steps:
-            from ..runtime.tools import ToolError
+            from text2sql_kit.runtime.tools import ToolError
 
             raise ToolError("Give the plan as a list of steps.")
         tctx.run.extras[PLAN_KEY] = steps

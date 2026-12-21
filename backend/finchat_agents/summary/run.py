@@ -16,14 +16,14 @@ from ..config import get_settings
 
 
 async def main_async(args: argparse.Namespace) -> int:
-    from ..access.rbac import AccessConfig
+    from text2sql_kit.access.rbac import AccessConfig
     from ..agents.specialists import build_sql_agent
     from ..guardrails import load_from_settings
-    from ..knowledge.loader import Knowledge
-    from ..llm.factory import response_model, sql_model
+    from text2sql_kit.knowledge.loader import Knowledge
+    from text2sql_kit.llm.factory import response_model, sql_model
     from ..storage.aiops import build_store
     from ..storage.summary_store import SummaryStore, SummaryTablesMissing
-    from ..tools import DataDeps, TTLCache, build_data_tools, build_mcp_client
+    from text2sql_kit.tools import DataDeps, TTLCache, build_data_tools, build_mcp_client
     from .cards import CardWriter
     from .facts import load_config
     from .pipeline import cards_markdown, run_summary

@@ -13,11 +13,11 @@ from typing import Any
 import pytest
 
 from finchat_agents.config import Settings
-from finchat_agents.llm.factory import response_model, sql_model
-from finchat_agents.llm.types import Message, ModelHandle
-from finchat_agents.runtime.agent import Agent
-from finchat_agents.runtime.tools import Budget, RunContext, ToolContext, tool
-from finchat_agents.tracing import MemorySink, Tracer
+from text2sql_kit.llm.factory import response_model, sql_model
+from text2sql_kit.llm.types import Message, ModelHandle
+from text2sql_kit.runtime.agent import Agent
+from text2sql_kit.runtime.tools import Budget, RunContext, ToolContext, tool
+from text2sql_kit.tracing import MemorySink, Tracer
 
 pytestmark = [
     pytest.mark.live,

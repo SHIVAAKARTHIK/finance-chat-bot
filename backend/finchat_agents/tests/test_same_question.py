@@ -6,10 +6,10 @@ import pytest
 
 from finchat_agents.agents.orchestrator import AnswerEnvelope, ConversationContext, Turn
 from finchat_agents.agents.specialists import load_prompt
-from finchat_agents.knowledge.loader import Knowledge
-from finchat_agents.llm import fake
+from text2sql_kit.knowledge.loader import Knowledge
+from text2sql_kit.llm import fake
 from finchat_agents.storage.records import final_message_row
-from finchat_agents.tracing.events import utcnow
+from text2sql_kit.tracing.events import utcnow
 
 from .test_agents import ALL, COUNT_SQL, make_orch, route, writer
 
