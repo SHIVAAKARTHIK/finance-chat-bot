@@ -6,11 +6,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from ..llm.types import LLMResult, ModelHandle, ToolSpec
+from ..pack import get_pack
 from ..runtime.agent import Agent
 from ..runtime.tools import Tool, ToolContext
 from .specialists import load_prompt
 
 Classification = Literal["general", "simple_data", "complex", "workflow"]
+_WORDS = get_pack().wording
+_ENTITY = get_pack().entity
 ROUTE_TOOL = "route"
 
 ROUTE_SPEC = ToolSpec(
@@ -25,15 +28,15 @@ ROUTE_SPEC = ToolSpec(
             "standalone_question": {"type": "string", "description": "Only when the request cannot be understood without earlier turns ('that', 'same period'): the request rewritten to stand alone, adding only what it points back to. Leave empty for a request that makes sense on its own."},
             "company": {"type": "string", "enum": ["named", "all_or_by_company", "missing", "not_needed"],
                         "description": "For every data request. named: it, or the earlier question it follows up, says "
-                                       "which company. all_or_by_company: it asks for all companies, a split or "
-                                       "comparison by company, or which company. missing: it does not say which company. "
+                                       f"which {_ENTITY.one}. all_or_by_company: it asks for all {_ENTITY.many}, a split or "
+                                       f"comparison by {_ENTITY.one}, or which {_ENTITY.one}. missing: it does not say which {_ENTITY.one}. "
                                        "not_needed: no company data is asked for."},
             "finance_part": {"type": "string",
-                             "description": "Only when the message mixes a finance or data request with a part outside "
-                                            "finance (a recipe, a sports result, ...): the message with only the finance "
+                             "description": f"Only when the message mixes a {_WORDS.area_list} or data request with a part outside "
+                                            f"them (a recipe, a sports result, ...): the message with only the {_WORDS.area_or} "
                                             "part, written to stand alone. Otherwise leave it out."},
             "declined_part": {"type": "string",
-                              "description": "With finance_part: a few words naming the part outside finance that is not "
+                              "description": f"With finance_part: a few words naming the part outside {_WORDS.area} that is not "
                                              "answered, e.g. 'a dinner recipe'."},
             "clarify_question": {"type": "string",
                                  "description": "Only when the request is not clear enough to answer correctly: one short "
@@ -82,7 +85,7 @@ class Route(BaseModel):
     reason: str = ""
     options: list[str] = Field(default_factory=list)  # readings to choose from when the request is not clear
     clarify_question: str = ""  # what to ask with those options
-    company: str = ""  # named | all_or_by_company | missing | not_needed
+    company: str = ""  # the pack's entity (company, hospital, ...): named | all_or_by_company | missing | not_needed
     refusal: str = ""  # guardrail refusal kind: the request gets the fixed reply
     finance_part: str = ""  # a mixed message: only its finance part, which is answered
     declined_part: str = ""  # a mixed message: the part outside finance, named in a few words, which is not answered

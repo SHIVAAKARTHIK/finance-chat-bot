@@ -3,8 +3,8 @@
     python -m finchat_agents.deploy.uc_grants --groups-file config/uc_groups.yaml > grants.sql
 
 Inputs (nothing is hardcoded here):
-  * table pages in `knowledge/tables/` (catalog, schema, name, domain, status)
-  * the access file (`--rbac-file`, default `config/rbac.v3.yaml`): role -> domains
+  * table pages in `knowledge_base/tables/` (catalog, schema, name, domain, status)
+  * the access file (`--rbac-file`, default `rbac.yaml` of the industry pack): role -> domains
   * the group file (`--groups-file`): Databricks group name -> role name. It holds company group names, so keep the
     real file out of the public repo (see `config/uc_groups.example.yaml`).
 
@@ -21,7 +21,7 @@ from pathlib import Path
 import yaml
 
 from ..access.rbac import AccessConfig
-from ..config import PACKAGE_DIR, get_settings
+from ..config import get_settings
 from ..knowledge.loader import KNOWLEDGE_DIR, Knowledge
 from ..knowledge.models import TablePage
 
@@ -107,7 +107,7 @@ def build_grants(pages: dict[str, TablePage], access: AccessConfig, group_roles:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--groups-file", type=Path, required=True, help="YAML: groups: {<databricks group>: <role>}")
-    ap.add_argument("--rbac-file", type=Path, default=PACKAGE_DIR / "config" / "rbac.v3.yaml")
+    ap.add_argument("--rbac-file", type=Path, default=get_settings().rbac_path)
     ap.add_argument("--knowledge-dir", type=Path, default=KNOWLEDGE_DIR)
     args = ap.parse_args(argv)
     try:

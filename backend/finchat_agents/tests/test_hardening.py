@@ -14,6 +14,7 @@ from finchat_agents.api.router import create_router
 from finchat_agents.api.service import Identity
 from finchat_agents.config import PACKAGE_DIR, Settings
 from finchat_agents.knowledge.generator import EMAIL, looks_pii, scrub_personal
+from finchat_agents.knowledge.loader import KNOWLEDGE_DIR
 from finchat_agents.knowledge.page import parse_columns, parse_page, parse_values
 from finchat_agents.tools.actions import write_workbook
 from finchat_agents.tools.run_sql import SqlResult
@@ -132,7 +133,9 @@ def test_scrub_removes_listed_values_ranges_samples_and_emails():
 
 def test_no_table_page_holds_personal_data():
     problems = []
-    for path in (PACKAGE_DIR / "knowledge" / "tables").glob("*.md"):
+    pages = sorted((KNOWLEDGE_DIR / "tables").glob("*.md"))
+    assert pages, "no table pages found: this check must never pass on an empty folder"
+    for path in pages:
         text = path.read_text(encoding="utf-8")
         doc = parse_page(text)
         pii = set(doc.front.get("pii_columns") or [])

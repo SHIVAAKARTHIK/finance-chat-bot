@@ -1,0 +1,10 @@
+# Settings shared by every instance (dev, qa, demo, prod). NOT secrets: never put keys, passwords or client secrets here.
+# Copy to base.yaml (git-ignored) and fill in. Each <env>.yaml only lists what differs from this file.
+# Secrets come from environment variables; on Azure App Service those are Key Vault references (see README.md here).
+claude_provider: bedrock
+react_engine: own
+aws_region: us-east-1
+answer_model: claude
+guardrails_enabled: true
+warm_up_on_start: true
+allow_request_identity: false

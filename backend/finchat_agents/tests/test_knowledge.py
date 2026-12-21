@@ -341,3 +341,16 @@ def test_superseded_copies_point_to_adra_and_are_not_searchable(kb):
         assert not {h.table for h in kb.search_tables(q, k=10)} & set(copies)
     # journal-entry tables are GL data, not ADRA copies
     assert "gold.manage_close_journal_entries" in kb.searchable()
+
+
+def test_content_is_kept_apart_from_the_code():
+    from finchat_agents.config import PACKAGE_DIR
+
+    assert PACKAGE_DIR not in KNOWLEDGE_DIR.parents and any((KNOWLEDGE_DIR / "tables").glob("*.md"))
+    left = [p.name for p in (PACKAGE_DIR / "knowledge").iterdir() if p.suffix in (".md", ".yaml") or p.name == "tables"]
+    assert left == []  # one copy only
+
+
+def test_missing_knowledge_folder_is_a_clear_error(tmp_path):
+    with pytest.raises(KnowledgeError, match="knowledge folder not found"):
+        Knowledge.load(tmp_path / "nope")

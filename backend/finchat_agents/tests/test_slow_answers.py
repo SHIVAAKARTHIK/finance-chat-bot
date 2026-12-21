@@ -11,7 +11,8 @@ from finchat_agents.llm import fake
 from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.types import (LLMError, Message, TextBlock, ToolResultBlock, ToolSpec, ToolUseBlock)
 from finchat_agents.runtime.llm_call import traced_complete
-from finchat_agents.runtime.loop import run_loop, serialize_output
+from finchat_agents.runtime.engine import serialize_output
+from finchat_engine_python.loop import run_loop
 from finchat_agents.runtime.retry import call_with_retry
 from finchat_agents.runtime.size_guard import (KEEP_ERROR_CHARS, RequestTooLarge, estimate_tokens, trim_messages)
 from finchat_agents.runtime.tools import ToolError, tool
@@ -19,7 +20,7 @@ from finchat_agents.tools.run_sql import RESULTS_KEY, SqlResult
 
 from .conftest import handle
 from .test_agents import ALL, COUNT_SQL, make_orch, route, writer, kb  # noqa: F401 - kb is a fixture
-from .test_sdk_engine import _msg, _run, _text, _use, make_llm
+from finchat_engine_anthropic.tests.test_sdk_engine import _msg, _run, _text, _use, make_llm
 
 BIG = "x" * 3000  # about 1000 estimated tokens
 

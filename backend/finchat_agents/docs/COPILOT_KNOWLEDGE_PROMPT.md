@@ -14,7 +14,7 @@ The reference is evidence, not the truth. Genie is used only as a comparison; no
 ## Prompt 1: update the knowledge
 
 ```text
-You are helping me improve the knowledge files of Finance Chat (a Python app, folder backend/finchat_agents/knowledge/).
+You are helping me improve the knowledge files of Finance Chat (a Python app, folder backend/finchat_pack_insurance/knowledge_base/).
 Domain to work on now: <DOMAIN>  (fa = fixed assets, recon = ADRA reconciliation, subledger = Fynapse).
 
 I will give you questions with a reference answer from another tool (Genie) and, if I have it, our bot's answer.
@@ -26,10 +26,10 @@ HARD RULES
    periods, IDs, row counts, or figures from the answers. Write definitions and rules only.
 2. Never write logic for one question. Every change must help every question of that kind. Do not paste the question text
    as an example; write a general question of the same kind.
-3. Never copy the reference SQL as it is. Check table and column names against knowledge/tables/*.md, use full names
+3. Never copy the reference SQL as it is. Check table and column names against knowledge_base/tables/*.md, use full names
    (lakehouse_mvpai.<schema>.<table>), remove literal company or period filters, and use only the approved joins.
-4. Edit only files under backend/finchat_agents/knowledge/ (and tests for them). Do not change any .py file, .env,
-   config/rbac.v3.yaml, guardrails, or summary files. Do not run knowledge/generator.py.
+4. Edit only files under backend/finchat_pack_insurance/knowledge_base/ (and tests for them). Do not change any .py file, .env,
+   finchat_pack_insurance/rbac.yaml, guardrails, or summary files. Do not run finchat_agents/knowledge/generator.py.
 5. Do not mention Genie, the other tool, or any document name inside the knowledge files. Write business meaning only.
 6. Do not commit, push, or change branches.
 7. If the reference conflicts with our existing rules, or you are unsure of a business definition, do NOT change the
@@ -46,16 +46,16 @@ C. Name the gap, then fix it in the matching place:
 | A figure is calculated differently | the measure expression and its "within" in concepts/<area>.yaml |
 | A status or condition (open, overdue, pending) | the state condition in concepts/<area>.yaml |
 | A column's meaning or unit is unclear | the Columns table of the table page (Meaning, Also called) |
-| Two tables must be joined | knowledge/joins_proposed.yaml only (status proposed) plus a relation in concepts/<area>.yaml. Never edit joins.yaml |
-| A rule for the whole area | knowledge/domains/<area>.md, short |
-| A good query pattern | knowledge/examples.yaml (verified: false, no company or period literals) |
+| Two tables must be joined | knowledge_base/joins_proposed.yaml only (status proposed) plus a relation in concepts/<area>.yaml. Never edit joins.yaml |
+| A rule for the whole area | knowledge_base/domains/<area>.md, short |
+| A good query pattern | knowledge_base/examples.yaml (verified: false, no company or period literals) |
 
 D. Make the smallest edit. Do not add text that is already there.
 
 FORMAT RULES
 - Concepts YAML: keep the existing structure (concepts, states, measures, fields, relations). Every column you name must
   exist in the table page.
-- Each knowledge/domains/*.md file must stay under 4,000 characters and contain no thousands separators, $ amounts,
+- Each knowledge_base/domains/*.md file must stay under 4,000 characters and contain no thousands separators, $ amounts,
   dates like 2026-11-30, or "N rows". fa.md is almost full: shorten it instead of adding.
 - Table pages: keep the front matter; if you change a field, make sure it is listed under "reviewed" (or reviewed: true).
 - Examples: fields id, question, tables, verified (false), notes, sql. One read-only SELECT.

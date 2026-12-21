@@ -1,4 +1,4 @@
-"""Values that differ between clients live only in knowledge/client.yaml, never in the other knowledge files."""
+"""Values that differ between clients live only in knowledge_base/client.yaml, never in the other knowledge files."""
 from __future__ import annotations
 
 import re
@@ -17,7 +17,7 @@ ACCOUNT_NUMBER = re.compile(r"(?<![\w.,-])[1-9]\d{5}(?![\w.,]\d)\b")  # a six di
 
 def test_no_account_numbers_in_the_shared_knowledge():
     found = [f"{p.name}: {m.group(0)}" for p in SHARED if p.exists() for m in ACCOUNT_NUMBER.finditer(p.read_text(encoding="utf-8"))]
-    assert not found, "put these in knowledge/client.yaml and write __NAME__ instead: " + ", ".join(found[:10])
+    assert not found, "put these in knowledge_base/client.yaml and write __NAME__ instead: " + ", ".join(found[:10])
 
 
 def test_no_client_value_is_typed_outside_the_client_file():

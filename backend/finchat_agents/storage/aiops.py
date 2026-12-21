@@ -1,7 +1,8 @@
-"""App storage in lakehouse_mvpai.aiops.finance_chat_* (MCP is read-only, so writes use databricks-sql-connector with
+"""App storage in <APP_CATALOG>.<APP_SCHEMA>.finance_chat_* (MCP is read-only, so writes use databricks-sql-connector with
 the same service principal). Every write is a MERGE on the primary key with typed, named parameters.
 
-Hard guard: this module can only write to tables named finance_chat_* in the aiops schema.
+Hard guard: this module can only write to tables named finance_chat_* in APP_SCHEMA (default aiops), which can
+never be one of the pack's data layers.
 """
 from __future__ import annotations
 
@@ -13,22 +14,32 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
-from ..config import Settings
+from ..config import Settings, get_settings
+from ..pack import get_pack
 
 log = logging.getLogger(__name__)
 
+
+def app_schema(name: str, layers: list[str]) -> str:
+    """The one schema this module may write to. A data layer (silver, gold, ...) is refused: that data is read-only."""
+    if name.lower() in {*layers, "default", "information_schema"}:
+        raise RuntimeError(f"APP_SCHEMA={name} is a data schema: the app tables need a schema of their own")
+    return name
+
+
+ALLOWED_SCHEMA = app_schema(get_settings().app_schema, get_pack().layers.names)
+APP_CATALOG = get_settings().app_catalog or get_settings().databricks_catalog
 DDL_FILE = Path(__file__).resolve().parent / "aiops_ddl.sql"
 MISSING_CONTEXT_COLUMN = (
-    "Column context_start_turn is missing on lakehouse_mvpai.aiops.finance_chat_conversations, so 'clear context' "
-    "cannot be saved. Ask the Databricks admin to run: ALTER TABLE lakehouse_mvpai.aiops.finance_chat_conversations "
+    f"Column context_start_turn is missing on {APP_CATALOG}.{ALLOWED_SCHEMA}.finance_chat_conversations, so 'clear context' "
+    f"cannot be saved. Ask the Databricks admin to run: ALTER TABLE {APP_CATALOG}.{ALLOWED_SCHEMA}.finance_chat_conversations "
     "ADD COLUMNS (context_start_turn INT COMMENT 'Turns up to this index are ignored as context (clear context)')")
 # Columns added after the first release. Until the admin adds them, writes leave them out and reads return no value.
 OPTIONAL_COLUMNS: dict[str, set[str]] = {"finance_chat_messages": {"cached_input_tokens", "reasoning_tokens"}}
 MISSING_TOKEN_COLUMNS = (
-    "Columns cached_input_tokens / reasoning_tokens are missing on lakehouse_mvpai.aiops.finance_chat_messages, so the "
+    f"Columns cached_input_tokens / reasoning_tokens are missing on {APP_CATALOG}.{ALLOWED_SCHEMA}.finance_chat_messages, so the "
     "chat saves answers without them (the UI shows no reasoning tokens for past questions). Ask the Databricks admin to "
     "run sql_scripts/finance_chat_messages_tokens.sql")
-ALLOWED_SCHEMA = "aiops"
 TABLE_PREFIX = "finance_chat_"
 
 # Column types from aiops_ddl.sql (used to CAST every parameter, so NULLs and numbers are typed).
@@ -198,8 +209,9 @@ def build_summary_update(catalog: str, schema: str, conversation_id: str, summar
     return sql, {"summary": summary, "through": int(through_turn), "now": now, "cid": conversation_id}
 
 
-def ddl_statements(catalog: str = "lakehouse_mvpai", schema: str = ALLOWED_SCHEMA) -> list[str]:
-    """CREATE TABLE IF NOT EXISTS + constraint statements from aiops_ddl.sql, only for aiops.finance_chat_* tables."""
+def ddl_statements(catalog: str = APP_CATALOG, schema: str = ALLOWED_SCHEMA) -> list[str]:
+    """CREATE TABLE IF NOT EXISTS + constraint statements from aiops_ddl.sql, only for finance_chat_* tables, for the
+    configured location."""
     text = "\n".join(line for line in DDL_FILE.read_text(encoding="utf-8").splitlines() if not line.strip().startswith("--"))
     out = []
     for stmt in (s.strip() for s in text.split(";")):
@@ -209,13 +221,13 @@ def ddl_statements(catalog: str = "lakehouse_mvpai", schema: str = ALLOWED_SCHEM
         if not m:
             continue
         cat, sch, tbl = m.group(2).split(".")
-        check_target(catalog, sch, tbl)
+        check_target(catalog, schema, tbl)
         out.append(stmt.replace(f"{cat}.{sch}.", f"{catalog}.{schema}."))
     return out
 
 
 class AiopsStore:
-    def __init__(self, executor: SqlExecutor, *, catalog: str = "lakehouse_mvpai", schema: str = ALLOWED_SCHEMA):
+    def __init__(self, executor: SqlExecutor, *, catalog: str = APP_CATALOG, schema: str = ALLOWED_SCHEMA):
         if schema != ALLOWED_SCHEMA:
             raise StorageError(f"app storage must be the '{ALLOWED_SCHEMA}' schema")
         self.executor = executor
@@ -469,7 +481,7 @@ def build_store(settings: Settings) -> AiopsStore | None:
     tokens = EntraTokenProvider(settings.azure_tenant_id, settings.azure_client_id, settings.azure_client_secret,
                                 settings.azure_databricks_scope)
     executor = DatabricksSqlExecutor(settings.databricks_server_hostname, settings.databricks_http_path, tokens.get_token)
-    return AiopsStore(executor, catalog=settings.databricks_catalog, schema=ALLOWED_SCHEMA)  # never the shared DATABRICKS_SCHEMA
+    return AiopsStore(executor, catalog=settings.app_catalog or settings.databricks_catalog, schema=ALLOWED_SCHEMA)  # never the shared DATABRICKS_SCHEMA
 
 
 def main() -> None:

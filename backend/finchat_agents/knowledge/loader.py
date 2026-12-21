@@ -1,7 +1,7 @@
 """Load and validate the knowledge layer: table pages, joins, glossary, rules, examples; build the search index.
 
     python -m finchat_agents.knowledge.loader            # validate and print a summary
-    python -m finchat_agents.knowledge.loader --write-index   # also rewrite knowledge/INDEX.md and CONCEPTS.md
+    python -m finchat_agents.knowledge.loader --write-index   # also rewrite knowledge_base/INDEX.md and CONCEPTS.md
 """
 from __future__ import annotations
 
@@ -17,20 +17,24 @@ import yaml
 from pydantic import ValidationError
 from sqlglot import exp
 
-from ..config import CATALOG_TOKEN, PACKAGE_DIR, get_settings, with_catalog
+from ..config import CATALOG_TOKEN, get_settings, with_catalog
+from ..pack import get_pack
 from . import concept_map
 from .models import DEFAULT_CATALOG, Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, TablePage
 from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, parse_page, parse_values,
                    without_sample_data)
 from .search import BM25Index, tokenize
 
-SILVER_ONLY_RULE = ("## Silver tables only\n- Gold tables are switched off. Write every query on silver tables. This "
-                    "replaces any rule or note that says to use gold or names a gold table.\n- Gold tables are built "
-                    "from silver, so silver holds the same facts: rebuild the measure from the silver tables and the "
-                    "business area rules. Never answer that data is not available only because a gold table is off.")
+# "gold" and "silver" in the names below are the pack's business and detail layers (pack.yaml `layers`), whatever they are called
+GOLD, SILVER = get_pack().layers.business, get_pack().layers.detail
+LAYERS = get_pack().layers.names
+SILVER_ONLY_RULE = (f"## {SILVER.capitalize()} tables only\n- {(GOLD or '').capitalize()} tables are switched off. Write every query on {SILVER} tables. This "
+                    f"replaces any rule or note that says to use {GOLD} or names a {GOLD} table.\n- {(GOLD or '').capitalize()} tables are built "
+                    f"from {SILVER}, so {SILVER} holds the same facts: rebuild the measure from the {SILVER} tables and the "
+                    f"business area rules. Never answer that data is not available only because a {GOLD} table is off.")
 GOLD_BOOST = 1.3  # within one business area, gold ranks above silver unless the silver table matches clearly better
-KNOWLEDGE_DIR = Path(__file__).resolve().parent
-DEFAULT_RBAC = PACKAGE_DIR / "config" / "rbac.v3.yaml"
+KNOWLEDGE_DIR = get_settings().knowledge_path  # content only, no code
+DEFAULT_RBAC = get_settings().rbac_path
 
 
 class KnowledgeError(Exception):
@@ -204,6 +208,9 @@ class Knowledge:
         `examples`: False skips examples.yaml (SQL_EXAMPLES_ENABLED=false), so no client-specific example reaches a prompt.
         `gold`: False (GOLD_REQUIRED=false) switches every gold table off, so queries use silver tables only."""
         root = Path(root)
+        if not root.is_dir():
+            raise KnowledgeError([f"knowledge folder not found: {root}. Deploy the industry pack next to finchat_agents, "
+                                  "and check INDUSTRY and KNOWLEDGE_DIR"])
         problems: list[str] = []
         tables: dict[str, TablePage] = {}
         for path in sorted((root / "tables").glob("*.md")):
@@ -252,7 +259,7 @@ class Knowledge:
         problems += errors
         if problems and strict:
             raise KnowledgeError(problems)
-        if not gold:  # after validation: the files are checked as written
+        if not gold and GOLD:  # after validation: the files are checked as written
             kb.switch_off_gold()
         return kb
 
@@ -269,6 +276,8 @@ class Knowledge:
         warnings: list[str] = []
         for tid, page in self.tables.items():
             m = page.meta
+            if m.layer not in LAYERS:
+                errors.append(f"{tid}: layer '{m.layer}' is not in pack.yaml ({', '.join(LAYERS)})")
             if m.domain is None:
                 warnings.append(f"{tid}: no domain (excluded from search until set)")
             elif self.domains and m.domain not in self.domains:
@@ -356,7 +365,7 @@ class Knowledge:
             tid
             for tid, p in self.tables.items()
             if p.meta.status == "active" and p.meta.domain and not p.meta.superseded_by
-            and not (self.gold_off and p.meta.layer == "gold")
+            and not (self.gold_off and p.meta.layer == GOLD)
             and (allow_all or p.meta.domain in domains)  # type: ignore[operator]
         }
 
@@ -368,12 +377,12 @@ class Knowledge:
         metas = [(tid, score, self.tables[tid].meta) for tid, score in hits]
         best_silver: dict[str | None, float] = {}
         for _, score, m in metas:
-            if m.layer == "silver":
+            if m.layer == SILVER:
                 best_silver[m.domain] = max(best_silver.get(m.domain, 0.0), score)
         out = []
         for tid, score, m in metas:
             top = best_silver.get(m.domain)
-            key = top + 1e-6 if m.layer == "gold" and top is not None and score < top <= score * GOLD_BOOST else score
+            key = top + 1e-6 if m.layer == GOLD and top is not None and score < top <= score * GOLD_BOOST else score
             out.append((key, SearchHit(table=tid, fqn=m.fqn, score=round(score, 3), domain=m.domain, layer=m.layer,
                                        purpose=m.purpose)))
         out.sort(key=lambda kh: -kh[0])  # stable: equal scores keep the search order
@@ -460,7 +469,7 @@ class Knowledge:
         if page is None:
             return []
         names = page.meta.silver_fallback or page.meta.built_from
-        found = [self.resolve_table(f"silver.{name.split('.')[-1]}") for name in names]
+        found = [self.resolve_table(f"{SILVER}.{name.split('.')[-1]}") for name in names]
         return list(dict.fromkeys(p.id for p in found if p is not None))
 
     def concept_tables(self, concept: concept_map.Concept, ok: set[str]) -> list[str]:
@@ -470,7 +479,7 @@ class Knowledge:
             return []
         if concept.table in ok:
             return [concept.table]
-        if self.gold_off and concept.table.startswith("gold."):
+        if self.gold_off and concept.table.startswith(f"{GOLD}."):
             return [t for t in self.silver_sources(concept.table) if t in ok][:3]
         return []
 

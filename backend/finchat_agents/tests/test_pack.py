@@ -1,0 +1,194 @@
+"""The industry pack: all industry wording and files come from finchat_pack_<INDUSTRY>; the core has none of its own."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from finchat_agents.config import PACKAGE_DIR, Settings
+from finchat_agents.pack import CONTRACT, PackError, get_pack, load_pack
+
+PACK = PACKAGE_DIR.parent / "finchat_pack_insurance"
+
+
+def test_the_default_pack_is_insurance_and_complete():
+    s = Settings(_env_file=None)
+    assert s.pack_path == PACK and get_pack().name == "insurance"
+    assert s.knowledge_path == PACK / "knowledge_base" and s.rbac_path.is_file() and s.summary_metrics_path.is_file()
+
+
+def test_every_word_in_the_prompts_exists_and_is_filled():
+    from finchat_agents.agents.specialists import load_prompt
+
+    names = [p.stem for p in (PACKAGE_DIR / "agents" / "prompts").glob("*.md")]
+    assert names and not [n for n in names if "__PACK_" in load_prompt(n)]
+    with pytest.raises(PackError, match="unknown pack word"):
+        get_pack().fill("a __PACK_NOPE__ word")
+
+
+def test_the_prompts_name_no_industry_themselves():
+    for p in (PACKAGE_DIR / "agents" / "prompts").glob("*.md"):
+        text = p.read_text(encoding="utf-8")
+        assert not re.search(r"insur|KPMG|finance (?:question|user|data|and)", text, re.I), p.name
+
+
+def _copy(tmp_path: Path, **changes) -> Path:
+    data = yaml.safe_load((PACK / "pack.yaml").read_text(encoding="utf-8")) | changes
+    (tmp_path / "pack.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return tmp_path
+
+
+def test_a_wrong_pack_stops_the_app_with_a_clear_message(tmp_path):
+    with pytest.raises(PackError, match="industry pack not found"):
+        load_pack(tmp_path)
+    with pytest.raises(PackError, match="pack format"):
+        load_pack(_copy(tmp_path, contract=CONTRACT + 1))
+    with pytest.raises(PackError, match="wording"):
+        load_pack(_copy(tmp_path, wording={"field": "health"}))
+    with pytest.raises(PackError, match="surprise"):
+        load_pack(_copy(tmp_path, surprise="x"))
+    with pytest.raises(ValidationError, match="INDUSTRY"):
+        Settings(_env_file=None, industry="../x")
+
+
+HEALTH = {
+    "contract": 1, "name": "health", "assistant_name": "Health Chat",
+    "layers": {"detail": "refined"}, "entity": {"one": "hospital", "many": "hospitals"},
+    "wording": {"audience": "hospital teams", "field": "health", "data": "health data", "area": "health",
+                "area_or": "health", "area_list": "health", "subject": "health services", "subject_or": "health services",
+                "guard_topics": "- Questions about admissions and wards are `allow`.",
+                "route_topics": "    A question about admissions is a data request.",
+                "first_meaning": "- The user works in a hospital."},
+    "replies": {"confidentiality": "No.", "out_of_scope": "I can only help with health questions.", "harmful": "No.",
+                "greeting": "- Hello! Ask me about your health data.", "thanks": "- Welcome.", "farewell": "- Bye."},
+}
+PAGE = """---
+name: admissions
+catalog: __CATALOG__
+schema: refined
+layer: refined
+domain: wards
+type: table
+status: active
+purpose: One row per hospital admission
+grain: one row per admission
+primary_key: [ADMISSION_ID]
+---
+
+# admissions
+
+One row per hospital admission.
+
+## Columns
+
+| Column | Type | Meaning | Values | Expression |
+|---|---|---|---|---|
+| `ADMISSION_ID` | string | Admission number |  | `ADMISSION_ID` |
+| `WARD` | string | Ward name |  | `WARD` |
+"""
+PROBE = """
+import json
+from finchat_agents.agents import greeting
+from finchat_agents.agents.specialists import load_prompt
+from finchat_agents.agents.supervisor import ROUTE_SPEC
+from finchat_agents.agents.tidy import business_words
+from finchat_agents.config import get_settings
+from finchat_agents.access.rbac import AccessConfig
+from finchat_agents.guardrails.replies import out_of_scope_reply
+from finchat_agents.knowledge.loader import Knowledge
+import finchat_agents.agents.orchestrator, finchat_agents.api.app
+from finchat_agents.memory.user_memory import asks_all_entities
+from finchat_agents.storage import aiops
+from finchat_agents.guardrails.output_checks.filters import INTERNAL_DATA
+no_gold = Knowledge.load(gold=False)
+names = ["input_guard", "supervisor", "knowledge", "sql", "fast_sql", "catalog", "analyst", "answer_writer", "summary", "summary_cards"]
+kb = Knowledge.load()
+AccessConfig.load(get_settings().rbac_path)
+print(json.dumps({"tables": sorted(kb.tables), "found": [h.table for h in kb.search("admissions per ward")] if hasattr(kb, "search") else [],
+  "hello": greeting.reply("greeting"), "oos": out_of_scope_reply(None), "words": business_words("It is not in the catalog."),
+  "prompts": {n: load_prompt(n) for n in names}, "route": ROUTE_SPEC.model_dump_json(),
+  "all": asks_all_entities("show all hospitals"), "target": aiops.check_target(aiops.APP_CATALOG, aiops.ALLOWED_SCHEMA, "finance_chat_messages"),
+  "ddl": aiops.ddl_statements()[0][:90], "gold_off": no_gold.gold_off, "rules": no_gold.rules}))
+"""
+
+
+def test_a_second_industry_needs_no_core_change(tmp_path):
+    """A made-up health pack, in a process of its own: its words and its tables are used, and nothing of insurance is left."""
+    kb = tmp_path / "knowledge_base"
+    (kb / "tables").mkdir(parents=True)
+    (tmp_path / "pack.yaml").write_text(yaml.safe_dump(HEALTH), encoding="utf-8")
+    (tmp_path / "rbac.yaml").write_text("default_role: null\ndomains: {wards: Wards}\nroles: {all: {domains: ['*'], pii_allowed: false}}\n", encoding="utf-8")
+    (kb / "tables" / "refined.admissions.md").write_text(PAGE, encoding="utf-8")
+    (kb / "rules.md").write_text("# Rules\n\n- Count admissions with ADMISSION_ID.\n", encoding="utf-8")
+    (kb / "glossary.md").write_text("# Glossary\n", encoding="utf-8")
+    env = {**os.environ, "APP_CATALOG": "health_app", "APP_SCHEMA": "chat_store", "PACK_DIR": str(tmp_path), "PYTHONPATH": str(PACKAGE_DIR.parent), "PYTHONIOENCODING": "utf-8"}
+    for k in ("RBAC_FILE", "KNOWLEDGE_DIR", "SUMMARY_METRICS_FILE"):
+        env.pop(k, None)
+    run = subprocess.run([sys.executable, "-c", PROBE], env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert run.returncode == 0, run.stderr[-1500:]
+    out = json.loads(run.stdout.strip().splitlines()[-1])
+    assert out["tables"] == ["refined.admissions"]
+    assert out["hello"] == "- Hello! Ask me about your health data." and out["oos"] == "I can only help with health questions."
+    assert out["words"] == "It is not in the health data I can access."
+    assert "supervisor of Health Chat, an assistant for hospital teams" in out["prompts"]["supervisor"]
+    assert "admissions and wards" in out["prompts"]["input_guard"]
+    assert "names no hospital covers all hospitals" in out["prompts"]["fast_sql"] and "which hospital" in out["route"] and out["all"]
+    assert out["target"] == "health_app.chat_store.finance_chat_messages" and "health_app.chat_store.finance_chat_" in out["ddl"]
+    assert out["gold_off"] is False  # there is no business layer to switch off
+    said = json.dumps([out["prompts"], out["rules"], out["route"]])
+    assert not re.search(r"\b(gold|silver)\b", said, re.I)
+    assert "insurance" not in json.dumps(out).lower() and "KPMG" not in json.dumps(out)
+
+
+def test_layers_and_entity_are_checked(tmp_path):
+    for bad in ({"detail": "silver", "business": "silver"}, {"business": "gold"}, {"detail": "Sil ver"}):
+        with pytest.raises(PackError, match="layers"):
+            load_pack(_copy(tmp_path, layers=bad))
+    with pytest.raises(PackError, match="entity"):
+        load_pack(_copy(tmp_path, entity={"one": "company"}))
+
+
+def test_a_page_in_an_unknown_layer_is_an_error():
+    from finchat_agents.knowledge.loader import Knowledge
+
+    kb = Knowledge.load()
+    page = kb.tables["silver.adra_account_facts"]
+    kb.tables[page.id] = page.model_copy(update={"meta": page.meta.model_copy(update={"layer": "platinum"})})
+    assert any("layer 'platinum' is not in pack.yaml" in e for e in kb.validate()[0])
+
+
+def test_the_app_tables_never_go_into_a_data_layer():
+    from finchat_agents.storage.aiops import StorageError, app_schema, check_target
+
+    layers = get_pack().layers.names
+    assert app_schema("aiops", layers) == "aiops"
+    for bad in ("silver", "GOLD", "bronze", "default", "information_schema"):
+        with pytest.raises(RuntimeError, match="data schema"):
+            app_schema(bad, layers)
+    for schema, table in (("chat_store", "finance_chat_messages"), ("aiops", "other"), ("gold", "finance_chat_messages")):
+        with pytest.raises(StorageError):
+            check_target("lakehouse_mvpai", schema, table)  # only the configured schema and our own tables
+    for bad in ({"app_schema": ""}, {"app_schema": "a; DROP"}, {"app_catalog": "x.y"}):
+        with pytest.raises(ValidationError, match="APP_CATALOG"):
+            Settings(_env_file=None, **bad)
+
+
+async def test_a_pack_can_switch_the_question_off(monkeypatch):
+    """entity.ask: false -> a question that names no company is answered for all of them."""
+    from finchat_agents.agents import orchestrator
+    from finchat_agents.knowledge.loader import Knowledge
+
+    from .test_clarification import QUESTION, answering, ask
+
+    kb = Knowledge.load()
+    quiet = get_pack().model_copy(update={"entity": get_pack().entity.model_copy(update={"ask": False})})
+    monkeypatch.setattr(orchestrator, "get_pack", lambda: quiet)
+    env, _, _, _ = await ask(kb, QUESTION, *answering("missing"))
+    assert env.status != "clarification"

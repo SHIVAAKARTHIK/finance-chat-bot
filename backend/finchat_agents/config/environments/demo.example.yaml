@@ -1,0 +1,9 @@
+# demo instance. Copy to demo.yaml (git-ignored). Only non-secret settings; secrets are environment variables / Key Vault.
+# Workspace values below are placeholders.
+databricks_server_hostname: adb-0000000000000000.0.azuredatabricks.net
+databricks_http_path: /sql/1.0/warehouses/xxxxxxxxxxxxxxxx
+databricks_mcp_url: https://adb-0000000000000000.0.azuredatabricks.net/api/2.0/mcp/sql
+databricks_catalog: lakehouse_ins_demo
+azure_tenant_id: 00000000-0000-0000-0000-000000000000
+azure_client_id: 00000000-0000-0000-0000-000000000000
+# Like UAT: what users see before prod.

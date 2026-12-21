@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .aiops import ALLOWED_SCHEMA, AiopsStore, SqlExecutor, Statement, build_merge, check_target
+from .aiops import ALLOWED_SCHEMA, APP_CATALOG, AiopsStore, SqlExecutor, Statement, build_merge, check_target
 
 RUNS = "finance_chat_summary_runs"
 CARDS = "finance_chat_summary_cards"
@@ -38,7 +38,7 @@ def build_supersede(catalog: str, schema: str, domain: str, run_id: str) -> Stat
 
 
 class SummaryStore:
-    def __init__(self, executor: SqlExecutor, *, catalog: str = "lakehouse_mvpai", schema: str = ALLOWED_SCHEMA):
+    def __init__(self, executor: SqlExecutor, *, catalog: str = APP_CATALOG, schema: str = ALLOWED_SCHEMA):
         self.base = AiopsStore(executor, catalog=catalog, schema=schema)
         self.executor = executor
         self.catalog, self.schema = catalog, schema

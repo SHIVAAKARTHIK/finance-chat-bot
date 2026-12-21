@@ -2,12 +2,14 @@
 (HARMFUL_CONTENT_MESSAGE, SUPPORT_MESSAGE) and have defaults here."""
 from __future__ import annotations
 
+from ..pack import get_pack
 from .loader import Guardrails
 
-DEFAULT_CONFIDENTIALITY = "I can't share that. I can help with your finance questions."
-DEFAULT_OUT_OF_SCOPE = "I can only help with finance questions."
+_PACK = get_pack().replies  # the industry wording
+DEFAULT_CONFIDENTIALITY = _PACK.confidentiality
+DEFAULT_OUT_OF_SCOPE = _PACK.out_of_scope
 DEFAULT_DISALLOWED = "I can't help with that request."
-DEFAULT_HARMFUL = "I can't help with that. I can help with your finance work."
+DEFAULT_HARMFUL = _PACK.harmful
 DEFAULT_SUPPORT = ("It sounds like something difficult may be going on, and you don't have to handle it alone. Please talk "
                    "to someone you trust or your employee assistance programme. If you or someone else is in immediate "
                    "danger, contact your local emergency number now.")

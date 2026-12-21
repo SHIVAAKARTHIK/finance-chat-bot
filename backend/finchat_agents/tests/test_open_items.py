@@ -10,15 +10,15 @@ import pytest
 from finchat_agents.access import Role, UserAccess
 from finchat_agents.api.daily_limit import WINDOW_S, DailyLimit
 from finchat_agents.api.service import ChatService, Identity
-from finchat_agents.runtime.sdk_loop import run_loop_sdk
+from finchat_engine_anthropic.loop import run_loop_sdk
 from finchat_agents.storage.aiops import AiopsStore
 from finchat_agents.storage.writer import BackgroundWriter
 from finchat_agents.tools.sql_guard import GuardError, guard_sql
 
 from .conftest import add_tool
 from .test_agents import kb, make_orch  # noqa: F401 - kb is a fixture
-from .test_sdk_engine import _msg, _text, _use, make_llm
-from .test_sdk_engine import httpx as sdk_httpx
+from finchat_engine_anthropic.tests.test_sdk_engine import _msg, _text, _use, make_llm
+from finchat_engine_anthropic.tests.test_sdk_engine import httpx as sdk_httpx
 from .test_storage_api import ACCESS, FakeExecutor, app_for, fast_script
 
 FACTS = "lakehouse_mvpai.silver.adra_account_facts"

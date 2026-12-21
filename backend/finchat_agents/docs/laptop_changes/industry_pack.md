@@ -1,0 +1,33 @@
+# Industry pack (company laptop)
+
+Do this after `engines_split.md`. Tell Dhivya: `config.py`, `knowledge/loader.py` and the prompts change.
+
+1. Create `backend/finchat_pack_insurance/`. Copy from this repo: `pack.yaml`, `__init__.py`, `pyproject.toml`,
+   `requirements.txt`, `README.md`. Copy `finchat_agents/pack.py` and `tests/test_pack.py` as well (all new files).
+2. Move the company's own files, do not paste ours over them (they hold real users and newer pages):
+   - `finchat_agents/knowledge/` content (all but `.py`) or `knowledge_base/` -> `finchat_pack_insurance/knowledge_base/`
+   - `finchat_agents/config/rbac.v3.yaml` -> `finchat_pack_insurance/rbac.yaml`
+   - `finchat_agents/config/summary_metrics.yaml` -> `finchat_pack_insurance/summary_metrics.yaml`
+3. **Remove `RBAC_FILE`, `KNOWLEDGE_DIR` and `SUMMARY_METRICS_FILE` from `.env` and App Service** if they hold the old paths.
+   They win over the pack, and the old files are gone.
+4. Copilot prompt (attach our `config.py`, `pack.py` and `agents/prompts/` for reference):
+
+   > Read finchat_agents/pack.py. In config.py add industry, pack_dir, pack_path, knowledge_path, rbac_path and
+   > summary_metrics_path as in the attached file, and make knowledge_dir, rbac_file and summary_metrics_file default to "".
+   > Use those paths in knowledge/loader.py, api/app.py, summary/run.py and deploy/uc_grants.py. In agents/prompts/*.md
+   > replace only the industry words with the __PACK_...__ words used in the attached prompts, and keep every other difference
+   > that is in our version. load_prompt must call with_pack. In guardrails/replies.py, agents/greeting.py, agents/tidy.py,
+   > agents/supervisor.py, agents/specialists.py, agents/orchestrator.py, tools/actions.py and
+   > guardrails/output_checks/filters.py take the industry wording from get_pack(). Show the diff.
+
+5. Second Copilot prompt, for layers, app tables and the company question (attach our versions of the files it names):
+
+   > In pack.py, Layers and Entity describe the table layers and what the data is split by. Use them as in the attached files:
+   > knowledge/loader.py, knowledge/models.py, knowledge/concept_map.py, knowledge/generator.py, knowledge/review.py,
+   > tools/catalog.py, tools/sql_guard.py and guardrails/output_checks/filters.py take layer names from the pack;
+   > agents/clarify.py, agents/supervisor.py, agents/orchestrator.py, memory/user_memory.py, memory/filters.py and
+   > tools/resolve.py take the word "company" from it; storage/aiops.py and storage/summary_store.py take the location from
+   > APP_CATALOG and APP_SCHEMA. Keep the check that only finance_chat_* tables in that schema are written. Show the diff.
+
+   The defaults keep today's behaviour: no new App Service setting is needed for insurance.
+6. Deploy `finchat_pack_insurance` next to `finchat_agents`. Without it the app stops at start-up and says so.

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
-from .loader import KNOWLEDGE_DIR
+from .loader import KNOWLEDGE_DIR, LAYERS, SILVER
 from .page import (PageDoc, is_sample_amount_or_date, parse_columns, parse_page, parse_values, render_columns,
                    render_page, render_values)
 
@@ -351,7 +351,7 @@ def _new_front(t: CatalogTable) -> dict[str, Any]:
     return {
         "name": t.table,
         "schema": t.schema,
-        "layer": t.schema if t.schema in ("bronze", "silver", "gold") else "silver",
+        "layer": t.schema if t.schema in LAYERS else SILVER,
         "domain": None,
         "type": "view" if "view" in t.object_type.lower() else "table",
         "status": "active",

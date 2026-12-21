@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from ..llm.types import ToolSpec
+from ..pack import get_pack
 from ..runtime.tools import RunContext, Tool, ToolContext, ToolError
 from .calculate import CALC_KEY
 from .run_sql import RESULTS_KEY, SqlResult
@@ -167,7 +168,7 @@ def make_action_tools(output_dir: Path) -> list[Tool]:
         run = tctx.run
         allowed = allowed_numbers(run.extras.get(RESULTS_KEY, {}).values(), run.extras.get(CALC_KEY, []),
                                   [str(run.extras.get(QUESTION_KEY) or ""), title])
-        md = [f"# {title}", "", f"_Generated {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC by Finance Chat. "
+        md = [f"# {title}", "", f"_Generated {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC by {get_pack().assistant_name}. "
               "Figures come from the queries listed in each section._", ""]
         tables: list[tuple[str, SqlResult]] = []
         bad: list[str] = []

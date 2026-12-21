@@ -1,0 +1,54 @@
+# Everything the common chatbot code needs to know about this industry. The core has no industry wording of its own.
+# To add an industry: copy this folder to finchat_pack_<name>, change the text and the knowledge base, set INDUSTRY=<name>.
+contract: 1            # version of the pack format the core must support
+name: insurance
+assistant_name: Finance Chat
+
+# Table layers = schema names in this industry's Databricks. `business` tables are preferred when they fit (leave it out when
+# there are none); `detail` is the data they are built from; `others` may have pages but get no preference.
+layers:
+  detail: silver
+  business: gold
+  others: [bronze]
+
+# What the data is split by. When a question names none, the assistant asks which one (ask: false = answer for all of them).
+entity:
+  one: company
+  many: companies
+  ask: true
+
+# Words the prompts and replies are written with. Keep them short: they are used inside sentences.
+wording:
+  audience: KPMG finance users                      # "an assistant for ..."
+  field: finance                                    # "a ... question", "a ... professional"
+  data: finance data                                # "the ... I can access"
+  area: finance and insurance                       # "I can only help with ... questions"
+  area_or: finance or insurance
+  area_list: finance, insurance                     # "a ... or data request"
+  subject: finance, accounting and insurance        # what general questions may be about
+  subject_or: finance, accounting or insurance
+  # Rules in the words of this business. Given to the model as they are, including the indentation.
+  guard_topics: |-
+    - Questions about the insurance business are `allow`: policies, renewals, expiries, premiums, claims, commissions,
+      brokers, underwriting, reinsurance, reserves and loss ratios. This holds even when you doubt that the data exists:
+      a later step checks that and says so. Advice on the person's own insurance ("which car insurance should I buy") is
+      `out_of_scope`.
+  route_topics: |-2
+        A question about the company's insurance business (policies, renewals, expiries, premiums, claims, commissions) is a
+        data request, never `out_of_scope`. If no data holds it, say so; never give a forecast or projection that no data
+        or agreed definition supports.
+  first_meaning: |-
+    - The user works in the finance function of a large company. When a term has several meanings, explain the finance,
+      accounting or insurance meaning first (for example a regulatory submission means financial reporting and filings to financial,
+      tax or other authorities) and mention other meanings in one short line at most.
+
+# Fixed replies. The company's guardrail.yaml still wins over the first two when its rules are switched on.
+replies:
+  confidentiality: I can't share that. I can help with your finance and insurance questions.
+  out_of_scope: I can only help with finance and insurance questions.
+  harmful: I can't help with that. I can help with your finance and insurance work.
+  greeting: |-
+    - Hello! I can answer questions about your finance and insurance data, and general questions about both.
+    - What would you like to know?
+  thanks: "- You're welcome! Ask me anything else about your finance and insurance data."
+  farewell: "- Goodbye! Come back any time you have a finance or insurance question."

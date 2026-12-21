@@ -50,7 +50,7 @@ If `app/routers/finance_chat.py` and its line in `app/api.py` are no longer need
 ## 4. Identity and roles
 - **User id:** the Entra object id (`oid`, else `sub`) from `get_current_user`. Fields like `user_id` or `roles` in the
   request body are ignored.
-- **Roles:** `agent_roles(user)` labels are passed to v3 as groups. In `finchat_agents/config/rbac.v3.yaml`, map each
+- **Roles:** `agent_roles(user)` labels are passed to v3 as groups. In `finchat_pack_insurance/rbac.yaml`, map each
   label under `group_roles` to a v3 role:
   ```yaml
   group_roles:
@@ -117,7 +117,7 @@ v3's own time limit is `AGENT_MAX_SECONDS` (300 by default). Set it **below the 
 - **Explanation without a KPI:** the UI shows nothing (`normalizeExplanation` returns null). Notices are added to the
   answer text instead. Optional UI change: let `chat-explanation.tsx` render steps, filters and caveats when `kpi` is null.
 - **Role labels:** Admin, CFO, Controller, AP analyst, AR analyst, Treasurer, Fixed asset analyst. All seven are mapped in
-  `rbac.v3.yaml` (`group_roles`). The mapping needs Karthik's confirmation (see the TODOs in that file).
+  `rbac.yaml` (industry pack) (`group_roles`). The mapping needs Karthik's confirmation (see the TODOs in that file).
 - **Clarifications:** `Record<string, string>` such as `{"period": "Q3 FY2026", "entity": "US"}`; v3 appends it to the question as text.
 - **Still open:**
   - history order (v3 sends newest first), and what `threads=true` means in the UI (v3 returns the newest `limit` conversations);

@@ -1,6 +1,6 @@
 # Concept map
 
-Generated from `knowledge/concepts/` by `python -m finchat_agents.knowledge.loader --write-index`. Do not edit by hand.
+Generated from `knowledge_base/concepts/` by `python -m finchat_agents.knowledge.loader --write-index`. Do not edit by hand.
 
 ## ap
 

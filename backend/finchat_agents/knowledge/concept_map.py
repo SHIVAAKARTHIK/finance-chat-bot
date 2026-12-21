@@ -1,6 +1,6 @@
 """The concepts layer: business concepts, how they relate, and what their words mean in the data.
 
-One YAML file per business area in `knowledge/concepts/`. A concept is a thing the business talks about (a
+One YAML file per business area in `knowledge_base/concepts/`. A concept is a thing the business talks about (a
 reconciliation, a fixed asset). It says which table holds it, which words name it, which states it can be in (as SQL
 conditions), what can be measured on it (as SQL aggregates), which columns answer common questions and which other
 concepts it relates to (through approved joins).
@@ -18,6 +18,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlglot import exp
 
+from ..pack import get_pack
 from .models import GlossaryEntry
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -191,18 +192,19 @@ def render(concept: Concept, kb: "Knowledge", asked: set[str] | None = None) -> 
     mark = lambda t: " (asked about)" if t.name in asked else ""  # noqa: E731
     lines = [f"### {concept.name}: {page.meta.fqn}", concept.means]
     gold_off = getattr(kb, "gold_off", False)
-    if gold_off and page.meta.layer == "gold":
+    gold, silver = get_pack().layers.business, get_pack().layers.detail
+    if gold_off and page.meta.layer == gold:
         sources = [kb.tables[t].meta.fqn for t in kb.silver_sources(concept.table) if t in kb.searchable()]
-        lines = [f"### {concept.name}: gold tables are switched off; build it from the silver tables "
+        lines = [f"### {concept.name}: {gold} tables are switched off; build it from the {silver} tables "
                  f"{', '.join(sources)}", concept.means,
-                 "The conditions and calculations below are the business definition, written on the gold view's "
-                 "columns. Apply the same logic to the silver tables (check their columns with describe_table) and "
-                 "never query the gold view."]
+                 "The conditions and calculations below are the business definition, written on the "
+                 f"{gold} view's columns. Apply the same logic to the {silver} tables (check their columns with "
+                 f"describe_table) and never query the {gold} view."]
         page = None  # grain and company column below belong to the gold view
     if page is not None and page.meta.grain:
         lines.append(f"Grain: {page.meta.grain}.")
     if page is not None and page.meta.entity_column:
-        lines.append(f"Company column: {page.meta.entity_column}.")
+        lines.append(f"{get_pack().entity.one.capitalize()} column: {page.meta.entity_column}.")
     if concept.states:
         lines.append("States (use these conditions):")
         lines += [f"- {s.name}{mark(s)}: {s.means} Condition: {s.condition}" for s in concept.states]
@@ -220,8 +222,8 @@ def render(concept: Concept, kb: "Knowledge", asked: set[str] | None = None) -> 
         for rel in concept.relations:
             other = by_id[rel.to]
             target = kb.tables[other.table]
-            if gold_off and target.meta.layer == "gold":  # never point at a gold table: name what it is built from
-                built = ", ".join(kb.tables[t].meta.fqn for t in kb.silver_sources(other.table)) or "its silver sources"
+            if gold_off and target.meta.layer == gold:  # never point at a gold table: name what it is built from
+                built = ", ".join(kb.tables[t].meta.fqn for t in kb.silver_sources(other.table)) or f"its {silver} sources"
                 lines.append(f"- {rel.means} ({other.name}: built from {built}).")
                 continue
             line = f"- {rel.means} ({other.name}: {target.meta.fqn})"
@@ -233,11 +235,11 @@ def render(concept: Concept, kb: "Knowledge", asked: set[str] | None = None) -> 
 
 
 def markdown(concepts: list[Concept]) -> str:
-    """A readable map of the concepts (knowledge/CONCEPTS.md)."""
+    """A readable map of the concepts (knowledge_base/CONCEPTS.md)."""
     by_id = {c.id: c for c in concepts}
     node = lambda c: c.id.replace("-", "_")  # noqa: E731
     lines = ["# Concept map", "",
-             "Generated from `knowledge/concepts/` by `python -m finchat_agents.knowledge.loader --write-index`. Do not edit "
+             "Generated from `knowledge_base/concepts/` by `python -m finchat_agents.knowledge.loader --write-index`. Do not edit "
              "by hand.", ""]
     for domain in dict.fromkeys(c.domain for c in concepts):
         own = [c for c in concepts if c.domain == domain]

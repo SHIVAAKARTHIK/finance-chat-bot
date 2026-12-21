@@ -35,7 +35,7 @@ def test_prompts_and_summary_queries_follow_the_configured_catalog(monkeypatch):
         assert CATALOG_TOKEN not in load_prompt("fast_sql") and NEW in load_prompt("fast_sql")
     finally:
         load_prompt.cache_clear()
-    cfg = load_config(config.get_settings().resolve_path("config/summary_metrics.yaml"), NEW)
+    cfg = load_config(config.get_settings().summary_metrics_path, NEW)
     assert CATALOG_TOKEN not in "".join(m.sql for m in cfg.metrics) and NEW in "".join(m.sql for m in cfg.metrics)
 
 

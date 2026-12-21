@@ -58,7 +58,7 @@ def test_default_role_applies_when_set():
 
 def test_shipped_access_file_loads():
     s = get_settings()
-    cfg = AccessConfig.load(s.resolve_path(s.rbac_file))
+    cfg = AccessConfig.load(s.rbac_path)
     assert cfg.default_role is None  # unknown user = no access
     assert cfg.resolve_role("x", ["CFO"]).domains == ["*"]
     assert cfg.resolve_role("x", ["AR analyst"]).domains == ["ar"]

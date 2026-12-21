@@ -43,7 +43,7 @@ class TableMeta(BaseModel):
     name: str
     schema_: str = Field(alias="schema")
     catalog: str = DEFAULT_CATALOG
-    layer: Literal["bronze", "silver", "gold"]
+    layer: str  # one of the pack's layers
     domain: str | None = None
     type: Literal["fact", "dim", "view", "table"] = "table"
     status: Literal["active", "broken"] = "active"

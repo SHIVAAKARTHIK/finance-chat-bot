@@ -31,7 +31,7 @@ from finchat_agents.tracing import MemorySink, Tracer
 from .fakes import DT, L, S, FakeMcpServer, data_responder, make_deps
 
 SERVICE = UserAccess(user_id="service", role=Role(name="finance_all", domains=["*"]))
-CFG = load_config(Settings(_env_file=None).resolve_path("config/summary_metrics.yaml"))
+CFG = load_config(Settings(_env_file=None).summary_metrics_path)
 D = "DECIMAL"
 
 

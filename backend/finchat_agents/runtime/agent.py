@@ -1,4 +1,4 @@
-"""Agent = name + system prompt + model + tools, run with our ReAct loop.
+"""Agent = name + system prompt + model + tools, run by the ReAct engine chosen with REACT_ENGINE (see engine.py).
 
 `as_tool()` exposes an agent to another agent as `ask_<name>(task, context?)`. Every call starts a fresh context
 (new message list) and returns a structured AgentResult. Only the supervisor talks to the user.
@@ -14,8 +14,7 @@ from pydantic import BaseModel, Field
 from ..llm.types import LLMResult, Message, ModelHandle, ToolSpec, Usage
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
-from .loop import LoopResult, ToolCallRecord, run_loop
-from .sdk_loop import run_loop_sdk, sdk_engine_available
+from .engine import LoopResult, ToolCallRecord, select_engine
 from .tools import RunContext, Tool, ToolContext
 
 FINISH_TOOL_NAME = "submit_result"
@@ -114,7 +113,7 @@ class Agent:
         initial: LLMResult | None = None,
     ) -> AgentResult:
         run_ctx = ctx.child(self.max_seconds)
-        use_sdk = ctx.extras.get("react_engine", "own") == "anthropic_sdk" and sdk_engine_available(self.llm)
+        engine = select_engine(ctx.extras, self.name, self.llm)
         extra = await self.extra_context(task, ctx)
         context = "\n\n".join(c for c in (context, extra) if c) or None
         user_text = task if not context else f"{task}\n\n<context>\n{context}\n</context>"
@@ -123,10 +122,9 @@ class Agent:
         await ctx.tracer.emit(
             "agent_start", agent=self.name, started_at=started,
             payload={"task": preview(task, 2000), "parent_call_id": parent_call_id, "model": self.llm.model,
-                     "engine": "anthropic_sdk" if use_sdk else "own"},
+                     "engine": engine.name},
         )
-        loop_fn = run_loop_sdk if use_sdk else run_loop
-        loop_result: LoopResult = await loop_fn(
+        loop_result: LoopResult = await engine.run(
             llm=self.llm,
             system=self.system_prompt,
             messages=messages,

@@ -8,7 +8,7 @@ from finchat_agents.llm.types import Message, ModelHandle
 
 from .conftest import add_tool
 from .test_providers import ADD, NS, _FakeAnthropicMessages
-from .test_sdk_engine import _msg, _run, _text, make_llm
+from finchat_engine_anthropic.tests.test_sdk_engine import _msg, _run, _text, make_llm
 
 SENT = {"extra_body": {"temperature": 0.0}}
 OFF = {"thinking": {"type": "disabled"}}

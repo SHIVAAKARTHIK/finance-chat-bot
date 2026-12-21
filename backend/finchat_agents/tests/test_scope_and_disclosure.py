@@ -106,7 +106,7 @@ async def test_the_knowledge_agent_prompt_is_finance_only_and_has_the_marker(kb,
     env = await orch.answer("What is IFRS 16?", ALL)
     assert env.status == "answered" and env.answer.startswith("General knowledge:")
     prompt = resp_p.calls[0]["system"]
-    assert OUT_OF_SCOPE_MARKER in prompt and "only about finance and accounting" in prompt and "{INDUSTRIES}" not in prompt
+    assert OUT_OF_SCOPE_MARKER in prompt and "only about finance, accounting and insurance" in prompt and "{INDUSTRIES}" not in prompt
 
 
 async def test_the_marker_never_reaches_the_user_from_a_mixed_answer(kb, folder):
@@ -145,8 +145,8 @@ def test_out_of_scope_reply_is_the_company_message_or_the_finance_default():
     from finchat_agents.guardrails.loader import Guardrails
     from finchat_agents.guardrails.replies import out_of_scope_reply
 
-    assert out_of_scope_reply(Guardrails([], {})) == "I can only help with finance questions."
-    assert out_of_scope_reply(None) == "I can only help with finance questions."
+    assert out_of_scope_reply(Guardrails([], {})) == "I can only help with finance and insurance questions."
+    assert out_of_scope_reply(None) == "I can only help with finance and insurance questions."
 
 
 async def test_a_mixed_message_answers_the_finance_part_and_declines_the_rest(kb, folder):
@@ -165,5 +165,27 @@ async def test_a_mixed_message_answers_the_finance_part_and_declines_the_rest(kb
 def test_the_prompts_allow_a_mixed_message():
     from finchat_agents.agents.specialists import load_prompt
 
-    assert "mixes a finance or company-data request with a part outside" in load_prompt("input_guard")
+    assert "mixes a finance, insurance or company-data request with a part outside" in load_prompt("input_guard")
     assert "finance_part" in load_prompt("supervisor") and "declined_part" in load_prompt("supervisor")
+
+
+# ---------------------------------------------------------------- finance and insurance are both in scope
+
+def test_every_scope_text_covers_insurance_and_finance():
+    import yaml
+
+    from finchat_agents.agents.specialists import load_prompt
+    from finchat_agents.config import PACKAGE_DIR
+    from finchat_agents.guardrails import replies
+
+    for name in ("input_guard", "supervisor", "knowledge"):
+        text = " ".join(load_prompt(name).split())
+        assert "finance" in text and "insurance" in text, name
+    guard = " ".join(load_prompt("input_guard").split())
+    assert "Questions about the insurance business are `allow`" in guard and "even when you doubt that the data exists" in guard
+    assert "which car insurance should I buy" in guard  # personal advice stays out of scope
+    assert "never `out_of_scope`" in load_prompt("supervisor")
+    for reply in (replies.DEFAULT_OUT_OF_SCOPE, replies.DEFAULT_CONFIDENTIALITY, replies.DEFAULT_HARMFUL):
+        assert "finance and insurance" in reply
+    values = yaml.safe_load((PACKAGE_DIR / "guardrails" / "guardrail.yaml.example").read_text(encoding="utf-8"))["values"]
+    assert all("insurance" in values[k] for k in ("APPROVED_DOMAIN", "IN_SCOPE_TOPICS", "OUT_OF_SCOPE_MESSAGE"))

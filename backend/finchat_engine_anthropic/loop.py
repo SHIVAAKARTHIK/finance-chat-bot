@@ -1,4 +1,5 @@
-"""ReAct loop run by the Anthropic SDK tool runner (`client.beta.messages.tool_runner`), as an alternative to `run_loop`.
+"""ReAct loop run by the Anthropic SDK tool runner (`client.beta.messages.tool_runner`), as an alternative to the
+Python engine.
 
 Selected with REACT_ENGINE=anthropic_sdk (default: own). Same inputs and the same `LoopResult`, so agents, tools, the
 guardrails inside the tools, the SQL-call budget, the run deadline, the step limit, tracing and the finish tool all work
@@ -9,7 +10,7 @@ as before. What differs from our own loop:
 Retries follow the same rules as our loop (runtime/retry.py): the SDK's own retries are off, and after a failed request
 a new runner continues from the conversation so far, so no tool runs twice.
 A large conversation is trimmed and an oversized request is not sent, with the same rules as our loop (size_guard.py).
-Only Claude providers expose `sdk_client()`; other models, and any provider without it, use `run_loop`.
+Only Claude providers expose `sdk_client()`; other models, and any provider without it, use the Python engine.
 """
 from __future__ import annotations
 
@@ -18,15 +19,16 @@ import itertools
 import json
 from typing import Any
 
-from ..llm.claude_bedrock import (_CACHE, map_anthropic_error, messages_to_anthropic, model_options,
-                                  parse_anthropic_response)
-from ..llm.types import LLMError, LLMResult, Message, ModelHandle, ToolCall, ToolResultBlock, ToolSpec, Usage
-from ..tracing.events import utcnow
-from ..tracing.tracer import preview
-from .loop import LoopResult, ToolCallRecord, _fallback_partial, execute_tool, trim_if_large
-from .retry import retry_delay
-from .size_guard import estimate_tokens
-from .tools import RunContext, Tool
+from finchat_agents.llm.claude_bedrock import (_CACHE, map_anthropic_error, messages_to_anthropic, model_options,
+                                               parse_anthropic_response)
+from finchat_agents.llm.types import (LLMError, LLMResult, Message, ModelHandle, ToolCall, ToolResultBlock, ToolSpec,
+                                      Usage)
+from finchat_agents.runtime.engine import LoopResult, ToolCallRecord, execute_tool, fallback_partial, trim_if_large
+from finchat_agents.runtime.retry import retry_delay
+from finchat_agents.runtime.size_guard import estimate_tokens
+from finchat_agents.runtime.tools import RunContext, Tool
+from finchat_agents.tracing.events import utcnow
+from finchat_agents.tracing.tracer import preview
 
 
 def sdk_engine_available(llm: ModelHandle) -> bool:
@@ -101,7 +103,7 @@ async def run_loop_sdk(
 
     async def partial(reason: str) -> LoopResult:
         await ctx.tracer.emit("budget_stop", agent=agent, step=step, payload={"reason": reason})
-        return done("partial", _fallback_partial(reason, messages, records), reason, fallback=True)
+        return done("partial", fallback_partial(reason, messages, records), reason, fallback=True)
 
     async def record_call(result: LLMResult, started: Any) -> None:
         nonlocal usage, llm_calls

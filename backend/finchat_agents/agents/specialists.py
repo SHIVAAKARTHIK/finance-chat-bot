@@ -1,4 +1,5 @@
-"""Catalog, SQL and knowledge agents. Prompts live in agents/prompts/*.md; table knowledge in knowledge/."""
+"""Catalog, SQL and knowledge agents. Prompts live in agents/prompts/*.md; industry wording and table knowledge
+in the industry pack (pack.py)."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -9,6 +10,7 @@ from ..access.rbac import UserAccess
 from ..config import with_catalog
 from ..knowledge.loader import Knowledge
 from ..llm.types import ModelHandle
+from ..pack import get_pack, with_pack
 from ..runtime.agent import Agent
 from ..runtime.tools import RunContext, Tool, ToolContext
 
@@ -23,7 +25,7 @@ NO_DATA_RULE = ("data_rule", "input_guard")
 
 @lru_cache(maxsize=None)
 def load_prompt(name: str) -> str:
-    text = with_catalog((PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")).strip()
+    text = with_pack(with_catalog((PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8"))).strip()
     if name in NO_DATA_RULE:
         return text
     return f"{text}\n\n{load_prompt('data_rule')}"
@@ -159,7 +161,7 @@ def build_knowledge_agent(llm: ModelHandle, tools: dict[str, Tool], **kw: Any) -
         llm,
         _pick(tools, ("get_glossary",)),
         description="Answer a general question (concepts, standards, regulation, how-to) from model knowledge, only about "
-                    "finance and accounting. No company data, no web.",
+                    f"{get_pack().wording.subject}. No company data, no web.",
         max_steps=4,
         **kw,
     )

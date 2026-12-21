@@ -40,7 +40,7 @@ def build_service(settings: Settings | None = None) -> ChatService:
     sinks = [JsonlFileSink(s.resolve_path(s.trace_dir) / "events.jsonl")]
     orch = Orchestrator(deps=deps, sql_llm=sql_model(s), response_llm=response_model(s), sinks=sinks)
     store = build_store(s)
-    return ChatService(orch, AccessConfig.load(s.resolve_path(s.rbac_file)), store=store,
+    return ChatService(orch, AccessConfig.load(s.rbac_path), store=store,
                        writer=BackgroundWriter() if store else None)
 
 

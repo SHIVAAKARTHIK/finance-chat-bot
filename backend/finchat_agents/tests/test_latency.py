@@ -17,7 +17,7 @@ from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.gpt_oss_bedrock import GptOssBedrockProvider
 from finchat_agents.llm.types import LLMError, Message, ModelHandle
 from finchat_agents.runtime.llm_call import traced_complete
-from finchat_agents.runtime.loop import run_loop
+from finchat_engine_python.loop import run_loop
 from finchat_agents.runtime.tools import RunContext
 from finchat_agents.tools import build_data_tools
 

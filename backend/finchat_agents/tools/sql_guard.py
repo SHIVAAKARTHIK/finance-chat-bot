@@ -19,7 +19,7 @@ from sqlglot.optimizer.qualify import qualify
 from sqlglot.optimizer.scope import traverse_scope
 
 from ..access.rbac import UserAccess
-from ..knowledge.loader import Knowledge
+from ..knowledge.loader import GOLD, SILVER, Knowledge
 from ..knowledge.models import TablePage
 
 DIALECT = "databricks"
@@ -143,8 +143,8 @@ def check_tables(root: exp.Query, kb: Knowledge) -> list[TablePage]:
             else:
                 problems.append(f"Table {page.meta.fqn} is a copy; the source of truth is {targets}. Query that instead.")
             continue
-        if getattr(kb, "gold_off", False) and page.meta.layer == "gold":
-            problems.append(f"Table {page.meta.fqn} cannot be used: gold tables are switched off here; use silver tables.")
+        if getattr(kb, "gold_off", False) and page.meta.layer == GOLD:
+            problems.append(f"Table {page.meta.fqn} cannot be used: {GOLD} tables are switched off here; use {SILVER} tables.")
             continue
         if page.meta.status == "broken":
             problems.append(f"Table {page.meta.fqn} cannot be queried right now (it is marked broken: {page.meta.broken_error or 'see REVIEW.md'}).")

@@ -17,6 +17,7 @@ from typing import Any
 from ..access.rbac import UserAccess
 from ..knowledge.models import TablePage
 from ..llm.types import ToolSpec
+from ..pack import get_pack
 from ..runtime.tools import GuardrailRefusal, Tool, ToolContext, ToolError
 from .catalog import column_values, visible_table
 from .deps import DataDeps, access_of
@@ -306,7 +307,7 @@ def _entity_columns(page: TablePage) -> list[str]:
     cols = [page.meta.entity_column] if page.meta.entity_column else []
     for c in page.columns:
         text = " ".join([c.meaning, *c.synonyms]).lower()
-        if c.name not in cols and not c.pii and "NAME" in c.name.upper() and ("entity" in text or "company" in text):
+        if c.name not in cols and not c.pii and "NAME" in c.name.upper() and ("entity" in text or "company" in text or get_pack().entity.one in text):
             cols.append(c.name)
     return cols  # type: ignore[return-value]
 

@@ -13,6 +13,7 @@ from sqlglot import exp
 
 from ..knowledge.loader import Knowledge
 from ..knowledge.models import TablePage
+from ..pack import get_pack
 
 
 def _entity_columns(page: TablePage) -> set[str]:
@@ -22,7 +23,7 @@ def _entity_columns(page: TablePage) -> set[str]:
         cols.add(ec.lower())
     for c in page.columns:
         text = " ".join([c.meaning, *c.synonyms]).lower()
-        if not c.pii and "NAME" in c.name.upper() and ("entity" in text or "company" in text):
+        if not c.pii and "NAME" in c.name.upper() and ("entity" in text or "company" in text or get_pack().entity.one in text):
             cols.add(c.name.lower())
     return cols
 

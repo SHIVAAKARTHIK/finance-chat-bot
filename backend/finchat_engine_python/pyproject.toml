@@ -1,0 +1,25 @@
+# This folder is the whole package, so it can become its own repository as it is.
+# It needs the chatbot core (finchat_agents), which is not a published package yet: install the core separately.
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finchat-engine-python"
+version = "0.1.0"
+description = "Finance Chat engine: our own Python ReAct loop (default)"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[tool.setuptools]
+packages = ["finchat_engine_python"]
+package-dir = { "finchat_engine_python" = "." }
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.pytest.ini_options]
+pythonpath = [".."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

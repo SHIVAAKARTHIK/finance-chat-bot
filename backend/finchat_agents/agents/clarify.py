@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 from ..access.rbac import UserAccess
+from ..pack import get_pack
 from ..memory.user_memory import asks_all_entities, unnamed_entities
 from ..tools.catalog import column_values, visible_table
 from ..tools.deps import DataDeps
@@ -17,6 +18,7 @@ from ..tracing.databricks import called_by
 
 log = logging.getLogger(__name__)
 
+ENTITY = get_pack().entity
 TABLES_TRIED = 3
 COMPANY_OPTIONS = 3  # buttons for single companies, beside "all companies"
 COMPANIES_LISTED = 10
@@ -67,10 +69,10 @@ async def company_clarification(deps: DataDeps, access: UserAccess, message: str
     if any(len(unnamed_entities(companies, text)) < len(companies) for text in (message, question)):
         return None
     base = question.strip()
-    options = [f"{base} (company {c})" for c in companies[:COMPANY_OPTIONS]] + [f"{base} (for all companies)"]
+    options = [f"{base} ({ENTITY.one} {c})" for c in companies[:COMPANY_OPTIONS]] + [f"{base} (for all {ENTITY.many})"]
     listed = ", ".join(companies[:COMPANIES_LISTED])
     if len(companies) > COMPANIES_LISTED:
         listed += " and others"
-    text = (f"Which company do you mean? Companies with data include: {listed}. "
-            "Choose an option, type a company, or ask for all companies.")
+    text = (f"Which {ENTITY.one} do you mean? {ENTITY.many.capitalize()} with data include: {listed}. "
+            f"Choose an option, type a {ENTITY.one}, or ask for all {ENTITY.many}.")
     return text, options

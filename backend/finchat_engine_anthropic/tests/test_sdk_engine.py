@@ -13,11 +13,11 @@ except ImportError:  # pragma: no cover
 from finchat_agents.llm.claude_api import ClaudeApiProvider
 from finchat_agents.llm.types import Message, ModelHandle, ToolSpec
 from finchat_agents.runtime.agent import Agent
-from finchat_agents.runtime.sdk_loop import run_loop_sdk
+from finchat_engine_anthropic.loop import run_loop_sdk
 from finchat_agents.runtime.tools import RunContext, ToolError, tool
 from finchat_agents.tracing import MemorySink, Tracer
 
-from .conftest import add_tool, fake_sql_tool
+from finchat_agents.tests.conftest import add_tool, fake_sql_tool
 
 FINISH = ToolSpec(name="submit_result", description="Finish.", input_schema={
     "type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]})

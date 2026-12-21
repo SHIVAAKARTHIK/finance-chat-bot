@@ -9,7 +9,7 @@ switching is choosing which image the VM runs.
 
 1. In the existing backend `Dockerfile`, add the lines between the `v3 lines` markers in
    [`deploy/Dockerfile.v3`](../deploy/Dockerfile.v3): install `finchat_agents/requirements.txt`, copy
-   `finchat_agents/`, create `traces/` and `outputs/`. If the image runs as a non-root user, that user needs write access to those two folders.
+   `finchat_agents/`, the `finchat_engine_*/` folders and `finchat_pack_insurance/` (side by side), create `traces/` and `outputs/`. If the image runs as a non-root user, that user needs write access to those two folders.
 2. Add the exclusions in [`deploy/Dockerfile.v3.dockerignore`](../deploy/Dockerfile.v3.dockerignore) to the
    backend's `.dockerignore`. In particular, `.env`, `traces/`, `outputs/`, `tests/`, `eval/` and `reference/` never go into the image.
 3. In the backend's FastAPI entry point (where `app = FastAPI(...)` is created):
@@ -65,7 +65,7 @@ See [`deploy/docker-compose.v3.yml`](../deploy/docker-compose.v3.yml); use the s
 - `image: finchat-backend:${BACKEND_IMAGE_TAG:-finance-agentic}`: one variable decides v3 or v2.
 - `env_file: ./backend/.env`.
 - Named volumes for `finchat_agents/traces` and `finchat_agents/outputs` (exported files survive restarts).
-- `rbac.v3.yaml` mounted read-only (change roles without rebuilding).
+- `rbac.yaml` (industry pack) mounted read-only (change roles without rebuilding).
 - Healthcheck on `/v3/health/live` with a 240 s start period. A stopped SQL warehouse can take a few minutes to start during warm-up.
 
 Deploy:

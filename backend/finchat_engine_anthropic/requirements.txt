@@ -1,0 +1,2 @@
+# Already part of the core today (its Claude provider uses the same library).
+anthropic[bedrock]>=2.12,<3

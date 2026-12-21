@@ -193,6 +193,7 @@ def test_image_excludes_secrets_and_local_data():
     dockerfile = (PKG / "deploy" / "Dockerfile.v3").read_text(encoding="utf-8")
     assert "ENV AWS_" not in dockerfile and "AZURE_CLIENT_SECRET" not in dockerfile and "COPY .env" not in dockerfile
     assert "/v3/health/live" in dockerfile
+    assert "COPY finchat_pack_${INDUSTRY}/" in dockerfile and "COPY finchat_engine_python/" in dockerfile
 
 
 def test_runtime_never_imports_excluded_folders():

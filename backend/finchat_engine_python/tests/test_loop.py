@@ -5,10 +5,10 @@ import time
 from finchat_agents.llm import fake
 from finchat_agents.llm.fake import FakeProvider
 from finchat_agents.llm.types import LLMError, Message, ToolResultBlock, ToolSpec
-from finchat_agents.runtime.loop import run_loop
+from finchat_engine_python.loop import run_loop
 from finchat_agents.runtime.tools import ToolError, tool
 
-from .conftest import add_tool, fake_sql_tool, handle, sleeper
+from finchat_agents.tests.conftest import add_tool, fake_sql_tool, handle, sleeper
 
 
 async def _run(provider, ctx, tools=(), max_steps=15, **kw):

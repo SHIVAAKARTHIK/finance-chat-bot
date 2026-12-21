@@ -156,7 +156,7 @@ def test_only_a_bare_greeting_is_a_greeting(text, kind):
 
 def test_the_greeting_reply_is_finance_and_bullets():
     out = _greeting.reply("greeting")
-    assert out.startswith("- Hello! I can answer questions about your finance data, and general questions about finance.") and all(line.startswith("- ") for line in out.splitlines())
+    assert out.startswith("- Hello! I can answer questions about your finance and insurance data, and general questions about both.") and all(line.startswith("- ") for line in out.splitlines())
 
 
 # ---- one number format ----------------------------------------------------------------------------------------------

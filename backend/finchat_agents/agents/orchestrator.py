@@ -30,6 +30,7 @@ from ..guardrails.replies import (OUT_OF_SCOPE_MARKER, PERSONAL_DATA_NOTICE, PER
 from ..knowledge.loader import Knowledge
 from ..llm.factory import is_claude
 from ..llm.types import LLMError, Message, ModelHandle
+from ..pack import get_pack
 from ..runtime.agent import AgentResult
 from ..runtime.llm_call import traced_complete
 from ..runtime.size_guard import RequestTooLarge
@@ -423,7 +424,7 @@ class Orchestrator:
         if not user.has_access:
             await log_decision(ctx, "access_check", "block", "role_access", "no role is assigned to this user")
             env.status, env.debug.mode = "declined", "declined"
-            env.answer = "You do not have access to Finance Chat data yet. Please ask an administrator to assign you a role."
+            env.answer = f"You do not have access to {get_pack().assistant_name} data yet. Please ask an administrator to assign you a role."
             return
         await log_decision(ctx, "access_check", "allow", "role_access", f"role {user.role.name}")
         if which := greeting.kind(message):  # "Hi", "thanks", "bye": a fixed reply, nothing is read and nothing is refused
@@ -484,7 +485,7 @@ class Orchestrator:
             _ask(env, route.clarify_question or CLARIFY_TEXT, route.options)
             return
 
-        if (self.settings.clarify_missing_company and route.company == "missing"
+        if (self.settings.clarify_missing_company and get_pack().entity.ask and route.company == "missing"
                 and route.classification != "general"):
             started = utcnow()
             ask = await company_clarification(self.deps, user, message, question)

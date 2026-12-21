@@ -1,4 +1,4 @@
-"""After a catalog run: propose joins, list lineage, and write knowledge/REVIEW.md for Karthik.
+"""After a catalog run: propose joins, list lineage, and write knowledge_base/REVIEW.md for Karthik.
 
 Proposed joins come from declared foreign keys (Keys sheet) and from key-name matches (a table holding every column
 of another table's primary key). They go to joins_proposed.yaml with status `proposed`; get_join_path only uses
@@ -14,7 +14,7 @@ import yaml
 
 from ..config import CATALOG_TOKEN
 from .generator import CatalogTable, GenerateReport
-from .loader import Knowledge
+from .loader import SILVER, Knowledge
 
 GENERIC_KEYS = {"id", "key", "hash_key", "month", "year", "section", "line_sort", "name", "code", "status",
                 "row_id", "date", "period", "value", "type", "description"}
@@ -77,7 +77,7 @@ def lineage(kb: Knowledge) -> list[dict[str, Any]]:
     out = []
     for tid, p in sorted(kb.tables.items()):
         for src in p.meta.built_from:
-            src_page = kb.resolve_table(src) or kb.resolve_table(f"silver.{src}")
+            src_page = kb.resolve_table(src) or kb.resolve_table(f"{SILVER}.{src}")
             out.append({"table": tid, "built_from": src_page.id if src_page else src, "known": src_page is not None})
     return out
 

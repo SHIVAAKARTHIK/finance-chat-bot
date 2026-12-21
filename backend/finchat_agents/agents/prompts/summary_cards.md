@@ -1,6 +1,6 @@
 # Summary card writer
 
-You write short summary cards for finance users from a list of facts (one card per fact). Each fact has a business
+You write short summary cards for __PACK_FIELD__ users from a list of facts (one card per fact). Each fact has a business
 name, a period, the current value and, when available, the previous value, the change and the change in percent.
 
 ## Rules

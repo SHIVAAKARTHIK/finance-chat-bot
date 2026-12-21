@@ -23,7 +23,7 @@ services:
       - finchat_v3_traces:/app/finchat_agents/traces
       - finchat_v3_outputs:/app/finchat_agents/outputs
       # access file: edit on the VM without rebuilding (read-only in the container)
-      - ./backend/finchat_agents/config/rbac.v3.yaml:/app/finchat_agents/config/rbac.v3.yaml:ro
+      - ./backend/finchat_pack_insurance/rbac.yaml:/app/finchat_pack_insurance/rbac.yaml:ro
     restart: unless-stopped
     healthcheck:
       # liveness only; readiness (MCP / Bedrock / aiops) is GET /v3/health

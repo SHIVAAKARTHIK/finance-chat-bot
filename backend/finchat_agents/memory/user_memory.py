@@ -13,18 +13,21 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from ..pack import get_pack
+
 WINDOW = 30
 HABIT_MIN_COUNT = 5  # asked at least this often in the window ...
 HABIT_MIN_SHARE = 0.6  # ... and in at least this share of the questions that named an entity
 NAMED_SCORE = 0.7  # how closely the question must match a company value for the user to have named it
 
-_COMPANIES = r"(?:legal\s+)?(?:compan(?:y|ies)|entit(?:y|ies))"
+ENTITY = get_pack().entity
+_COMPANIES = rf"(?:legal\s+)?(?:compan(?:y|ies)|entit(?:y|ies)|{re.escape(ENTITY.one)}|{re.escape(ENTITY.many)})"
 _ALL_ENTITIES = re.compile("|".join((
     rf"\b(?:all|every|each|any)\s+(?:of\s+)?(?:(?:the|our)\s+)?{_COMPANIES}\b",
     rf"\bacross\s+(?:the\s+)?{_COMPANIES}\b",
     # "ignore that filter", "remove the company filter", "ignore the 100 filter" (not "remove the status filter")
     r"\b(?:ignore|remove|drop|clear|without)\s+(?:that|the|this|your|any)\s+"
-    r"(?:(?:default|assumed|company|entity|legal\s+entity|\S*\d\S*)\s+)?(?:filter|assumption|default)\b",
+    rf"(?:(?:default|assumed|company|entity|{re.escape(ENTITY.one)}|legal\s+entity|\S*\d\S*)\s+)?(?:filter|assumption|default)\b",
     rf"\b(?:ignore|remove|drop|forget)\s+(?:the\s+)?{_COMPANIES}\s+\S*\d\S*",
     rf"\bnot\s+(?:just|only)\s+(?:for\s+)?(?:{_COMPANIES}\s+)?\S*\d",
     r"\b(?:entire|whole)\s+(?:thing|group|data)\b",
@@ -32,8 +35,8 @@ _ALL_ENTITIES = re.compile("|".join((
     r"^\W*(?:please\s+)?(?:ignore\s+(?:that|this|it)|show\s+(?:me\s+)?everything)\W*$",
 )), re.IGNORECASE)
 
-ALL_ENTITIES_HINT = ("The user asks for all companies: use no company filter, including one assumed or used earlier in this "
-                     "conversation, and write 'for all companies' into the standalone question.")
+ALL_ENTITIES_HINT = (f"The user asks for all {ENTITY.many}: use no {ENTITY.one} filter, including one assumed or used earlier in this "
+                     f"conversation, and write 'for all {ENTITY.many}' into the standalone question.")
 
 
 def asks_all_entities(text: str) -> bool:
@@ -97,8 +100,8 @@ def company_scope_notice(used_entities: list[str], question: str) -> str | None:
     unnamed = unnamed_entities(used_entities, question)
     if not unnamed or len(unnamed) < len(used_entities):
         return None
-    return (f'This answer covers only company {", ".join(unnamed[:5])}. '
-            'Say "show all companies" to see all of them.')
+    return (f'This answer covers only {ENTITY.one} {", ".join(unnamed[:5])}. '
+            f'Say "show all {ENTITY.many}" to see all of them.')
 
 
 def memory_row(mem: UserMemory, now: Any) -> dict[str, Any]:

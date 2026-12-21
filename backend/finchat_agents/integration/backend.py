@@ -7,7 +7,7 @@ POST /finance-chat/clear-context   {conversation_id}: later questions ignore eve
 
 Identity comes from the backend's own `get_current_user` dependency (validated Entra token) and its `agent_roles(user)`
 role labels; the request body never carries a trusted user id or roles. The role labels are the "groups" that
-config/rbac.v3.yaml maps to v3 roles (`group_roles`).
+rbac.yaml of the industry pack maps to v3 roles (`group_roles`).
 """
 # NOTE: no `from __future__ import annotations` here, on purpose. slowapi (the backend's rate limiter) wraps each route function
 # with functools.wraps; FastAPI 0.115 then resolves STRING annotations in the wrapper's module and fails to find

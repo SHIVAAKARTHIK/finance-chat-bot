@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import re
 
-_FILLER = r"(?:there|team|all|everyone|assistant|bot|finance chat|again)"
+from ..pack import get_pack
+
+_FILLER = rf"(?:there|team|all|everyone|assistant|bot|{re.escape(get_pack().assistant_name.lower())}|again)"
 _GREETING = re.compile(
     rf"(?:hi|hii+|hello|hey|heya|howdy|yo|greetings|good\s+(?:morning|afternoon|evening|day)|thanks|thank\s+you|thx|ty|"
     rf"many\s+thanks|thanks\s+a\s+lot|bye|goodbye|good\s*night|see\s+you|cheers)(?:\s+{_FILLER})?",
@@ -24,9 +26,5 @@ def kind(message: str) -> str:
 
 
 def reply(which: str) -> str:
-    if which == "farewell":
-        return "- Goodbye! Come back any time you have a finance question."
-    if which == "thanks":
-        return "- You're welcome! Ask me anything else about your finance data or about finance."
-    return ("- Hello! I can answer questions about your finance data, and general questions about finance.\n"
-            "- What would you like to know?")
+    replies = get_pack().replies
+    return {"farewell": replies.farewell, "thanks": replies.thanks}.get(which, replies.greeting)

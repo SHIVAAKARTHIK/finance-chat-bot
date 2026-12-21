@@ -11,6 +11,8 @@ import re
 from decimal import Decimal
 from typing import Any
 
+from ..pack import get_pack
+
 # markup that is only ever a model writing a tool call as text; ordinary "<" and ">" in finance text do not match
 _NAMES = r"(?:answer|how_calculated|suggestions|parameter|invoke|function_calls|function_results|result|antml:[\w-]+)"
 LEAK_START = re.compile(rf"<\s*/\s*{_NAMES}\s*>|<\s*parameter\s+name\s*=|<\s*invoke\b|<\s*function_calls\b|<\s*antml:", re.I)
@@ -26,8 +28,8 @@ LABEL = re.compile(r"^(General knowledge:)\s*(.*)$", re.S)
 _ESCAPED = re.compile(r"&(?:lt|#0*60|#x0*3c);|＜|&(?:gt|#0*62|#x0*3e);|＞", re.I)
 # Any leftover tag-shaped text (<word ...> or </word>): never shown to a user. "amount < 0" or "<https://...>" are kept.
 ANY_TAG = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s<>]+))*\s*/?>")
-# Users do not know the catalog: talk about it becomes "the finance data I can access".
-_CATALOG_TALK = re.compile(r"\b(?:the |this |our |any )?(?:finance |available )?data catalogu?e?\b|\b(?:the|this) catalogu?e?\b", re.I)
+# Users do not know the catalog: talk about it becomes "the <pack data> I can access".
+_CATALOG_TALK = re.compile(rf"\b(?:the |this |our |any )?(?:{re.escape(get_pack().wording.field)} |available )?data catalogu?e?\b|\b(?:the|this) catalogu?e?\b", re.I)
 # A note in technical words (catalog, tables, columns, SQL, ...) is about how the data is stored: it is dropped.
 TECHNICAL_NOTE = re.compile(r"\b(?:catalogu?e?|tables?|schemas?|columns?|sql|quer(?:y|ies)|joins?|run-?logs?|"
                             r"orchestration|databricks|metadata)\b", re.I)
@@ -46,7 +48,7 @@ def strip_markup(text: str) -> str:
 
 
 def business_words(text: str) -> str:
-    return _CATALOG_TALK.sub("the finance data I can access", text or "")
+    return _CATALOG_TALK.sub(f"the {get_pack().wording.data} I can access", text or "")
 
 
 def strip_tags(text: str) -> str:

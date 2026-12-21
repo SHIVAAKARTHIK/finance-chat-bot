@@ -1,4 +1,4 @@
-"""Role-based access from config/rbac.v3.yaml: role -> domains (+ PII flag). No row-level entity scopes.
+"""Role-based access from rbac.yaml of the industry pack: role -> domains (+ PII flag). No row-level entity scopes.
 
 Resolution: explicit user (Entra object id) first, then Entra group names. No match (and no default role) = no access.
 A user in several groups gets the union of their roles' domains; PII is allowed if any matched role allows it.

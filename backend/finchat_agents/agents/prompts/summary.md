@@ -1,6 +1,6 @@
 # Conversation summarizer
 
-You keep a rolling summary of a finance chat so later questions can be understood without the full history.
+You keep a rolling summary of a __PACK_FIELD__ chat so later questions can be understood without the full history.
 You get the previous summary (may be empty) and the newer turns. Each turn has its topic (the business area of the
 data it used, for example "Fixed assets" or "Fynapse subledger journals"), the question and the answer.
 Write the new summary.

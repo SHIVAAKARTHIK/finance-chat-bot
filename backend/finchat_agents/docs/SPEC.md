@@ -24,8 +24,8 @@ Out of scope: web search, writing to `silver` or `gold`, KPI layer, row-level en
 | SDKs | `anthropic` (`AnthropicBedrock`) for Claude. For gpt-oss: `openai` SDK against Bedrock's OpenAI-compatible endpoint **if** tool calling works there in our region, otherwise `boto3` Converse. Check latest versions before pinning. |
 | Data access | Databricks **DBSQL MCP server** (`/api/2.0/mcp/sql`). Agents may only use `execute_sql_read_only` and `poll_sql_result`. Never `execute_sql`. See `docs/MCP_NOTES.md`. |
 | Auth | Service principal, OAuth client credentials (Entra ID), scope `2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default`. Token lasts about 1 hour: refresh before expiry. No personal access tokens. |
-| App storage | `lakehouse_mvpai.aiops` tables from `reference/aiops/finance_chat_memory_delta.sql`, written with `databricks-sql-connector` using the same service principal (MCP is read-only). |
-| Access control | Role by Entra object ID or group name (from `config/rbac.v3.yaml`). Role lists domains. Every table has one domain tag. A query touching a table outside the user's domains is refused. Unknown user = no access. |
+| App storage | `finance_chat_*` tables in APP_CATALOG.APP_SCHEMA (default: the data catalog, schema `aiops`; never a data layer), from `reference/aiops/finance_chat_memory_delta.sql`, written with `databricks-sql-connector` using the same service principal (MCP is read-only). |
+| Access control | Role by Entra object ID or group name (from `finchat_pack_insurance/rbac.yaml`). Role lists domains. Every table has one domain tag. A query touching a table outside the user's domains is refused. Unknown user = no access. |
 | Row-level filters | **None.** No engagement key, legal entity, parent entity or data area filters anywhere. |
 | KPIs | None: no KPI search, registry or routing. Standard metric definitions, if needed, go in the glossary and examples library. A governed `lookup_metric` tool may be added later as a hint the agent can use or ignore. |
 | Modes | One runtime, two modes: fast path for simple single-domain questions, full ReAct loop for complex ones or when the fast path fails (section 3). |
@@ -60,7 +60,7 @@ result (answer text, rows sample, SQL, notes). Only the supervisor talks to the 
 
 ### Two modes in one runtime (no LangGraph)
 
-Orchestration is plain Python: our ReAct loop (`runtime/loop.py`), `asyncio` for parallel calls and
+Orchestration is plain Python: our ReAct loop (`finchat_engine_python/loop.py`; each engine is its own package next to `finchat_agents`, found by `runtime/engine.py`), `asyncio` for parallel calls and
 timeouts, and pydantic models for state. A "node" is a function, an "edge" is an `if`, state is a pydantic object.
 
 1. **Classify** inside the supervisor's first step (no separate router LLM call): `general`, `simple_data`
@@ -91,7 +91,7 @@ Record per answer which mode ran (`fast` / `react` / `fast->react`) in the trace
 
 ## 5. Knowledge layer
 
-Lives in `backend/finchat_agents/knowledge/` as reviewed Markdown + YAML, generated then edited by people:
+Lives in `backend/finchat_pack_insurance/knowledge_base/` (the industry pack chosen by INDUSTRY; wording is in its `pack.yaml`; the code that reads it is `finchat_agents/knowledge/`) as reviewed Markdown + YAML, generated then edited by people:
 
 - `tables/<schema>.<table>.md`: purpose, layer, domain, grain, keys, columns (type, meaning, synonyms,
   real values, pii flag), joins, known issues, 2-3 verified examples. Format: `reference/semantic_pages/`.

@@ -1,4 +1,4 @@
-# Finance Chat v3 image. Build context = backend/ (the folder that holds finchat_agents/):
+# Finance Chat v3 image. Build context = backend/ (the folder that holds finchat_agents/, finchat_engine_*/ and finchat_pack_*/):
 #
 #   cd backend
 #   docker build -f finchat_agents/deploy/Dockerfile.v3 -t finchat-backend:finance-agentic .
@@ -19,6 +19,13 @@ WORKDIR /app
 COPY finchat_agents/requirements.txt /tmp/finchat_agents-requirements.txt
 RUN pip install -r /tmp/finchat_agents-requirements.txt
 COPY finchat_agents/ /app/finchat_agents/
+# The industry pack: only the one this image is for (docker build --build-arg INDUSTRY=health ...)
+ARG INDUSTRY=insurance
+ENV INDUSTRY=${INDUSTRY}
+COPY finchat_pack_${INDUSTRY}/ /app/finchat_pack_${INDUSTRY}/
+# Engines. The Python engine is always needed.
+COPY finchat_engine_python/ /app/finchat_engine_python/
+COPY finchat_engine_anthropic/ /app/finchat_engine_anthropic/
 # Writable folders for traces and exported files (mount volumes here to keep them across restarts)
 RUN mkdir -p /app/finchat_agents/traces /app/finchat_agents/outputs
 # --- v3 lines: end ------------------------------------------------------------------------------------------------

@@ -6,9 +6,10 @@ import re
 from typing import Any, Iterable
 
 from ...config import get_settings
+from ...pack import get_pack
 from ..patterns import EMAIL, MODEL, PATH, PHONE, REMOVED, SECRET
 
-INTERNAL_DATA = "finance data"
+INTERNAL_DATA = get_pack().wording.data
 WORD_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|_+")
 # an SQL function written out, e.g. COUNT(*) or SUM(NET_AMOUNT); upper case only, so ordinary words are not touched
 SQL_CALL = re.compile(r"\b(?:COUNT|SUM|AVG|MIN|MAX)\s*\(\s*(?:DISTINCT\s+)?(?:\*|[\w.]+)\s*\)")
@@ -41,7 +42,7 @@ class Scrubber:
         # short names with an underscore are certainly identifiers; single words ("joins") could be normal language
         short = sorted({t.split(".")[-1] for t in table_ids if "_" in t.split(".")[-1]}, key=len, reverse=True)
         catalogs = [get_settings().databricks_catalog]
-        names = [r"\b(?:" + "|".join(re.escape(c) for c in catalogs) + r")(?:\.\w+)*", r"\b(?:silver|gold|aiops)\.\w+_\w+"]
+        names = [r"\b(?:" + "|".join(re.escape(c) for c in catalogs) + r")(?:\.\w+)*", r"\b(?:" + "|".join([*get_pack().layers.names, get_settings().app_schema]) + r")\.\w+_\w+"]
         if short:
             names.append(r"\b(?:" + "|".join(re.escape(s) for s in short) + r")\b")
         self._tables = re.compile("|".join(names), re.I)
