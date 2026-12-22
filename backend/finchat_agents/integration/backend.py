@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from ..api.service import ChatService, Identity
 from ..guardrails.audit import log_request
+from ..pack import get_pack
 from .stream import stream_chat
 from ..storage.records import HOW_CALCULATED_HEADING
 from ..agents.tidy import strip_markup, unescape_markup
@@ -135,7 +136,7 @@ def create_backend_router(
         except Exception as exc:  # noqa: BLE001
             log.exception("finance chat failed: %s", type(exc).__name__)
             return JSONResponse(status_code=500, content={"error": "internal_error",
-                                                          "message": "The finance assistant could not answer this question."})
+                                                          "message": f"{get_pack().assistant_name} could not answer this question."})
         s = service.orchestrator.settings
         return JSONResponse(to_ui_body(env, query=body.query, user_id=who.user_id, session_id=body.session_id,
                                        total_ms=(time.monotonic() - started) * 1000, domain_labels=service.access.domains,

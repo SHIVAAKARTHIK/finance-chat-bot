@@ -177,6 +177,7 @@ def test_every_scope_text_covers_insurance_and_finance():
     from finchat_agents.agents.specialists import load_prompt
     from finchat_agents.config import PACKAGE_DIR
     from finchat_agents.guardrails import replies
+    from finchat_agents.pack import with_pack
 
     for name in ("input_guard", "supervisor", "knowledge"):
         text = " ".join(load_prompt(name).split())
@@ -188,4 +189,4 @@ def test_every_scope_text_covers_insurance_and_finance():
     for reply in (replies.DEFAULT_OUT_OF_SCOPE, replies.DEFAULT_CONFIDENTIALITY, replies.DEFAULT_HARMFUL):
         assert "finance and insurance" in reply
     values = yaml.safe_load((PACKAGE_DIR / "guardrails" / "guardrail.yaml.example").read_text(encoding="utf-8"))["values"]
-    assert all("insurance" in values[k] for k in ("APPROVED_DOMAIN", "IN_SCOPE_TOPICS", "OUT_OF_SCOPE_MESSAGE"))
+    assert all("insurance" in with_pack(values[k]) for k in ("APPROVED_DOMAIN", "IN_SCOPE_TOPICS", "OUT_OF_SCOPE_MESSAGE"))

@@ -1,6 +1,7 @@
 """The industry pack: all industry wording and files come from finchat_pack_<INDUSTRY>; the core has none of its own."""
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -78,9 +79,36 @@ def test_every_word_in_the_prompts_exists_and_is_filled():
 
 
 def test_the_prompts_name_no_industry_themselves():
-    for p in (PACKAGE_DIR / "agents" / "prompts").glob("*.md"):
+    texts = [*(PACKAGE_DIR / "agents" / "prompts").glob("*.md"), *(PACKAGE_DIR / "guardrails" / "overrides").glob("*.md"),
+             PACKAGE_DIR / "guardrails" / "application_notes.md"]
+    for p in texts:
         text = p.read_text(encoding="utf-8")
         assert not re.search(r"insur|KPMG|finance (?:question|user|data|and)", text, re.I), p.name
+
+
+def test_the_code_names_no_industry_itself():
+    """Adding or widening an industry is a change of pack.yaml, never of code. Texts only; comments may give examples."""
+    found = []
+    for p in PACKAGE_DIR.rglob("*.py"):
+        if p.relative_to(PACKAGE_DIR).parts[0] in ("tests", "eval", "docs", "reference", "ci", ".venv"):  # not part of the running app
+            continue
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+        docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                and n.body and isinstance(n.body[0], ast.Expr)}
+        found += [f"{p.name}:{n.lineno}: {n.value[:80]}" for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                  and id(n) not in docs and re.search(r"insuranc|KPMG|finance (?:assistant|question|user|data|and|or)|accounting", n.value, re.I)]
+    # the default of INDUSTRY, and an example in its error message
+    assert [f for f in found if not re.search(r"^config.py:\d+: (?:insurance$|INDUSTRY must be)", f)] == []
+
+
+def test_guardrail_texts_use_the_words_of_the_pack():
+    from finchat_agents.guardrails.loader import Guardrails, Pack as GuardrailPack
+
+    rails = Guardrails([GuardrailPack(id="x", body="About __PACK_AREA_OR__: {DOMAIN} {TOPICS}")], {"DOMAIN": "__PACK_SUBJECT__ data"},
+                       {"TOPICS": ["__PACK_FIELD__ reports"]}, notes="For __PACK_AREA__.")
+    words = get_pack().wording
+    assert rails._rendered["x"] == f"About {words.area_or}: {words.subject} data - {words.field} reports"
+    assert rails.notes == f"For {words.area}." and rails.value("DOMAIN") == f"{words.subject} data"
 
 
 def _copy(tmp_path: Path, **changes) -> Path:

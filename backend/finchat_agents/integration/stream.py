@@ -15,6 +15,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable
 
 from ..api.service import ChatService, Identity
 from text2sql_kit.tracing.events import TraceEvent
+from ..pack import get_pack
 from .ui_contract import chunk_text, to_ui_body
 
 log = logging.getLogger(__name__)
@@ -97,7 +98,7 @@ async def stream_chat(
             env = await task
         except Exception as exc:  # noqa: BLE001 - the UI gets a generic error; details go to the log
             log.exception("finance chat failed: %s", type(exc).__name__)
-            yield sse("error", {"message": "The finance assistant could not answer this question. Please try again.",
+            yield sse("error", {"message": f"{get_pack().assistant_name} could not answer this question. Please try again.",
                                 "status_code": 500})
             return
         body = to_ui_body(env, query=display_query or query, user_id=identity.user_id, session_id=session_id,

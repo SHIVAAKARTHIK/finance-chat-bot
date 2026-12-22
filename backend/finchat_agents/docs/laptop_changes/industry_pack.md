@@ -21,7 +21,13 @@ Do this after `kit_split.md`. Tell the team: `config.py`, `knowledge/loader.py` 
    > replace only the industry words with the __PACK_...__ words used in the attached prompts, and keep every other difference
    > that is in our version. load_prompt must call with_pack. In guardrails/replies.py, agents/greeting.py, agents/tidy.py,
    > agents/supervisor.py, agents/specialists.py, agents/orchestrator.py, tools/actions.py and
-   > guardrails/output_checks/filters.py take the industry wording from get_pack(). Show the diff.
+   > guardrails/output_checks/filters.py, integration/stream.py and integration/backend.py take the industry wording from get_pack().
+   > guardrails/loader.py runs with_pack over the values, lists, notes and pack texts; guardrails/overrides/*.md use the __PACK_...__ words.
+   > No industry word may stay in a prompt, a guardrail text or the code: the two tests test_the_prompts_name_no_industry_themselves
+   > and test_the_code_names_no_industry_itself check this. Show the diff.
+
+   In the real `guardrail.yaml` write `__PACK_SUBJECT__` in `APPROVED_DOMAIN` and `__PACK_AREA__` in the two messages. Its topic lists stay typed
+   out: they belong to that one instance. The guardrail owner approves the change.
 
 5. Second Copilot prompt, for layers, app tables and the company question (attach our versions of the files it names):
 

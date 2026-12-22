@@ -6,6 +6,8 @@ Folder layout (GUARDRAILS_DIR, by default this `guardrails/` package folder):
     overrides/*.md          optional project versions; a file replaces the pack with the same `id`
     application_notes.md    optional notes about this application, added after the packs
 
+The industry's words come from its pack.yaml: write __PACK_<WORD>__ (see pack.py) in any of these files, never the industry itself.
+
 Anything wrong (missing folder, missing value, unfilled placeholder) raises GuardrailError, so the app never starts
 with guardrails silently missing.
 """
@@ -19,6 +21,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, Field
 
+from ..pack import with_pack
 from .bedrock import BedrockContentFilter
 
 log = logging.getLogger(__name__)
@@ -90,9 +93,9 @@ class Guardrails:
 
     def __init__(self, packs: list[Pack], values: dict[str, str] | None = None, lists: dict[str, list[str]] | None = None,
                  notes: str = ""):
-        self.values = {k: str(v).strip() for k, v in (values or {}).items() if v is not None}
-        self.lists = {k: [str(i).strip() for i in v] for k, v in (lists or {}).items() if v}
-        self.notes = notes.strip()
+        self.values = {k: with_pack(str(v)).strip() for k, v in (values or {}).items() if v is not None}
+        self.lists = {k: [with_pack(str(i)).strip() for i in v] for k, v in (lists or {}).items() if v}
+        self.notes = with_pack(notes).strip()
         self.content_filter: Any = None  # optional Bedrock Guardrail (bedrock.BedrockContentFilter)
         self.packs = sorted(packs, key=lambda p: (p.order, p.id))
         self._rendered = {p.id: self._render(p) for p in self.packs}
@@ -156,7 +159,7 @@ class Guardrails:
                 return self.values[name]
             raise GuardrailError(f"pack '{pack.id}' uses {{{name}}}, which has no value in {CONFIG_FILE}")
 
-        return PLACEHOLDER.sub(fill, pack.body)
+        return PLACEHOLDER.sub(fill, with_pack(pack.body))
 
     # ------------------------------------------------------------ use
 

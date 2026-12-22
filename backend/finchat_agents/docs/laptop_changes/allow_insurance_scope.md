@@ -1,5 +1,8 @@
 # Allow insurance questions as well as finance (copy to the company laptop)
 
+> **Do not use this any more.** It types "insurance" into the shared prompts, so every new industry means changing them all again.
+> Use step 4 of `industry_pack.md`: the words then live in `pack.yaml` only. Kept to show which places are affected.
+
 Problem: "What policies are expiring in the next 6 months and what are the projected renewals?" got "I can only help with
 finance questions", because every scope text said finance only.
 
