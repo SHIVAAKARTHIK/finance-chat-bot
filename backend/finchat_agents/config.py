@@ -100,7 +100,8 @@ class Settings(KitSettings):
     show_source: bool = True  # the "Source" line: the business area the data came from
     show_how_calculated: bool = True  # the "How this was calculated" text
     # The industry pack this instance uses: the folder (or installed package) finchat_pack_<industry>, see pack.py. It holds
-    # the wording, the knowledge base, the access file and the summary metrics. PACK_DIR points to a folder anywhere else.
+    # the wording and the access file. PACK_DIR points to a folder anywhere else. The knowledge base (table pages, joins, rules,
+    # summary metrics) has a repository of its own: finchat_knowledge/<industry> next to this package, or KNOWLEDGE_DIR.
     industry: str = "insurance"
     pack_dir: str = ""
     databricks_catalog: str = "lakehouse_ins_dev"
@@ -148,7 +149,7 @@ class Settings(KitSettings):
     # Files created by actions (export_excel, save_report); one folder per conversation
     output_dir: str = "outputs"
 
-    # Summary agent (task 09): metric definitions for the scheduled cards. Empty = summary_metrics.yaml of the pack
+    # Summary agent (task 09): metric definitions for the scheduled cards. Empty = summary_metrics.yaml of the knowledge base
     summary_metrics_file: str = ""
 
     # Deploy (task 10): warm-up at startup (MCP query + Bedrock ping + aiops read) and /v3/health result cache
@@ -232,7 +233,19 @@ class Settings(KitSettings):
 
     @property
     def knowledge_path(self) -> Path:
-        return self._pack_file(self.knowledge_dir, "knowledge_base")
+        """KNOWLEDGE_DIR, else finchat_knowledge/<industry> next to this package. A pack that holds its own knowledge_base/ also
+        works; with PACK_DIR it is the only place looked in, so one industry's wording never meets another's tables."""
+        if self.knowledge_dir:
+            return self.resolve_path(self.knowledge_dir).resolve()
+        own = self.pack_path / "knowledge_base"
+        shared = PACKAGE_DIR.parent / "finchat_knowledge" / self.industry
+        if self.pack_dir:
+            return own
+        if not any(own.glob("tables/*.md")):  # an empty folder can stay behind after the files moved
+            return shared
+        if shared.is_dir():
+            raise ValueError(f"two knowledge bases: {own} and {shared}. Remove the old one, or set KNOWLEDGE_DIR")
+        return own
 
     @property
     def rbac_path(self) -> Path:
@@ -240,7 +253,14 @@ class Settings(KitSettings):
 
     @property
     def summary_metrics_path(self) -> Path:
-        return self._pack_file(self.summary_metrics_file, "summary_metrics.yaml")
+        beside = self.knowledge_path / "summary_metrics.yaml"
+        return beside if not self.summary_metrics_file and beside.is_file() else self._pack_file(self.summary_metrics_file, "summary_metrics.yaml")
+
+    @property
+    def knowledge_version(self) -> str:
+        """The VERSION file of the knowledge base, empty when it has none."""
+        file = self.knowledge_path / "VERSION"
+        return file.read_text(encoding="utf-8").strip() if file.is_file() else ""
 
 
 @lru_cache(maxsize=1)

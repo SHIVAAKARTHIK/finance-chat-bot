@@ -9,7 +9,7 @@ switching is choosing which image the VM runs.
 
 1. In the existing backend `Dockerfile`, add the lines between the `v3 lines` markers in
    [`deploy/Dockerfile.v3`](../deploy/Dockerfile.v3): install `finchat_agents/requirements.txt`, copy
-   `finchat_agents/`, `text2sql_kit/` and `finchat_pack_insurance/` (side by side), create `traces/` and `outputs/`. If the image runs as a non-root user, that user needs write access to those two folders.
+   `finchat_agents/`, `text2sql_kit/`, `finchat_pack_insurance/` and `finchat_knowledge/insurance/` (side by side), create `traces/` and `outputs/`. If the image runs as a non-root user, that user needs write access to those two folders.
 2. Add the exclusions in [`deploy/Dockerfile.v3.dockerignore`](../deploy/Dockerfile.v3.dockerignore) to the
    backend's `.dockerignore`. In particular, `.env`, `traces/`, `outputs/`, `tests/`, `eval/` and `reference/` never go into the image.
 3. In the backend's FastAPI entry point (where `app = FastAPI(...)` is created):

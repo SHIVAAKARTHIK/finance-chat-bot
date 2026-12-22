@@ -3,7 +3,7 @@
     python -m finchat_agents.deploy.uc_grants --groups-file config/uc_groups.yaml > grants.sql
 
 Inputs (nothing is hardcoded here):
-  * table pages in `knowledge_base/tables/` (catalog, schema, name, domain, status)
+  * table pages in the knowledge base, `tables/` (catalog, schema, name, domain, status)
   * the access file (`--rbac-file`, default `rbac.yaml` of the industry pack): role -> domains
   * the group file (`--groups-file`): Databricks group name -> role name. It holds company group names, so keep the
     real file out of the public repo (see `config/uc_groups.example.yaml`).

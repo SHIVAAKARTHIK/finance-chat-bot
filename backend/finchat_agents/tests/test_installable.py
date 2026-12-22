@@ -47,7 +47,7 @@ def test_the_package_holds_its_files_and_nothing_of_the_company(tmp_path):
                  "config/environments/prod.yaml", "outputs/a.xlsx", "traces/events.jsonl", "industries/health/questions.yaml"):
         (src / name).parent.mkdir(parents=True, exist_ok=True)
         (src / name).write_text("COMPANY-SECRET", encoding="utf-8")
-    for name in ("pack.yaml", "knowledge_base/tables/silver.t.md"):
+    for name in ("pack.yaml", "rbac.yaml"):
         (src / "industries/health" / name).parent.mkdir(parents=True, exist_ok=True)
         (src / "industries/health" / name).write_text("x", encoding="utf-8")
     code = "import os, sys; from setuptools import build_meta as b; os.chdir(sys.argv[1]); print(b.build_wheel(sys.argv[2]))"
@@ -58,7 +58,7 @@ def test_the_package_holds_its_files_and_nothing_of_the_company(tmp_path):
         assert not [n for n in names if b"COMPANY-SECRET" in wheel.read(n)]
     for wanted in ("config.py", "agents/prompts/supervisor.md", "guardrails/overrides/50_grounded_answering.md", "storage/aiops_ddl.sql",
                    "storage/eval_ddl.sql", "api/app.py", "industries/health/pack.yaml",
-                   "industries/health/knowledge_base/tables/silver.t.md"):
+                   "industries/health/rbac.yaml"):
         assert f"finchat_agents/{wanted}" in names, wanted
 
 

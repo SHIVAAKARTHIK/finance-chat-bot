@@ -1,7 +1,7 @@
 """The tests of one branch, for the pipelines: the content of its industry, then the tests of the code.
 
-The code's tests use the insurance content (table names, joins), so on every other branch that content is lent to them from
-industry/insurance for the time of the run.
+The code's tests use the insurance content. Its wording is lent to them from industry/insurance on every other branch, for the time of
+the run. The knowledge base is another repository: check it out as finchat_knowledge, next to finchat_agents.
 """
 from __future__ import annotations
 
@@ -25,6 +25,9 @@ def main() -> None:
     if ROOT.name != "finchat_agents":  # the folder is the Python package, so its name matters
         raise SystemExit(f"check the repository out into a folder named finchat_agents (it is {ROOT.name})")
     industry = os.environ.get("INDUSTRY") or LENT
+    for name in {industry, LENT}:
+        if not (ROOT.parent / "finchat_knowledge" / name).is_dir():
+            raise SystemExit(f"no knowledge base for {name}: check the finchat-knowledge repository out next to finchat_agents, as finchat_knowledge")
     own = ROOT / "industries" / industry
     if (own / "pack.yaml").is_file():
         run(sys.executable, "-m", "finchat_agents.knowledge.loader", industry=industry)  # wording, pages, joins and access file are valid

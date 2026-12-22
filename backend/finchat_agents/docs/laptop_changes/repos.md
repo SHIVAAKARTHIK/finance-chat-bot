@@ -1,7 +1,7 @@
-# From one repo to four
+# From one repo to five
 
 Decided on 22 December 2026: the industry content is on branches of the chatbot repo (`industry/<name>`), so there is no separate pack repo.
-How the branches work: `ci/README.md`.
+How the branches work: `ci/README.md`. The same day: the knowledge base gets its own repo, and all prompts stay in the chatbot repo.
 
 Do this last: after `kit_split.md` and `industry_pack.md`, and after the result has worked on Dev.
 
@@ -9,8 +9,9 @@ Do this last: after `kit_split.md` and `industry_pack.md`, and after the result 
 |---|---|---|
 | `text2sql-kit` | the content of `backend/text2sql_kit/` | package |
 | `finchat`, branch `main` | the content of `backend/finchat_agents/` | nothing |
+| `finchat-knowledge` | the content of `backend/finchat_knowledge/`: one folder per industry, no industry branches | nothing; a tag per release, such as `insurance-1.0.0` |
 | `finchat`, branch `industry/insurance` | the same, plus `backend/finchat_pack_insurance/` as `industries/insurance/` (without `pyproject.toml`, `__init__.py`, `requirements.txt`) | package `finchat-insurance` |
-| `finchat-backend` | company backend | image |
+| `finchat-backend` | company backend | image, with a fixed tag of `finchat-knowledge` |
 | `finchat-frontend` | company frontend | image |
 
 "The content of" means: `pyproject.toml` is at the top of the new repo.
@@ -31,6 +32,23 @@ text2sql-kit==0.1.0
 finchat-insurance==0.1.0
 ```
 
+The knowledge base is copied into the image, not installed. Its pipeline checks the tag out, and the Dockerfile copies one industry:
+
+```yaml
+resources:
+  repositories:
+    - {repository: knowledge, type: git, name: YOUR_PROJECT/finchat-knowledge, ref: refs/tags/insurance-1.0.0}
+```
+
+```dockerfile
+COPY finchat_knowledge/insurance/ /app/finchat_knowledge/insurance/
+ENV KNOWLEDGE_DIR=/app/finchat_knowledge/insurance
+```
+
+`KNOWLEDGE_DIR` is required here: an installed `finchat` does not find the folder by itself. Never use `main` instead of a tag, or answers
+could change without a release. A change that needs both repos: release the knowledge first if the old chatbot can read it, else both tags in
+one backend release.
+
 Files in the backend's own folder, because they are not in any package:
 
 | File | Where |
@@ -50,4 +68,5 @@ only, not `--extra-index-url`: with both, someone could publish a package of the
 
 ## Another industry
 
-A new branch `industry/<name>`, and a second backend image that installs `finchat-<name>` with `INDUSTRY=<name>`. No new repo.
+A new branch `industry/<name>`, a new folder `<name>/` in `finchat-knowledge`, and a second backend image that installs `finchat-<name>` with
+`INDUSTRY=<name>`. No new repo.

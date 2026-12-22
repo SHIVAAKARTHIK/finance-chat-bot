@@ -4,11 +4,19 @@
 #   1. Pipelines > New pipeline > this file.
 #   2. Project settings > Repositories > finchat > Policies: for `main` and for the prefix `industry/` require a pull request, at least one
 #      reviewer, and this pipeline as Build validation (Required). Without step 2 the check only reports; it does not stop a merge.
-#   3. Fill in the feed name below. The feed holds text2sql-kit.
+#   3. Fill in the feed name and the name of the knowledge repository below. The feed holds text2sql-kit.
 trigger:
   branches: {include: [main, industry/*]}
 pr:   # only for GitHub; for Azure Repos the branch policy of step 2 starts it
   branches: {include: [main, industry/*]}
+
+# The knowledge base is another repository. The tests use its newest state, to find a mismatch early; the backend image uses a fixed tag.
+resources:
+  repositories:
+    - repository: knowledge
+      type: git
+      name: YOUR_PROJECT/finchat-knowledge
+      ref: refs/heads/main
 
 pool: {vmImage: ubuntu-latest}
 
@@ -20,6 +28,9 @@ steps:
     fetchDepth: 0            # the whole history: needed to compare with main
     path: finchat_agents     # the folder is the Python package, so its name matters
 
+  - checkout: knowledge
+    path: finchat_knowledge  # next to finchat_agents
+
   - task: UsePythonVersion@0
     inputs: {versionSpec: "3.13"}
 
@@ -27,6 +38,7 @@ steps:
       git fetch --quiet origin main:refs/remotes/origin/main
       python ci/check_branch.py
     displayName: An industry branch changes only its own folder
+    workingDirectory: $(Pipeline.Workspace)/finchat_agents
 
   - task: PipAuthenticate@1
     inputs: {artifactFeeds: $(feed)}
@@ -38,3 +50,4 @@ steps:
       case "$NAME" in industry/*) export INDUSTRY="${NAME#industry/}" ;; esac
       python ci/run_tests.py
     displayName: Tests
+    workingDirectory: $(Pipeline.Workspace)/finchat_agents

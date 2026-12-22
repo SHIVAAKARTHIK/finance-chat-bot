@@ -14,7 +14,7 @@ dependencies = [
     "uvicorn>=0.32,<1",
     "python-dotenv>=1.0,<2",
 ]
-# The industry pack (finchat-pack-<industry>) is not listed: the app that installs finchat chooses it.
+# The knowledge base is not in this package: it has its own repository, and the app sets KNOWLEDGE_DIR.
 
 [tool.setuptools]
 include-package-data = false  # only what is listed below: company guardrails, .env and reports must never get into a package
@@ -30,7 +30,7 @@ packages = [
 finchat_agents = [
     "config/environments/*.example.yaml", "config/environments/README.md",
     # the content of an industry branch; questions.yaml stays out (it can hold client data)
-    "industries/*/pack.yaml", "industries/*/rbac.yaml", "industries/*/summary_metrics.yaml", "industries/*/knowledge_base/**/*",
+    "industries/*/pack.yaml", "industries/*/rbac.yaml",
 ]
 "finchat_agents.agents" = ["prompts/*.md"]
 "finchat_agents.eval" = ["workflows.yaml"]

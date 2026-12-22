@@ -4,11 +4,19 @@
 #   1. Pipelines > New pipeline > this file.
 #   2. Project settings > Repositories > finchat > Security > "<project> Build Service": Contribute = Allow, and for the industry/ branches
 #      "Bypass policies when pushing" = Allow. Ask an admin. Do not give it bypass on `main`: this pipeline never pushes there.
-#   3. Fill in the feed name below.
+#   3. Fill in the feed name and the name of the knowledge repository below.
 # When a branch cannot be updated (conflict, forbidden change, failing tests) the run fails and names it: the others are updated anyway.
 trigger:
   branches: {include: [main]}
 pr: none
+
+# The knowledge base is another repository. The tests use its newest state, to find a mismatch early; the backend image uses a fixed tag.
+resources:
+  repositories:
+    - repository: knowledge
+      type: git
+      name: YOUR_PROJECT/finchat-knowledge
+      ref: refs/heads/main
 
 pool: {vmImage: ubuntu-latest}
 
@@ -20,6 +28,9 @@ steps:
     fetchDepth: 0
     path: finchat_agents
     persistCredentials: true  # so the script can push
+
+  - checkout: knowledge
+    path: finchat_knowledge  # next to finchat_agents
 
   - task: UsePythonVersion@0
     inputs: {versionSpec: "3.13"}
@@ -33,3 +44,4 @@ steps:
       git config user.email "finchat-sync@example.invalid"
       python ci/sync_branches.py --push --test "python ci/run_tests.py"
     displayName: Merge main into every industry branch
+    workingDirectory: $(Pipeline.Workspace)/finchat_agents

@@ -1,5 +1,5 @@
 # The ONLY place for values that differ between clients. Change this file for a new client; no other knowledge file
-# holds an account number or a code. Elsewhere in knowledge_base/ a value is written as __NAME__ and filled in when loaded.
+# holds an account number or a code. Elsewhere in this folder a value is written as __NAME__ and filled in when loaded.
 values:
   CASH_ACCOUNT_PREFIX: "109"            # bank cash accounts start with these digits
   REVENUE_ACCOUNT_FROM: "400000"        # main account range holding revenue

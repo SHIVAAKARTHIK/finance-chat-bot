@@ -21,7 +21,7 @@ PACK = Settings(_env_file=None, industry="insurance").pack_path  # next to the c
 def test_the_default_pack_is_insurance_and_complete():
     s = Settings(_env_file=None)
     assert s.pack_path == PACK and get_pack().name == "insurance"
-    assert s.knowledge_path == PACK / "knowledge_base" and s.rbac_path.is_file() and s.summary_metrics_path.is_file()
+    assert s.knowledge_path == PACKAGE_DIR.parent / "finchat_knowledge" / "insurance" and s.rbac_path.is_file() and s.summary_metrics_path.is_file()
 
 
 def test_the_content_of_an_industry_branch_is_found_in_the_package(tmp_path, monkeypatch):
@@ -34,6 +34,38 @@ def test_the_content_of_an_industry_branch_is_found_in_the_package(tmp_path, mon
     inside.mkdir(parents=True)
     (inside / "pack.yaml").write_text("x", encoding="utf-8")
     assert s.pack_path == inside and s.rbac_path == inside / "rbac.yaml"
+
+
+def test_where_the_knowledge_base_is_looked_for(tmp_path, monkeypatch):
+    from finchat_agents import config
+
+    monkeypatch.setattr(config, "PACKAGE_DIR", tmp_path / "finchat_agents")
+    shared, own = tmp_path / "finchat_knowledge" / "health", tmp_path / "finchat_pack_health" / "knowledge_base"
+    s = Settings(_env_file=None, industry="health")
+    assert s.knowledge_path == shared and s.knowledge_version == ""  # named in the error when it is missing
+    (own / "tables").mkdir(parents=True)
+    assert s.knowledge_path == shared  # empty folders left behind by a move do not count
+    (own / "tables" / "silver.t.md").write_text("x", encoding="utf-8")
+    assert s.knowledge_path == own and s.summary_metrics_path == own.parent / "summary_metrics.yaml"  # the layout before the split
+    shared.mkdir(parents=True)
+    with pytest.raises(ValueError, match="two knowledge bases"):
+        _ = s.knowledge_path
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    (other / "VERSION").write_text("2.1.0\n", encoding="utf-8")
+    (other / "summary_metrics.yaml").write_text("{}", encoding="utf-8")
+    chosen = Settings(_env_file=None, industry="health", knowledge_dir=str(other))
+    assert chosen.knowledge_path == other and chosen.knowledge_version == "2.1.0" and chosen.summary_metrics_path == other / "summary_metrics.yaml"
+    # PACK_DIR without a knowledge base never falls back to the tables of another industry
+    assert Settings(_env_file=None, pack_dir=str(tmp_path / "x")).knowledge_path == tmp_path / "x" / "knowledge_base"
+
+
+def test_the_knowledge_repository_holds_no_code_prompts_or_access():
+    root = PACKAGE_DIR.parent / "finchat_knowledge"
+    files = [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
+    assert files and {p.suffix for p in files} <= {".md", ".yaml", ".yml", ""}
+    assert not {"rbac.yaml", "pack.yaml", "prompts"} & {part for p in files for part in p.relative_to(root).parts}
+    assert re.fullmatch(r"\d+\.\d+\.\d+", (root / "insurance" / "VERSION").read_text(encoding="utf-8").strip())
 
 
 def test_every_word_in_the_prompts_exists_and_is_filled():

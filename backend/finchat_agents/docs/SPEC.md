@@ -91,7 +91,7 @@ Record per answer which mode ran (`fast` / `react` / `fast->react`) in the trace
 
 ## 5. Knowledge layer
 
-Lives in `backend/finchat_pack_insurance/knowledge_base/` (the industry pack chosen by INDUSTRY; wording is in its `pack.yaml`; the code that reads it is `text2sql_kit/knowledge/`) as reviewed Markdown + YAML, generated then edited by people:
+Lives in `backend/finchat_knowledge/insurance/` (a repository of its own, one folder per INDUSTRY; prompts stay in the chatbot, industry wording in the pack's `pack.yaml`; the code that reads it is `text2sql_kit/knowledge/`) as reviewed Markdown + YAML, generated then edited by people:
 
 - `tables/<schema>.<table>.md`: purpose, layer, domain, grain, keys, columns (type, meaning, synonyms,
   real values, pii flag), joins, known issues, 2-3 verified examples. Format: `reference/semantic_pages/`.

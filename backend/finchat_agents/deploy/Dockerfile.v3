@@ -1,4 +1,5 @@
-# Finance Chat v3 image. Build context = backend/ (the folder that holds finchat_agents/, text2sql_kit/ and finchat_pack_*/):
+# Finance Chat v3 image. Build context = backend/ (the folder that holds finchat_agents/, text2sql_kit/,
+# finchat_pack_*/ and finchat_knowledge/):
 #
 #   cd backend
 #   docker build -f finchat_agents/deploy/Dockerfile.v3 -t finchat-backend:finance-agentic .
@@ -23,6 +24,8 @@ COPY finchat_agents/ /app/finchat_agents/
 ARG INDUSTRY=insurance
 ENV INDUSTRY=${INDUSTRY}
 COPY finchat_pack_${INDUSTRY}/ /app/finchat_pack_${INDUSTRY}/
+# Its knowledge base, from the finchat-knowledge repository: check out a fixed version (tag), never the newest state of main
+COPY finchat_knowledge/${INDUSTRY}/ /app/finchat_knowledge/${INDUSTRY}/
 # The kit: engines, data tools, knowledge reader.
 COPY text2sql_kit/ /app/text2sql_kit/
 # Writable folders for traces and exported files (mount volumes here to keep them across restarts)

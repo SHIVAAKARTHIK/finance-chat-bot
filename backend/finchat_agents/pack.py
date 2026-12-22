@@ -1,12 +1,11 @@
-"""The industry pack: the folder with everything that differs per industry (INDUSTRY, default insurance).
+"""The industry pack: the folder with the wording and access of one industry (INDUSTRY, default insurance).
 
 finchat_pack_<industry>/
   pack.yaml               wording and fixed replies (the model below)
-  knowledge_base/         table pages, domains, concepts, rules, glossary, joins, examples
   rbac.yaml               role -> business areas
-  summary_metrics.yaml    the scheduled summary cards
   questions.yaml          questions with known answers (eval/run.py)
 
+The knowledge base (table pages, joins, rules, summary metrics) is not here: finchat_knowledge/<industry>, see config.knowledge_path.
 Prompts are written with __PACK_<WORD>__ in place of industry wording; `with_pack` fills it in when they are loaded.
 """
 from __future__ import annotations

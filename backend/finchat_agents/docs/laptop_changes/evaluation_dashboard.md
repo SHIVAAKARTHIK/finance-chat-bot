@@ -11,7 +11,8 @@ The chatbot scores its own answers and saves them in three tables. The dashboard
 They are in the app's own schema (`APP_CATALOG.APP_SCHEMA`, default `aiops`) and join on `run_id`, `case_id`, `repeat_no`. Same tables and
 same dashboard code for every industry.
 
-Labels on every run and record: `industry`, `client` (a code), `environment`, `engine`, `model`, `kit_version`, `pack_version`. `engine` is the
+Labels on every run and record: `industry`, `client` (a code), `environment`, `engine`, `model`, `kit_version`, `pack_version` (with the
+version of the knowledge base: `1.1.0+knowledge.1.0.0`). `engine` is the
 SDK plus what was switched on, for example `own`, `own+deep`, `own+silver` (gold off). Please use the same labels in Azure
 telemetry.
 

@@ -1,15 +1,20 @@
 # One branch per industry: how we work
 
 ```
+finchat (this repository)
 main                      code, common prompts, tests. No industry content.
  ├── industry/insurance   main + industries/insurance/
  └── industry/health      main + industries/health/
+
+finchat-knowledge (another repository, no industry branches)
+main                      insurance/, health/: table pages, joins, rules, summary metrics
 ```
 
 | I want to change | Branch from | Pull request into |
 |---|---|---|
 | Code, a common prompt, a test | `main` | `main` |
-| Wording, tables, rules, joins or access of insurance | `industry/insurance` | `industry/insurance` |
+| Wording or access of insurance | `industry/insurance` | `industry/insurance` |
+| Tables, rules, joins of insurance | `main` of `finchat-knowledge` | the same |
 
 Never fix code on an industry branch, and never merge an industry branch into `main`. The pipeline stops both.
 
@@ -38,9 +43,9 @@ Try it on your own computer, nothing is pushed: `python ci/sync_branches.py`.
 ## A new industry
 
 1. `git checkout -b industry/health origin/main` (lower-case letters, digits and `_`).
-2. Create `industries/health/` with `pack.yaml`, `rbac.yaml`, `summary_metrics.yaml`, `knowledge_base/` and `questions.example.yaml`. Start from
+2. Create `industries/health/` with `pack.yaml`, `rbac.yaml` and `questions.example.yaml`, and `health/` in `finchat-knowledge`. Start from
    those of insurance and replace everything.
-3. Check it: `INDUSTRY=health python -m finchat_agents.knowledge.loader`.
+3. Check it, with `finchat_knowledge` next to `finchat_agents`: `INDUSTRY=health python -m finchat_agents.knowledge.loader`.
 4. Push the branch. From now on it gets every change of `main`.
 
 ## Release

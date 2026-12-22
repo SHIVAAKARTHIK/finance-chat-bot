@@ -12,7 +12,7 @@ Read `docs/SPEC.md` and `docs/MCP_NOTES.md` before any task. SPEC.md is the sour
   catalog, schema `aiops`; never a data layer) through the SQL connector.
 - Add row-level entity filters (engagement, legal entity, parent entity, data area) or KPI code.
 - Hardcode table names, entity values or question-specific logic in runtime code. Table knowledge lives in
-  `backend/finchat_pack_insurance/knowledge_base/` Markdown and YAML.
+  `backend/finchat_knowledge/insurance/` Markdown and YAML.
 - Read, copy or use any hold-out question set.
 - Import from the v2 code. Copy what you need into `finchat_agents/` and adapt it.
 

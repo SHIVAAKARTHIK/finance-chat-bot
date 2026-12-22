@@ -42,7 +42,7 @@ def labels_of(s: Settings) -> Labels:
     model = s.anthropic_model_sql if s.claude_provider == "anthropic_api" else s.bedrock_model_sql
     engine = s.react_engine + ("+deep" if s.deep_analysis else "") + ("+silver" if not s.gold_required else "")
     return Labels(industry=s.industry, client=s.client_code, environment=s.app_env, engine=engine, model=model, kit_version=__version__,
-                  pack_version=get_pack().version)
+                  pack_version=get_pack().version + (f"+knowledge.{s.knowledge_version}" if s.knowledge_version else ""))
 
 
 def pack_cases(path: Path) -> list[Case]:

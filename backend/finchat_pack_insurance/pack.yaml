@@ -1,7 +1,7 @@
 # Everything the common chatbot code needs to know about this industry. The core has no industry wording of its own.
-# To add an industry: copy this folder to finchat_pack_<name>, change the text and the knowledge base, set INDUSTRY=<name>.
+# To add an industry: copy this folder to finchat_pack_<name>, change the text, add finchat_knowledge/<name>/, set INDUSTRY=<name>.
 contract: 1            # version of the pack format the core must support
-version: "1.0.0"       # raise it with every release of this pack
+version: "1.1.0"       # raise it with every release of this pack
 name: insurance
 assistant_name: Finance Chat
 

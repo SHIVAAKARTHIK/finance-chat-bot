@@ -1,0 +1,47 @@
+# Runs for every pull request and every push: tests the knowledge base with the chatbot. Not tried on Azure DevOps yet.
+#
+# Set up once (Azure DevOps):
+#   1. Pipelines > New pipeline > this file.
+#   2. Project settings > Repositories > finchat-knowledge > Policies: for `main` require a pull request, a reviewer, and this pipeline
+#      as Build validation (Required).
+#   3. Fill in the names below.
+trigger:
+  branches: {include: [main]}
+
+resources:
+  repositories:
+    - repository: chatbot
+      type: git
+      name: YOUR_PROJECT/finchat
+      ref: refs/heads/main
+
+pool: {vmImage: ubuntu-latest}
+
+variables:
+  feed: YOUR_PROJECT/YOUR_FEED
+
+steps:
+  - checkout: self
+    path: finchat_knowledge
+  - checkout: chatbot
+    path: finchat_agents
+    fetchDepth: 0
+    persistCredentials: true  # to read the industry branches
+
+  - task: UsePythonVersion@0
+    inputs: {versionSpec: "3.13"}
+
+  - task: PipAuthenticate@1
+    inputs: {artifactFeeds: $(feed)}
+
+  - bash: |
+      set -e
+      python -m pip install --quiet -r requirements.txt text2sql-kit setuptools
+      for folder in ../finchat_knowledge/*/; do
+        name="$(basename "$folder")"
+        git fetch --quiet origin "+refs/heads/industry/$name:refs/remotes/origin/industry/$name"
+        git checkout --quiet --detach "origin/industry/$name"
+        INDUSTRY="$name" python ci/run_tests.py
+      done
+    displayName: Every industry with its chatbot branch
+    workingDirectory: $(Pipeline.Workspace)/finchat_agents

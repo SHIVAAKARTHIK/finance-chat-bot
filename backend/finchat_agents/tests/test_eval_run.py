@@ -36,7 +36,7 @@ async def test_the_chatbot_is_scored_with_its_labels(kb):
     r, s = run.records[0], run.summary
     assert (r.result, r.mode, r.sql_calls) == ("correct", "fast", 1) and s.correct_percent == 100.0
     assert (s.industry, s.client, s.environment, s.engine) == ("insurance", "c01", "qa", "own+deep")
-    assert re.fullmatch(r"\d+\.\d+\.\d+", s.pack_version) and s.pack_version != "0.0.0" and s.kit_version and "claude" in s.model
+    assert re.fullmatch(r"\d+\.\d+\.\d+\+knowledge\.\d+\.\d+\.\d+", s.pack_version) and not s.pack_version.startswith("0.0.0") and s.kit_version and "claude" in s.model
 
 
 @pytest.mark.parametrize("details", [False, True])
