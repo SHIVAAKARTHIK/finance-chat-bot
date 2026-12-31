@@ -11,25 +11,33 @@ Statement = tuple[str, dict[str, Any]]
 
 # ---------------------------------------------------------------- databricks-sql-connector executor
 
-class _OnceTokenExchangeWarning(logging.Filter):
-    """databricks-sql-connector tries to swap every Entra token for a Databricks token and, when that is not set up, logs a
-    warning on each new connection before it uses the original token (which works). Keep the first line, drop the repeats."""
+class _ExpectedNotices(logging.Filter):
+    """Two notices of databricks-sql-connector describe our normal setup, so they are INFO here and not warnings:
+    - it tries to swap every Entra token for a Databricks token; when that is not set up it uses the Entra token, which works
+      (a token that does not work still fails, with its own error);
+    - pyarrow is not installed: only needed for very large results.
+    Each is logged once."""
+
+    NOTICES = ("Token exchange failed, using external token", "pyarrow is not installed by default")
 
     def __init__(self) -> None:
         super().__init__()
-        self.seen = False
+        self.seen: set[str] = set()
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if "Token exchange failed, using external token" not in record.getMessage():
+        notice = next((n for n in self.NOTICES if n in record.getMessage()), None)
+        if notice is None:
             return True
-        first, self.seen = not self.seen, True
-        return first
+        if notice in self.seen:
+            return False
+        self.seen.add(notice)
+        record.levelno, record.levelname = logging.INFO, "INFO"
+        return True
 
 
-_federation_log = logging.getLogger("databricks.sql.auth.token_federation")
-if not any(isinstance(f, _OnceTokenExchangeWarning) for f in _federation_log.filters):
-    _federation_log.addFilter(_OnceTokenExchangeWarning())
-
+for _name in ("databricks.sql.auth.token_federation", "databricks.sql.client"):
+    if not any(isinstance(f, _ExpectedNotices) for f in logging.getLogger(_name).filters):
+        logging.getLogger(_name).addFilter(_ExpectedNotices())
 
 
 POOL_SIZE = 4  # connections kept open for reuse (aiops reads and background writes)

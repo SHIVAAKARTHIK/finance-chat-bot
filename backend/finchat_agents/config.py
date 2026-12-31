@@ -73,6 +73,7 @@ class Settings(KitSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         hide_input_in_errors=True,  # a start-up error must never echo secret values into logs
+        protected_namespaces=("model_validate", "model_dump", "settings_customise_sources"),  # older pydantic-settings warn about model_*
         case_sensitive=False,
         env_ignore_empty=True,  # `AWS_REGION=` in .env means "not set", not an empty string
     )

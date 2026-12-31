@@ -7,6 +7,11 @@ outputs/
 eval_reports/
 eval_cases/
 config/uc_groups.yaml
+*.egg-info/
+
+# Company guardrails belong in the backend repository (GUARDRAILS_DIR)
+guardrails/guardrail.yaml
+guardrails/packs/
 
 # Real per-instance settings (company values); only the *.example.yaml files are committed
 config/environments/*.yaml

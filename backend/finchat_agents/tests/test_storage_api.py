@@ -469,16 +469,19 @@ async def test_retries_do_not_delay_the_submitter():
     w._task.cancel()
 
 
-def test_the_repeated_token_exchange_warning_is_logged_once():
+def test_the_expected_notices_of_the_databricks_connector_are_no_warnings():
     import logging
 
-    from text2sql_kit.tools.databricks_sql import _OnceTokenExchangeWarning
+    from text2sql_kit.tools.databricks_sql import _ExpectedNotices
 
-    f = _OnceTokenExchangeWarning()
+    f = _ExpectedNotices()
 
     def rec(msg):
         return logging.LogRecord("x", logging.WARNING, __file__, 1, msg, None, None)
 
-    msg = "Token exchange failed, using external token: 'access_token'"
-    assert [f.filter(rec(msg)) for _ in range(3)] == [True, False, False]
-    assert f.filter(rec("something else")) is True
+    for msg in ("Token exchange failed, using external token: 'access_token'", "[WARN] pyarrow is not installed by default since 4.0.0"):
+        first = rec(msg)
+        assert f.filter(first) is True and first.levelno == logging.INFO
+        assert f.filter(rec(msg)) is False  # once
+    other = rec("something else")
+    assert f.filter(other) is True and other.levelno == logging.WARNING
