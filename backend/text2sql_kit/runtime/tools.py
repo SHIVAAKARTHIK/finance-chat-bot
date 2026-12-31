@@ -18,11 +18,26 @@ class Budget(BaseModel):
     max_sql_calls: int = 10
     trim_request_tokens: int = 70_000  # see runtime/size_guard.py; 0 = no limit
     max_request_tokens: int = 120_000
+    max_llm_calls: int = 0  # for all agents together; 0 = no limit
+    max_data_chars: int = 20_000  # of one query result
+    # what the model itself can take, see size_guard.limits_for
+    model_context_limit: int = 0
+    model_context_limits: dict[str, int] = {}
+    response_token_reserve: int = 0
+    context_warning_threshold: float = 0.8
+    context_critical_threshold: float = 0.95
+    agent_input_budgets: dict[str, int] = {}
+    supersede_same_query: bool = False
 
     @classmethod
     def from_settings(cls, s: Settings) -> "Budget":
         return cls(max_steps=s.agent_max_steps, max_seconds=s.agent_max_seconds, max_sql_calls=s.agent_max_sql_calls,
-                   trim_request_tokens=s.request_trim_tokens, max_request_tokens=s.request_max_tokens)
+                   trim_request_tokens=s.request_trim_tokens, max_request_tokens=s.request_max_tokens,
+                   max_llm_calls=s.agent_max_llm_calls, max_data_chars=s.data_result_chars,
+                   model_context_limit=s.model_context_limit, model_context_limits=s.model_context_limits,
+                   response_token_reserve=s.response_token_reserve, context_warning_threshold=s.context_warning_threshold,
+                   context_critical_threshold=s.context_critical_threshold, agent_input_budgets=s.agent_input_budgets,
+                   supersede_same_query=s.supersede_by_signature_enabled)
 
 
 @dataclass
@@ -68,6 +83,9 @@ class RunContext:
     @property
     def run_id(self) -> str:
         return self.tracer.run_id
+
+    def out_of_calls(self) -> bool:
+        return 0 < self.budget.max_llm_calls <= self.counters.llm_calls
 
     def remaining(self) -> float:
         return self.deadline - self.clock()

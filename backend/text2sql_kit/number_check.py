@@ -101,9 +101,10 @@ def unsupported_numbers(text: str, allowed: list[Decimal]) -> list[str]:
     return [n.text for n in extract_numbers(text) if not _matches(n, allowed)]
 
 
-def add_number_check(ctx: Any, agent: str, texts: Callable[[], Iterable[str]]) -> None:
+def add_number_check(ctx: Any, agent: str, texts: Callable[[], Iterable[str]], *, cited_only: bool = False) -> None:
     """Have the engine check this agent's result before it is accepted: a number that is in no query result, calculation or
-    `texts` (the question and what came with it) goes back to the agent. ctx is its RunContext."""
+    `texts` (the question and what came with it) goes back to the agent. With cited_only a number must be in a result the agent
+    names in `result_ids`. ctx is its RunContext."""
     from .runtime.engine import FINISH_CHECKS
     from .tools.calculate import CALC_KEY
     from .tools.run_sql import RESULTS_KEY
@@ -111,10 +112,18 @@ def add_number_check(ctx: Any, agent: str, texts: Callable[[], Iterable[str]]) -
     def check(data: dict[str, Any]) -> str | None:
         if data.get("status") in ("clarification", "declined"):
             return None
-        allowed = allowed_numbers(ctx.extras.get(RESULTS_KEY, {}).values(), ctx.extras.get(CALC_KEY, []), texts())
-        bad = unsupported_numbers(f"{data.get('answer') or ''}\n{data.get('how_calculated') or ''}", allowed)
+        store, calculated = ctx.extras.get(RESULTS_KEY, {}), ctx.extras.get(CALC_KEY, [])
+        text = f"{data.get('answer') or ''}\n{data.get('how_calculated') or ''}"
+        bad = unsupported_numbers(text, allowed_numbers(store.values(), calculated, texts()))
         if not bad:
-            return None
+            ids = data.get("result_ids")
+            cited = [store[i] for i in (ids if isinstance(ids, list) else [ids]) if isinstance(i, str) and i in store]
+            loose = unsupported_numbers(text, allowed_numbers(cited, calculated, texts())) if cited_only else []
+            if not loose:
+                return None
+            return ("Not accepted yet. These numbers come from results that are not in result_ids: "
+                    + ", ".join(dict.fromkeys(loose[:10])) + ". Add the ids of the results they come from, or leave the numbers "
+                    "out. Then call submit_result again.")
         return ("Not accepted yet. These numbers are in no query result or calculation: " + ", ".join(dict.fromkeys(bad[:10]))
                 + ". Check each one: run the query or `calculate` call that gives it, correct it, or leave it out. Then call "
                   "submit_result again.")

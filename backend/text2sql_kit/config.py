@@ -19,13 +19,17 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # REACT_ENGINE value -> the module that holds the engine. Any other value `x` means a package named text2sql_engine_x, so a new
 # engine can also live outside the kit.
 ENGINE_MODULES = {"own": "text2sql_kit.engines.python_loop", "anthropic_sdk": "text2sql_kit.engines.anthropic_sdk",
                   "claude_agent_sdk": "text2sql_kit.engines.claude_agent"}
+
+
+# settings that are read from RunContext.extras while a question is answered
+RUN_OPTIONS = ("react_engine", "untrusted_data_envelope_enabled", "question_last_enabled")
 
 
 def engine_module(name: str) -> str:
@@ -65,9 +69,10 @@ class KitSettings(BaseSettings):
     claude_provider: Literal["bedrock", "anthropic_api"] = "bedrock"
     anthropic_api_key: SecretStr | None = None
     anthropic_model_sql: str = "claude-sonnet-5"
-    # Who runs the ReAct loop of the Claude agents: our own loop (default), the Anthropic SDK tool runner, or another installed
-    # engine. Each engine is one file in engines/. The SDK engines need a Claude provider (bedrock or anthropic_api); other models
-    # always use our loop, and so does an engine that is not installed.
+    # Who runs the ReAct loop of the Claude agents: our own loop (default), the Anthropic SDK tool runner, or another
+    # installed engine. Each engine is one file in engines/. The SDK engines need a Claude
+    # provider (bedrock or anthropic_api); other models always use our loop, and so does an engine whose
+    # package is not installed.
     react_engine: str = "own"
     # Send the temperature to Claude (0 for routing and SQL, so the same question gets the same query). Turn off only for a
     # model that refuses the setting.
@@ -113,9 +118,61 @@ class KitSettings(BaseSettings):
     # texts are removed from the conversation; a request still above the second is not sent.
     request_trim_tokens: int = 70_000
     request_max_tokens: int = 120_000
+    # The same limits worked out from what a model can take, in tokens (0 = not known, only the two limits above count). One number
+    # for every model, or one for each (JSON, any part of the model name: {"gpt-oss": 128000}). What is left for a request is the
+    # limit minus room for the reply: RESPONSE_TOKEN_RESERVE, or what the call asks for when that is more. Above the warning share
+    # of it the request is trimmed and logged, above the critical share it is not sent.
+    model_context_limit: int = Field(default=0, ge=0)
+    model_context_limits: dict[str, PositiveInt] = Field(default_factory=dict)
+    response_token_reserve: int = Field(default=0, ge=0)
+    context_warning_threshold: float = Field(default=0.8, gt=0, le=1)
+    context_critical_threshold: float = Field(default=0.95, gt=0, le=1)
+    # Trim the requests of one agent earlier than REQUEST_TRIM_TOKENS (JSON: {"sql_agent": 40000}).
+    agent_input_budgets: dict[str, PositiveInt] = Field(default_factory=dict)
+    # When a request is trimmed, also remove an earlier query result if the same query was run again later.
+    supersede_by_signature_enabled: bool = False
+    # What one query result or list of stored values adds to a request, in characters. A larger one is cut at whole rows, and says so.
+    data_result_chars: int = Field(default=20_000, ge=1000, le=20_000)
+    # Model calls for one question, all agents together (0 = no limit). At the limit each running agent writes down what it has.
+    agent_max_llm_calls: int = Field(default=0, ge=0)
     agent_max_sql_calls: int = 10
     sql_row_limit: int = 1000
     sql_rows_to_model: int = 50
+    # Checks before a query is sent, one switch each. A refusal names what is wrong, so the agent can correct the query.
+    # A column that is not on its table's page is refused, with the closest names.
+    sql_check_columns: bool = False
+    # A table of a business area the question is not about is refused once; the same query sent again runs.
+    sql_routed_tables: bool = False
+    # The rules about single tables in source_rules.yaml of the knowledge base: a table that holds only some entities is refused when
+    # the query names none, and the usual filter of a table is added when the query leaves it out (tools/source_rules.py).
+    sql_source_rules: bool = False
+    # After this many refused, failed or empty queries for one question no more are run (0 = no limit).
+    sql_problem_cap: int = Field(default=0, ge=0)
+
+    # Values read from the database are given to the models inside a marked block, with a note when a value reads like an
+    # instruction (runtime/envelope.py).
+    untrusted_data_envelope_enabled: bool = False
+    # The question comes after its background (history, definitions, tables) instead of before it.
+    question_last_enabled: bool = False
+    # Finding the right tables, columns and values, one switch each.
+    # Test mode: only tables of these layers (comma separated, e.g. "silver") are used at all. Empty = every layer.
+    sql_allowed_layers: str = ""
+    # Show only the examples whose business words match the question at least this much (0 to 1). When some match
+    # as much as the second number, only those. Off: always the 3 nearest. Needs SQL_EXAMPLES_ENABLED.
+    examples_by_relevance: bool = False
+    example_min_match: float = Field(default=0.4, ge=0, le=1)
+    example_close_match: float = Field(default=0.8, ge=0, le=1)
+    # Tables with at least this many columns are shown with the details of the columns that matter, the others by name only.
+    prune_columns_enabled: bool = False
+    prune_min_columns: int = Field(default=100, ge=1)
+    # The index of stored values (knowledge/values.py): a file built by a scheduled job (tools/build_values.py). It holds data:
+    # keep it out of Git. The first switch refuses, once, a filter on a value the column does not hold; the second tells the
+    # SQL writer which words of the question are stored values.
+    sql_check_values: bool = False
+    resolve_values_enabled: bool = False
+    value_index_file: str = ""
+    value_index_max_values: int = Field(default=500, ge=1)  # columns with more different values are left out
+    value_index_reload_minutes: float = Field(default=60.0, ge=0)  # how often the app looks for a newer file
 
     # Access file. Empty = rbac.yaml of the pack (relative paths resolve against the package directory)
     rbac_file: str = ""
@@ -135,9 +192,25 @@ class KitSettings(BaseSettings):
             return value
         raise ValueError(f"REACT_ENGINE must be one of {', '.join(ENGINE_MODULES)}, or an installed text2sql_engine_<name>")
 
+    @model_validator(mode="after")
+    def check_context_thresholds(self) -> "KitSettings":
+        if self.context_warning_threshold > self.context_critical_threshold:
+            raise ValueError("CONTEXT_WARNING_THRESHOLD must not be above CONTEXT_CRITICAL_THRESHOLD")
+        return self
+
+    @model_validator(mode="after")
+    def check_value_index(self) -> "KitSettings":
+        if (self.sql_check_values or self.resolve_values_enabled) and not self.value_index_file:
+            raise ValueError("SQL_CHECK_VALUES and RESOLVE_VALUES_ENABLED need VALUE_INDEX_FILE")
+        return self
+
+    @property
+    def value_index_path(self) -> Path | None:
+        return Path(self.value_index_file).resolve() if self.value_index_file else None
+
     def engine_options(self) -> dict[str, Any]:
-        """RunContext.extras for the engines: which one runs, and its options."""
-        return {n: getattr(self, n) for n in type(self).model_fields if n == "react_engine" or n.startswith("claude_agent_sdk_")}
+        """RunContext.extras for the engines and agents: which engine runs, its options, and how text is put to the model."""
+        return {n: getattr(self, n) for n in type(self).model_fields if n in RUN_OPTIONS or n.startswith("claude_agent_sdk_")}
 
     @property
     def knowledge_path(self) -> Path:

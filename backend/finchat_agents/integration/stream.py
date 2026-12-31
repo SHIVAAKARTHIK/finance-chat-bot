@@ -21,7 +21,7 @@ from .ui_contract import chunk_text, to_ui_body
 log = logging.getLogger(__name__)
 
 HEARTBEAT_S = 15.0
-EXPLORATION_TOOLS = {"search_tables", "describe_table", "get_join_path", "get_column_values", "get_glossary",
+EXPLORATION_TOOLS = {"search_tables", "describe_table", "get_join_path", "get_column_values", "find_value", "get_glossary",
                      "resolve_period", "resolve_entity"}
 AGENT_STAGE = {"catalog_agent": "exploration", "knowledge_agent": "exploration", "sql_agent": "sql",
                "fast_path": "sql", "analyst_agent": "sql", "action_agent": "results", "answer_writer": "answer"}

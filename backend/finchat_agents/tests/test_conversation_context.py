@@ -228,7 +228,7 @@ async def test_missing_column_keeps_history_working_and_clear_explains_the_fix(k
 
 
 class NoTokenColumnsExecutor(MemExecutor):
-    """Like the live finance_chat_messages table before the admin runs finance_chat_messages_tokens.sql."""
+    """Like the live finance_chat_messages table before the admin runs storage/messages_tokens.sql."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -257,7 +257,7 @@ async def test_missing_token_columns_still_save_answers_and_read_history():
     assert ex.failed == 1 and len(ex.merges("finance_chat_messages")) == 2  # both rows saved without the columns
     await store.user_history("u")
     assert "total_latency_ms" in ex.queries[-1] and "reasoning_tokens" not in ex.queries[-1]
-    assert "finance_chat_messages_tokens.sql" in MISSING_TOKEN_COLUMNS
+    assert "storage/messages_tokens.sql" in MISSING_TOKEN_COLUMNS
 
 
 async def test_backend_clear_context_route(kb):

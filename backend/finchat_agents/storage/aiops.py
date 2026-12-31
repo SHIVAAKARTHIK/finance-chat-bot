@@ -40,7 +40,7 @@ OPTIONAL_COLUMNS: dict[str, set[str]] = {"finance_chat_messages": {"cached_input
 MISSING_TOKEN_COLUMNS = (
     f"Columns cached_input_tokens / reasoning_tokens are missing on {APP_CATALOG}.{ALLOWED_SCHEMA}.finance_chat_messages, so the "
     "chat saves answers without them (the UI shows no reasoning tokens for past questions). Ask the Databricks admin to "
-    "run sql_scripts/finance_chat_messages_tokens.sql")
+    "run finchat_agents/storage/messages_tokens.sql")
 TABLE_PREFIX = "finance_chat_"
 
 # Column types from aiops_ddl.sql (used to CAST every parameter, so NULLs and numbers are typed).
@@ -59,7 +59,7 @@ COLUMNS: dict[str, dict[str, str]] = {
         "error_code": "STRING", "error_message": "STRING", "retry_count": "SMALLINT", "llm_call_count": "SMALLINT",
         "input_tokens": "INT", "output_tokens": "INT", "models_used": "ARRAY<STRING>", "first_token_ms": "INT",
         "total_latency_ms": "INT", "created_at": "TIMESTAMP", "completed_at": "TIMESTAMP",
-        # Added by ALTER TABLE (sql_scripts/finance_chat_messages_tokens.sql); see OPTIONAL_COLUMNS.
+        # Added by ALTER TABLE (storage/messages_tokens.sql); see OPTIONAL_COLUMNS.
         "cached_input_tokens": "INT", "reasoning_tokens": "INT",
     },
     "finance_chat_message_events": {
@@ -75,7 +75,7 @@ COLUMNS["finance_chat_user_memory"] = {
     "user_id": "STRING", "frequent_kpis": "STRING", "frequent_entities": "STRING", "default_entity": "STRING",
     "default_period": "STRING", "recent_window_size": "SMALLINT", "updated_at": "TIMESTAMP",
 }
-# Summary agent tables (reference/aiops/finance_chat_summary_cards.sql). Karthik creates them; this code never does.
+# Summary agent tables (storage/summary_tables.sql). Karthik creates them; this code never does.
 COLUMNS["finance_chat_summary_runs"] = {
     "run_id": "STRING", "trigger_type": "STRING", "status": "STRING", "domains": "ARRAY<STRING>", "cards_created": "INT",
     "cards_flagged": "INT", "llm_call_count": "INT", "input_tokens": "INT", "output_tokens": "INT", "error_message": "STRING",
@@ -316,7 +316,7 @@ class AiopsStore:
         user_filter = " AND user_id = :uid" if user_id else ""
         params = {"cid": conversation_id, **({"uid": user_id} if user_id else {})}
         rows = await self.executor.query(
-            f"SELECT turn_index, question_text, standalone_question, left(answer_text, 1500) AS answer_start, domain, plan "
+            f"SELECT turn_index, question_text, standalone_question, left(answer_text, 1500) AS answer_start, domain, plan, created_at "
             f"FROM {self.fqn('finance_chat_messages')} WHERE conversation_id = :cid{user_filter} AND visibility = 'visible' "
             f"AND status IN ('answered', 'clarification') ORDER BY turn_index DESC LIMIT {int(limit)}",
             params,

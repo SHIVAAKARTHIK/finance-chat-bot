@@ -93,7 +93,8 @@ def test_gold_switched_off_leaves_only_silver():
         text = kb.concept_context(kb.concepts_for(q, ["*"], tables))  # a gold concept is told to use silver
         assert ".gold." not in text
     assert "Silver tables only" in kb.rules
-    assert all(p.meta.status == Knowledge.load().tables[t].meta.status for t, p in kb.tables.items())  # never marked broken
+    with_gold = Knowledge.load()
+    assert all(p.meta.status == with_gold.tables[t].meta.status for t, p in kb.tables.items())  # never marked broken
     with pytest.raises(GuardError, match="gold tables are switched off here"):
         guard_sql("SELECT INVOICE FROM lakehouse_mvpai.gold.fact_ap_invoices", kb, ALL, 10)
 

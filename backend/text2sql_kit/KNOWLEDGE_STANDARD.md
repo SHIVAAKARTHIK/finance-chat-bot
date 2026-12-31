@@ -12,6 +12,7 @@ knowledge_base/
   concepts/<area>.yaml           business terms            recommended
   domains/<area>.md              rules of one area         recommended
   glossary.md                    words users say           recommended
+  source_rules.yaml              limits of single tables   optional (SQL_SOURCE_RULES)
   examples.yaml                  question and SQL          optional (SQL_EXAMPLES_ENABLED)
 questions.yaml            questions with known answers     required before going live
 ```
@@ -36,6 +37,16 @@ the "one" side: a wrong join gives wrong totals without any error.
 - A concept is something the business asks about: its table, what it means, its states (conditions) and measures (calculations).
 - Write a rule once, in the most specific place: column, then table, then area, then `rules.md`.
 - No figures, names or other data values in any of these files. They go out of date and mislead.
+
+## Rules about single tables
+
+`source_rules.yaml` holds rules that code enforces with `SQL_SOURCE_RULES=true`. Each has `table`, `kind` and `reason` (a sentence the agent
+reads):
+
+- `partial_coverage`: the table holds only some entities. A query must name them with `=` or `IN`; otherwise it is refused and pointed to
+  `use_instead` (`mode: note`: it runs with a note). A list grouped by entity runs with a note. Needs `entity_column` on the table page.
+- `default_filter`: `condition` holds the rows people normally mean. It is added to a simple query that does not use its columns; a query
+  with joins or subqueries is refused, so the agent writes it in the right place.
 
 ## Questions with known answers
 

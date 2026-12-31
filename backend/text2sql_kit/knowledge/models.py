@@ -150,6 +150,19 @@ class GlossaryEntry(BaseModel):
         return [self.term, *self.aliases]
 
 
+class SourceRule(BaseModel):
+    """A rule about one table that every query must respect (source_rules.yaml, tools/source_rules.py)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    table: str  # schema.table
+    kind: Literal["partial_coverage", "default_filter"]
+    reason: str  # a sentence for the agent
+    mode: Literal["refuse", "note"] = "refuse"  # partial_coverage
+    use_instead: list[str] = Field(default_factory=list)  # partial_coverage: tables that hold every entity
+    condition: str = ""  # default_filter
+
+
 class Example(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

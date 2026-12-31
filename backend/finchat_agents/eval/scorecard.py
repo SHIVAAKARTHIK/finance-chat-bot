@@ -2,7 +2,7 @@
 
 Live only (real Bedrock models and the Databricks MCP server):
 
-    $env:RUN_LIVE="1"; ..\\.venv\\Scripts\\python -m finchat_agents.eval.scorecard --banks adra fynapse
+    $env:RUN_LIVE="1"; ..\\.venv\\Scripts\\python -m finchat_agents.eval.scorecard
     ... --limit 5            # first 5 cases only
     ... --no-paraphrases     # main questions only
     ... --repeat 3 --limit 5 # consistency: each case asked 3 times must agree
@@ -16,6 +16,7 @@ import asyncio
 import datetime as dt
 import json
 import os
+import re
 import statistics
 from collections import Counter
 from pathlib import Path
@@ -23,14 +24,21 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from ..config import BASE_DIR, PACKAGE_DIR
+from ..config import BASE_DIR, get_settings
 from text2sql_kit.evaluation.scoring import EvalCase, Score, load_cases, score
 
-BANKS = {
-    "adra": ["question_bank_adra_part1.yaml", "question_bank_adra_part2.yaml"],
-    "fynapse": ["question_bank_fynapse.yaml"],
-}
-BANK_DIR = PACKAGE_DIR / "reference" / "question_bank"
+BANK_FILE = re.compile(r"question_bank_([a-z0-9]+)(?:_part\d+)?\.yaml")
+
+
+def find_banks() -> dict[str, list[Path]]:
+    """The question banks of this industry: question_bank/question_bank_<name>.yaml (or _part1, _part2 ...) in its folder."""
+    banks: dict[str, list[Path]] = {}
+    for file in sorted((get_settings().pack_path / "question_bank").glob("question_bank_*.yaml")):
+        if m := BANK_FILE.fullmatch(file.name):
+            banks.setdefault(m.group(1), []).append(file)
+    return banks
+
+
 REPORT_DIR = BASE_DIR / "eval_reports"
 
 
@@ -141,8 +149,7 @@ def build_live_orchestrator() -> tuple[Any, Any]:
     from ..agents.orchestrator import Orchestrator
 
     s = Settings()
-    deps = DataDeps(kb=Knowledge.load(catalog=s.databricks_catalog, examples=s.sql_examples_enabled,
-                       gold=s.gold_required), mcp=build_mcp_client(s), settings=s, cache=TTLCache(s.column_values_cache_seconds),
+    deps = DataDeps(kb=Knowledge.from_settings(s), mcp=build_mcp_client(s), settings=s, cache=TTLCache(s.column_values_cache_seconds),
                     guardrails=load_from_settings(s))
     orch = Orchestrator(deps=deps, sql_llm=sql_model(s), response_llm=response_model(s))
     user = UserAccess(user_id="scorecard", role=Role(name="finance_all", domains=["*"], pii_allowed=False))
@@ -150,7 +157,10 @@ def build_live_orchestrator() -> tuple[Any, Any]:
 
 
 async def main_async(args: argparse.Namespace) -> Path:
-    paths = [BANK_DIR / f for b in args.banks for f in BANKS[b]]
+    banks = find_banks()
+    paths = [f for b in args.banks or banks for f in banks[b]]
+    if not paths:
+        raise SystemExit("this industry has no question bank")
     cases = load_cases(paths, include_paraphrases=not args.no_paraphrases)
     if args.only:
         cases = [c for c in cases if c.id in set(args.only) or (c.paraphrase_of or "") in set(args.only)]
@@ -171,7 +181,7 @@ async def main_async(args: argparse.Namespace) -> Path:
     summary = summarize(results)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
     md = REPORT_DIR / f"scorecard_{stamp}.md"
-    md.write_text(to_markdown(results, summary, f"Scorecard {stamp} ({', '.join(args.banks)})"), encoding="utf-8")
+    md.write_text(to_markdown(results, summary, f"Scorecard {stamp} ({', '.join(args.banks or banks)})"), encoding="utf-8")
     (REPORT_DIR / f"scorecard_{stamp}.json").write_text(
         json.dumps({"summary": summary, "results": [r.model_dump() for r in results]}, default=str, indent=1), encoding="utf-8")
     print(json.dumps(summary, indent=1))
@@ -181,7 +191,7 @@ async def main_async(args: argparse.Namespace) -> Path:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--banks", nargs="+", default=["adra", "fynapse"], choices=sorted(BANKS))
+    ap.add_argument("--banks", nargs="+", default=[], choices=sorted(find_banks()), help="default: all")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--only", nargs="*", default=[])
     ap.add_argument("--repeat", type=int, default=1)

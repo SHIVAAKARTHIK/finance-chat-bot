@@ -16,11 +16,12 @@ import sqlglot
 from sqlglot import exp
 from sqlglot.lineage import lineage
 from sqlglot.optimizer.qualify import qualify
-from sqlglot.optimizer.scope import traverse_scope
+from sqlglot.optimizer.scope import Scope, traverse_scope
 
 from ..access.rbac import UserAccess
-from ..knowledge.loader import GOLD, SILVER, Knowledge
+from ..knowledge.loader import Knowledge
 from ..knowledge.models import TablePage
+from .source_rules import Unreadable, apply_source_rules
 
 DIALECT = "databricks"
 
@@ -50,6 +51,7 @@ class GuardedQuery:
     masked_columns: set[str] = field(default_factory=set)  # output column names (lowercase) to mask
     limit_added: bool = False
     notes: list[str] = field(default_factory=list)  # shown with the result
+    skipped: list[str] = field(default_factory=list)  # checks that are on but could not read this query
 
 
 def _table_name(t: exp.Table) -> str:
@@ -143,8 +145,8 @@ def check_tables(root: exp.Query, kb: Knowledge) -> list[TablePage]:
             else:
                 problems.append(f"Table {page.meta.fqn} is a copy; the source of truth is {targets}. Query that instead.")
             continue
-        if getattr(kb, "gold_off", False) and page.meta.layer == GOLD:
-            problems.append(f"Table {page.meta.fqn} cannot be used: {GOLD} tables are switched off here; use {SILVER} tables.")
+        if problem := kb.layer_problem(page):
+            problems.append(f"Table {page.meta.fqn} cannot be used: {problem}")
             continue
         if page.meta.status == "broken":
             problems.append(f"Table {page.meta.fqn} cannot be queried right now (it is marked broken: {page.meta.broken_error or 'see REVIEW.md'}).")
@@ -155,6 +157,137 @@ def check_tables(root: exp.Query, kb: Knowledge) -> list[TablePage]:
     if not pages:
         raise GuardError("The query must read at least one catalog table.")
     return list(pages.values())
+
+
+def _output_names(source: Scope) -> set[str] | None:
+    """The columns a subquery or CTE gives, or None when that cannot be told (SELECT *)."""
+    query = source.expression
+    if not isinstance(query, exp.Query) or query.is_star:
+        return None
+    cte = query.find_ancestor(exp.CTE, exp.Subquery)
+    renamed = cte.args.get("alias") if cte is not None else None
+    if isinstance(renamed, exp.TableAlias) and renamed.columns:
+        return {c.name.lower() for c in renamed.columns}
+    return {n.lower() for n in query.named_selects}
+
+
+def check_columns(root: exp.Query, pages: list[TablePage]) -> bool:
+    """Refuse a column that its table does not have. Anything that cannot be decided from the table pages is let through:
+    the database reports it. False when the query could not be read."""
+    try:
+        problems = _unknown_columns(root, {p.meta.fqn.lower(): p for p in pages if p.columns})
+    except Exception:  # a form of SQL the scope analysis cannot read
+        return False
+    if problems:
+        raise GuardError(" ".join(dict.fromkeys(problems)) + " Use describe_table to see the columns.")
+    return True
+
+
+def _unknown_columns(root: exp.Query, by_name: dict[str, TablePage]) -> list[str]:
+    problems: list[str] = []
+    for scope in traverse_scope(root):
+        if any(True for _ in scope.find_all(exp.Lateral, exp.Unnest, exp.Pivot)):
+            continue  # they add columns of their own
+        known: dict[str, tuple[TablePage | None, set[str] | None]] = {}  # alias -> (its page, its columns; None = unknown)
+        level: Scope | None = scope
+        while level is not None:  # a subquery may also use the columns of the query around it
+            for alias, (_, source) in level.selected_sources.items():
+                if alias.lower() in known:
+                    continue
+                if isinstance(source, exp.Table):
+                    page = by_name.get(_table_name(source))
+                    known[alias.lower()] = (page, {c.name.lower() for c in page.columns} if page else None)
+                else:
+                    known[alias.lower()] = (None, _output_names(source) if isinstance(source, Scope) else None)
+            level = level.parent
+        if not known:
+            continue
+        own_aliases = {e.alias.lower() for s in scope.find_all(exp.Select) for e in s.expressions if e.alias}
+        for col in scope.columns:
+            name, table = col.name.lower(), col.table.lower()
+            if col.parent_select is not scope.expression:  # of a subquery, which is a scope of its own
+                continue
+            if isinstance(col.this, exp.Star) or name.startswith("_metadata"):
+                continue
+            if table:
+                page, columns = known.get(table, (None, None))  # an unknown prefix can be a struct column
+                if columns is None or name in columns:
+                    continue
+                options, where = columns, page.meta.fqn if page else col.table
+            else:
+                if name in own_aliases or any(c is None or name in c for _, c in known.values()):
+                    continue
+                options = set().union(*(c for _, c in known.values() if c))
+                where = ", ".join(p.meta.fqn if p else a for a, (p, _) in known.items())
+            close = difflib.get_close_matches(name, sorted(options), n=3, cutoff=0.6)
+            hint = f" Did you mean {', '.join(c.upper() for c in close)}?" if close else ""
+            problems.append(f"Column {col.name.upper()} does not exist on {where}.{hint}")
+    return problems
+
+
+_TEXT = {exp.Trim: str.strip, exp.Lower: str.lower, exp.Upper: str.upper}
+
+
+def _unwrap(node: exp.Expression) -> tuple[exp.Expression, list]:
+    """The column or text inside trim(), lower(), upper() and brackets, with the functions in the order they are applied."""
+    applied: list = []
+    while True:
+        change = _TEXT.get(type(node))
+        if change is None and not isinstance(node, exp.Paren):
+            return node, applied[::-1]
+        if isinstance(node, exp.Trim) and (node.expression or node.args.get("position")):
+            return node, []  # trims something else than spaces, or one side only
+        if change is not None:
+            applied.append(change)
+        node = node.this
+
+
+def _apply(value: str, changes: list) -> str:
+    for change in changes:
+        value = change(value)
+    return value
+
+
+def unknown_values(sql: str, kb: Knowledge) -> list[tuple[str, str, str, list[str]]]:
+    """(table, column, value, closest stored values) for each `column = 'value'` or IN whose value the column does not hold.
+    Only columns of the value index are judged; whatever cannot be traced to a table's own column is let through."""
+    try:
+        scopes = traverse_scope(sqlglot.parse_one(sql, read=DIALECT))
+    except Exception:  # a form of SQL the scope analysis cannot read
+        return []
+    out: dict[tuple[str, str, str], list[str]] = {}
+    for scope in scopes:
+        sources = scope.selected_sources
+        for test in scope.find_all(exp.EQ, exp.In):
+            if test.parent_select is not scope.expression:
+                continue
+            sides = [(test.this, [test.expression]), (test.expression, [test.this])] if isinstance(test, exp.EQ) else [
+                (test.this, test.expressions)]
+            for left, rights in sides:
+                col, changes = _unwrap(left)
+                if not isinstance(col, exp.Column):
+                    continue
+                pages = [(alias, kb.resolve_table(_table_name(src)) if isinstance(src, exp.Table) else None)
+                         for alias, (_, src) in sources.items()]
+                if col.table:
+                    page = next((p for alias, p in pages if alias.lower() == col.table.lower()), None)
+                else:  # without a prefix: only when a single table can own it
+                    own = [p for _, p in pages if p is None or p.column(col.name)]
+                    page = own[0] if len(own) == 1 else None
+                stored = kb.values.values(page.id, col.name) if page is not None and kb.values is not None else None
+                if page is None or stored is None:
+                    continue
+                known = {_apply(v, changes): v for v in stored}
+                for right in rights:
+                    lit, own_changes = _unwrap(right)
+                    if not (isinstance(lit, exp.Literal) and lit.is_string):
+                        continue
+                    wanted = _apply(lit.name, own_changes)
+                    if wanted not in known:
+                        near = {v.strip().lower(): v for v in stored}
+                        close = difflib.get_close_matches(wanted.strip().lower(), list(near), n=3, cutoff=0.6)
+                        out[page.meta.fqn, col.name.upper(), lit.name] = [near[c] for c in close]
+    return [(*k, close) for k, close in out.items()]
 
 
 def check_access(pages: list[TablePage], access: UserAccess | None) -> None:
@@ -339,14 +472,25 @@ def apply_limit(root: exp.Query, row_limit: int) -> tuple[exp.Query, bool]:
     return root, False
 
 
-def guard_sql(sql: str, kb: Knowledge, access: UserAccess | None, row_limit: int) -> GuardedQuery:
+def guard_sql(sql: str, kb: Knowledge, access: UserAccess | None, row_limit: int, *,
+              columns: bool = False, source_rules: bool = False) -> GuardedQuery:
     root = parse_single_select(sql)
     pages = check_tables(root, kb)
     check_access(pages, access)
+    skipped = [] if not columns or check_columns(root, pages) else ["columns"]
+    rule_notes: list[str] = []
+    if source_rules and any(p.id in kb.source_rules for p in pages):
+        try:
+            refusals, rule_notes = apply_source_rules(root, kb)
+        except Unreadable:
+            skipped.append("source rules")
+        else:
+            if refusals:
+                raise GuardError(" ".join(refusals))
     check_sums(root, pages)
     check_totals(root, pages)
-    notes = check_joins(root, pages)
+    notes = [*rule_notes, *check_joins(root, pages)]
     masked = set() if access is not None and access.pii_allowed else pii_masks(root, pages)
     limited, added = apply_limit(root, row_limit)
     return GuardedQuery(sql=limited.sql(dialect=DIALECT), tables=pages, masked_columns=masked, limit_added=added,
-                        notes=notes)
+                        notes=notes, skipped=skipped)

@@ -24,7 +24,7 @@ print(answer.answer, answer.sql)
 | `own` (default) | our Python loop | Claude and others |
 | `anthropic_sdk` | Anthropic SDK tool runner | Claude |
 
-The tools are the same for all of them. A new SDK is one more file like those in `engines/` (rules: `runtime/engine.py`).
+The tools are the same for both. A new SDK is one more file like those in `engines/` (rules: `runtime/engine.py`).
 
 ## What is inside
 
@@ -33,7 +33,7 @@ The tools are the same for all of them. A new SDK is one more file like those in
 | `app.py` | `Text2SQL`: one agent, one call |
 | `engines/` | one file per SDK |
 | `runtime/` | agent, tool running, budgets, retries |
-| `tools/` | `run_sql`, `search_tables`, `describe_table`, `get_join_path`, `calculate` ..., SQL guard, connections |
+| `tools/` | `run_sql`, `search_tables`, `describe_table`, `get_join_path`, `calculate` ..., SQL guard (with `SQL_CHECK_COLUMNS`, `SQL_ROUTED_TABLES`, `SQL_PROBLEM_CAP`, `SQL_CHECK_VALUES`, off by default), `build_values` (the job for the file of stored values), connections |
 | `knowledge/` | reads, checks and searches the knowledge base; drafts table pages from a catalog export |
 | `access/`, `content.py`, `number_check.py` | roles, cleaning of results, numbers must come from the data |
 | `evaluation/` | asks questions with known answers and scores them: [evaluation/README.md](evaluation/README.md) |

@@ -8,10 +8,28 @@ from ..llm.types import LLMError, LLMResult, Message, ModelHandle, ToolSpec
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
 from .retry import call_with_retry
-from .size_guard import RequestTooLarge, estimate_tokens
+from .size_guard import RequestTooLarge, estimate_tokens, limits_for
 from .tools import RunContext
 
 FIRST_ATTEMPT_SHARE = 0.6  # of the time left, at most, for a model that has a backup
+
+
+async def check_size(llm: ModelHandle, ctx: RunContext, *, agent: str, step: int, system: str, messages: list[Message],
+                     tools: list[ToolSpec], max_tokens: int) -> RequestTooLarge | None:
+    """The refusal when the request is above the hard limit. A request that nearly fills the model is logged."""
+    limits = limits_for(ctx.budget, llm.model, agent, max_tokens)
+    if not limits.hard:
+        return None
+    size = estimate_tokens(system, messages, tools)
+    if size > limits.hard:
+        refusal = RequestTooLarge(size, limits.hard)
+        await ctx.tracer.emit("tool_call", agent=agent, step=step, name="size_guard", status="error",
+                              payload={"input": llm.model, "output": f"not sent: {refusal}"})
+        return refusal
+    if limits.room and size >= limits.room * ctx.budget.context_warning_threshold:
+        await ctx.tracer.emit("tool_call", agent=agent, step=step, name="context_warning", payload={
+            "input": llm.model, "output": f"about {size} tokens, {size / limits.room:.0%} of what this model can take"})
+    return None
 
 
 async def traced_complete(
@@ -33,13 +51,7 @@ async def traced_complete(
     A model with a backup is tried once with a short time limit; if it fails or stays silent, the backup is called. The
     failed attempt is traced like any other model call, so it is visible in the logs.
     """
-    started = utcnow()
-    limit = ctx.budget.max_request_tokens
-    size = estimate_tokens(system, messages, tools) if limit > 0 else 0
-    if size > limit > 0:
-        refusal = RequestTooLarge(size, limit)
-        await ctx.tracer.emit("tool_call", agent=agent, step=step, name="size_guard", status="error", started_at=started,
-                              ended_at=utcnow(), payload={"input": llm.model, "output": f"not sent: {refusal}"})
+    if refusal := await check_size(llm, ctx, agent=agent, step=step, system=system, messages=messages, tools=tools, max_tokens=max_tokens):
         raise refusal
     request = (system, messages, tools, max_tokens, temperature)
     if llm.backup is not None and llm.attempt_timeout:

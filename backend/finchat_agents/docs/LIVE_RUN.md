@@ -31,7 +31,7 @@ $env:RUN_LIVE="1"
 .venv\Scripts\python -m finchat_agents.eval.workflows          # task 06: 10 sample workflows
 .venv\Scripts\python -m finchat_agents.summary.run --dry-run   # task 09: prints cards, writes nothing
 ```
-- Summary agent real run (after you create the two tables from `reference/aiops/finance_chat_summary_cards.sql`):
+- Summary agent real run (after you create the two tables from `finchat_agents/storage/summary_tables.sql`):
   `.venv\Scripts\python -m finchat_agents.summary.run --trigger manual`. Without the tables it stops with a clear message.
 - aiops tables missing? Add `$env:AIOPS_CREATE_TABLES="1"` before the pytest line (creates them only if absent, aiops schema only).
 - Quick check first: `... -m finchat_agents.eval.scorecard --limit 5 --no-paraphrases`.

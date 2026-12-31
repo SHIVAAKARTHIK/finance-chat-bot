@@ -1,7 +1,8 @@
-"""Summary agent pipeline (Dhivya's design, plain Python):
+"""Summary agent pipeline (plain Python):
 
 collect facts (config SQL via run_sql, service role) -> rank / select (code) -> card text (gpt-oss, number check)
--> flagged big change? -> investigator (v3 SQL agent, max 2 queries) -> explanation on the key-change card
+-> reasons of each key change (code, queries from config); a big change without them -> investigator (v3 SQL agent, max 2
+queries) -> overview of the area (gpt-oss, number check), stored as a `highlight` card with rank 0
 -> one run row + cards (MERGE) + supersede older cards. --dry-run writes nothing.
 
 Each domain is processed on its own. A domain that finishes without errors saves its cards and supersedes ALL its
@@ -13,6 +14,7 @@ only domain X. Cards are never deleted: superseded rows stay as history.
 """
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import uuid
 from typing import Any, Literal
@@ -28,8 +30,8 @@ from ..storage.writer import BackgroundWriter
 from text2sql_kit.tools.deps import DataDeps
 from text2sql_kit.tracing.sinks import TraceSink
 from text2sql_kit.tracing.tracer import Tracer
-from .cards import CardWriter, investigate
-from .facts import Fact, SummaryConfig, collect_facts, rank_and_select
+from .cards import CardText, CardWriter, investigate
+from .facts import Fact, SummaryConfig, collect_facts, find_reasons, rank_and_select, reasons_text
 
 
 class SummaryResult(BaseModel):
@@ -40,6 +42,7 @@ class SummaryResult(BaseModel):
     domains: dict[str, Literal["complete", "incomplete"]] = Field(default_factory=dict)
     facts_collected: int = 0
     errors: list[str] = Field(default_factory=list)  # every error, "<domain>: <error>" (CLI output)
+    warnings: list[str] = Field(default_factory=list)  # reasons that could not be read; the cards are saved without them
     domain_errors: dict[str, list[str]] = Field(default_factory=dict)
     dry_run: bool = False
 
@@ -72,8 +75,10 @@ async def run_summary(
     dry_run: bool = False,
     trigger: Literal["schedule", "manual"] = "manual",
     sinks: list[TraceSink] | None = None,
+    today: dt.date | None = None,
+    run_id: str | None = None,  # a scheduled run has its row already (summary/schedule.py)
 ) -> SummaryResult:
-    run_id = str(uuid.uuid4())
+    run_id = run_id or str(uuid.uuid4())
     result = SummaryResult(run_id=run_id, dry_run=dry_run)
     started = _now()
     if not dry_run:
@@ -87,6 +92,7 @@ async def run_summary(
         trace_sinks.append(aiops_sink)
     tracer = Tracer(trace_sinks, run_id=run_id, message_id=run_id)  # events are keyed by the job run id
     ctx = RunContext(tracer=tracer, budget=Budget(max_seconds=1800), user=access)
+    specs = {m.id: m for m in cfg.metrics}
     run_domains = list(dict.fromkeys(domains or cfg.domains))  # --domain X: only X is read, written or superseded
 
     def run_row(status: str, **extra: Any) -> dict[str, Any]:
@@ -103,19 +109,33 @@ async def run_summary(
             errors.append("no metrics configured for this domain")
         else:
             try:
-                facts = await collect_facts(cfg, deps, access, [domain], errors)
+                facts = await collect_facts(cfg, deps, access, [domain], errors, today)
                 result.facts_collected += len(facts)
                 selected = rank_and_select(facts, cfg)
                 texts = await card_writer.write(selected, ctx)
                 now = _now()
+                told: list[tuple[Fact, CardText]] = []
                 for f in selected:
                     text = texts[f.fact_id]
                     explanation, status, sql = None, "not_flagged", []
-                    if f.flagged:
+                    if f.card_type == "key_change" and specs[f.metric_id].drivers:
+                        result.warnings += await find_reasons(f, specs[f.metric_id], deps, access)
+                    if reason := reasons_text(f):
+                        explanation, status = reason, "explained"
+                    elif f.flagged:
                         inv = await investigate(sql_agent, f, access, tracer)
                         explanation, status, sql = inv.explanation, inv.status, inv.sql
                     cards.append(card_row(f, text.title, text.card_text, run_id, explanation=explanation,
                                           explanation_status=status, investigator_sql=sql, now=now))
+                    told.append((f, text))
+                if told:
+                    area = deps.kb.domains.get(domain, domain)
+                    first = told[0][0]
+                    top = Fact(metric_id="overview", domain=domain, metric_name="Overview", card_type="highlight", rank=0,
+                               period_label=first.period_label if len({f.period_label for f, _ in told}) == 1 else None,
+                               source_tables=sorted({t for f, _ in told for t in f.source_tables}))
+                    cards.insert(0, card_row(top, area, await card_writer.overview(area, told, ctx), run_id, explanation=None,
+                                             explanation_status="not_flagged", investigator_sql=[], now=now))
             except Exception as exc:  # noqa: BLE001 - one domain failing must not stop the others
                 errors.append(f"{type(exc).__name__}: {str(exc)[:300]}")
         if not errors and store and not dry_run:
@@ -139,6 +159,10 @@ async def run_summary(
             await run_domain(domain)
         complete = sum(1 for v in result.domains.values() if v == "complete")
         result.status = "succeeded" if complete == len(run_domains) else ("partial" if complete else "failed")
+    except asyncio.CancelledError:  # the app stops: the run row must not say "succeeded" or stay "running"
+        result.status = "failed"
+        result.domain_errors.setdefault("run", []).append("stopped before it was finished")
+        raise
     except Exception as exc:
         result.status = "failed"
         result.errors.append(f"{type(exc).__name__}: {str(exc)[:300]}")
@@ -185,6 +209,8 @@ def cards_markdown(result: SummaryResult) -> str:
         lines.insert(2, "Domains: " + ", ".join(f"{d} {v}" for d, v in result.domains.items()))
     if result.held_cards:
         lines += [f"## Not saved ({len(result.held_cards)} cards of incomplete domains; their previous cards stay active)", ""]
+    if result.warnings:
+        lines += ["## Reasons that could not be read", "", *[f"- {w}" for w in result.warnings], ""]
     if result.errors:
         lines += ["## Errors", "", *[f"- {e}" for e in result.errors], ""]
     return "\n".join(lines)

@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import re
 from collections import deque
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -17,13 +17,14 @@ import yaml
 from pydantic import ValidationError
 from sqlglot import exp
 
-from ..config import CATALOG_TOKEN, get_settings, with_catalog
+from ..config import CATALOG_TOKEN, KitSettings, get_settings, with_catalog
 from ..config import get_profile
 from . import concept_map
-from .models import DEFAULT_CATALOG, Column, Example, GlossaryEntry, Join, SearchHit, TableMeta, TablePage
+from .models import DEFAULT_CATALOG, Column, Example, GlossaryEntry, Join, SearchHit, SourceRule, TableMeta, TablePage
 from .page import (PageFormatError, is_sample_amount_or_date, parse_columns, parse_page, parse_values,
                    without_sample_data)
 from .search import BM25Index, tokenize
+from .values import ValueIndex
 
 # "gold" and "silver" in the names below are the pack's business and detail layers (pack.yaml `layers`), whatever they are called
 GOLD, SILVER = get_profile().layers.business, get_profile().layers.detail
@@ -198,6 +199,13 @@ class Knowledge:
         self.example_index = BM25Index({e.id: tokenize(e.question) for e in examples})
         self.warnings: list[str] = []
         self.gold_off = False  # GOLD_REQUIRED=false (switch_off_gold)
+        # set by use(settings); these are the values with every switch off
+        self.layers_off: set[str] = set()
+        self.example_match: tuple[float, float] | None = None  # (least match, match from which only the close ones are shown)
+        self.prune_from = 0  # tables with this many columns or more are shown shortened (0 = never)
+        self.values: ValueIndex | None = None
+        self.check_values = self.resolve_values = False
+        self.source_rules: dict[str, list[SourceRule]] = {}  # table id -> its rules; applied with SQL_SOURCE_RULES
 
     # ------------------------------------------------------------ loading
 
@@ -255,6 +263,8 @@ class Knowledge:
         glossary += concept_map.glossary_entries(concepts)  # a term is defined once, in the concepts files or the glossary
 
         kb = cls(tables, joins, glossary, rules, examples, load_domains(rbac_file), notes, concepts)
+        rule_data = yaml.safe_load(_text(root / "source_rules.yaml", catalog)) if (root / "source_rules.yaml").exists() else {}
+        problems += kb.add_source_rules((rule_data or {}).get("rules") or [])
         errors, warnings = kb.validate()
         kb.warnings = warnings
         problems += errors
@@ -263,6 +273,67 @@ class Knowledge:
         if not gold and GOLD:  # after validation: the files are checked as written
             kb.switch_off_gold()
         return kb
+
+    @classmethod
+    def from_settings(cls, s: KitSettings) -> "Knowledge":
+        return cls.load(s.knowledge_path, catalog=s.databricks_catalog, examples=s.sql_examples_enabled, gold=s.gold_required).use(s)
+
+    def use(self, s: KitSettings) -> "Knowledge":
+        """Apply the switches for finding tables, columns and values."""
+        self.limit_layers([n.strip().lower() for n in s.sql_allowed_layers.split(",") if n.strip()])
+        self.example_match = (s.example_min_match, s.example_close_match) if s.examples_by_relevance else None
+        self.prune_from = s.prune_min_columns if s.prune_columns_enabled else 0
+        self.check_values, self.resolve_values = s.sql_check_values, s.resolve_values_enabled
+        if s.value_index_path is not None and (s.sql_check_values or s.resolve_values_enabled):
+            self.values = ValueIndex(s.value_index_path, catalog=s.databricks_catalog, reload_s=s.value_index_reload_minutes * 60)
+        return self
+
+    def add_source_rules(self, items: list[dict[str, Any]]) -> list[str]:
+        """Check and keep the rules of source_rules.yaml. Returns the problems found."""
+        problems = []
+        for item in items:
+            where = f"source_rules.yaml {item.get('table')}"
+            try:
+                rule = SourceRule.model_validate(item)
+            except ValidationError as exc:
+                problems.append(f"{where}: {exc}")
+                continue
+            page = self.tables.get(rule.table)
+            if page is None:
+                problems.append(f"{where}: no such table page")
+                continue
+            if rule.kind == "partial_coverage":
+                if not page.meta.entity_column:
+                    problems.append(f"{where}: partial_coverage needs an entity_column on the table page")
+                problems += [f"{where}: use_instead {t} has no table page" for t in rule.use_instead if t not in self.tables]
+            else:
+                try:
+                    used = {c.name for c in sqlglot.parse_one(rule.condition, read="databricks").find_all(exp.Column)}
+                except sqlglot.errors.SqlglotError:
+                    used = set()
+                if not used:
+                    problems.append(f"{where}: default_filter needs a condition on a column of the table")
+                problems += [f"{where}: column {c} is not on the table page" for c in sorted(used) if page.column(c) is None]
+            self.source_rules.setdefault(rule.table, []).append(rule)
+        return problems
+
+    def limit_layers(self, names: list[str]) -> None:
+        """SQL_ALLOWED_LAYERS: tables of every other layer are not searched, not shown and refused by the SQL guard."""
+        if not names:
+            return
+        if unknown := set(names) - set(LAYERS):
+            raise KnowledgeError([f"SQL_ALLOWED_LAYERS: '{', '.join(sorted(unknown))}' is not one of {', '.join(LAYERS)}"])
+        self.layers_off = set(LAYERS) - set(names)
+        if GOLD in self.layers_off and not self.gold_off:
+            self.switch_off_gold()
+
+    def layer_problem(self, page: TablePage) -> str:
+        """Why a table's layer cannot be used here, or an empty text."""
+        if self.gold_off and page.meta.layer == GOLD:
+            return f"{GOLD} tables are switched off here; use {SILVER} tables."
+        if page.meta.layer in self.layers_off:
+            return f"{page.meta.layer} tables are switched off here; use {' or '.join(n for n in LAYERS if n not in self.layers_off)} tables."
+        return ""
 
     def switch_off_gold(self) -> None:
         """GOLD_REQUIRED=false: gold tables are left out (not searched, not shown, refused by the SQL guard) and the
@@ -366,7 +437,7 @@ class Knowledge:
             tid
             for tid, p in self.tables.items()
             if p.meta.status == "active" and p.meta.domain and not p.meta.superseded_by
-            and not (self.gold_off and p.meta.layer == GOLD)
+            and not self.layer_problem(p)
             and (allow_all or p.meta.domain in domains)  # type: ignore[operator]
         }
 
@@ -489,6 +560,22 @@ class Knowledge:
                   and self.tables[t].meta.type != "dim" and not self.tables[t].meta.name.startswith("dim_")]
         return [t for t in needed[1:] if not self.join_path(needed[0], t)]
 
+    def sure_tables(self, text: str, allowed: list[str] | None = None) -> list[str]:
+        """The tables of a question that names its data beyond doubt: business concepts of two words or more, all of one business
+        area, on tables that approved joins connect. Empty when there is any doubt."""
+        ok = self.searchable(allowed)
+        named = [c for n, c, _ in self.match_concepts(text, allowed) if n > 1 and self._askable(c)]
+        if not named or len({c.domain for c in named}) > 1:
+            return []
+        per_concept = [self.concept_tables(c, ok) for c in named]
+        tables = list(dict.fromkeys(t for found in per_concept for t in found))
+        if not all(per_concept) or self.unjoined_tables(text, tables, allowed):
+            return []
+        if any(self.join_path(tables[0], t) is None for t in tables[1:]):
+            return []
+        search = self.search_tables(text, k=1, domains=allowed)  # the words must not point to another area
+        return tables if not search or search[0].domain == named[0].domain else []
+
     def silver_sources(self, table_id: str) -> list[str]:
         """The silver tables a gold table is built from (its page's `built_from`), as table ids."""
         page = self.tables.get(table_id)
@@ -577,8 +664,31 @@ class Knowledge:
         if domains is not None and "*" not in domains:
             ok = self.searchable(domains)
             allowed = {e.id for e in self.examples if all(t in ok for t in e.tables)}
+        elif self.gold_off or self.layers_off:  # an example the SQL guard would refuse only misleads
+            allowed = {e.id for e in self.examples if not any(self.layer_problem(self.tables[t]) for t in e.tables if t in self.tables)}
         by_id = {e.id: e for e in self.examples}
-        return [by_id[i] for i, _ in self.example_index.search(question, k=k, allowed=allowed)]
+        if self.example_match is None:
+            return [by_id[i] for i, _ in self.example_index.search(question, k=k, allowed=allowed)]
+        least, enough = self.example_match
+        near = [(self.example_fit(question, e.question), n, e) for n, e in enumerate(
+            by_id[i] for i, _ in self.example_index.search(question, k=max(k * 5, 15), allowed=allowed))]
+        fit = sorted((f for f in near if f[0] >= least), key=lambda f: (-f[0], f[1]))
+        close = [f for f in fit if f[0] >= enough]  # can be several: the same words can ask for a count or for one item
+        return [e for _, _, e in (close or fit)[:k]]
+
+    @cached_property
+    def _business_words(self) -> set[str]:
+        return set(self.index.idf) | {w for g in self.glossary for n in g.names for w in tokenize(n)}
+
+    def example_fit(self, question: str, example: str) -> float:
+        """How much two questions share, 0 to 1, by their business words only: names, places and months say nothing about which
+        query fits. A word that few examples use weighs more."""
+        a, b = (set(tokenize(t)) & self._business_words for t in (question, example))
+        idf = self.example_index.idf
+        rare = max(idf.values(), default=1.0)
+        weight = {w: idf.get(w, rare) for w in a | b}
+        total = sum(weight[w] for w in a) + sum(weight[w] for w in b)
+        return 2 * sum(weight[w] for w in a & b) / total if total else 0.0
 
     # ------------------------------------------------------------ index
 

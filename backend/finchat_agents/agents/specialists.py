@@ -13,13 +13,13 @@ from text2sql_kit.knowledge.loader import Knowledge
 from text2sql_kit.llm.types import ModelHandle
 from ..pack import get_pack, with_pack
 from text2sql_kit.runtime.agent import Agent
-from text2sql_kit.runtime.tools import Tool, ToolContext
+from text2sql_kit.runtime.tools import Tool, ToolContext, ToolError
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 
 
 # every agent that reads results, table pages or earlier answers gets this rule (the input check has its own wording)
-NO_DATA_RULE = ("data_rule", "input_guard")
+NO_DATA_RULE = ("data_rule", "input_guard", "gaps", "answer_writer_refs", "shared_policy")  # the last three are added to a prompt that has it
 
 
 @lru_cache(maxsize=None)
@@ -134,12 +134,31 @@ ACTION_SCHEMA = {
 }
 
 
-def build_analyst_agent(llm: ModelHandle, sql_agent_tool: Tool, tools: dict[str, Tool], **kw: Any) -> Agent:
+def limited_tasks(base: Tool, limit: int, parallel: bool) -> Tool:
+    """The SQL agent as the analyst sees it: at most `limit` tasks in one analysis (0 = no limit)."""
+    async def handler(args: dict[str, Any], tctx: ToolContext) -> Any:
+        # one run context per analysis; keeping it in the entry keeps its id unique
+        runs = tctx.run.extras.setdefault(ANALYST_TASKS_KEY, {})
+        entry = runs.setdefault(id(tctx.run), [tctx.run, 0])
+        if entry[1] >= limit:
+            raise ToolError(f"No more tasks for the SQL agent in this analysis (at most {limit}). Combine the results you have with "
+                            "calculate and say plainly what is missing.")
+        entry[1] += 1
+        return await base.handler(args, tctx)
+
+    return Tool(spec=base.spec, handler=handler if limit else base.handler, parallel_safe=parallel)
+
+
+ANALYST_TASKS_KEY = "analyst_tasks"  # RunContext.extras: the SQL tasks each analysis has used
+
+
+def build_analyst_agent(llm: ModelHandle, sql_agent_tool: Tool, tools: dict[str, Tool], *, max_tasks: int = 0, parallel: bool = True,
+                        **kw: Any) -> Agent:
     return Agent(
         "analyst_agent",
         with_rules(load_prompt("analyst"), kw.pop("kb")),
         llm,
-        [sql_agent_tool, *_pick(tools, ("calculate", "get_glossary"))],
+        [limited_tasks(sql_agent_tool, max_tasks, parallel), *_pick(tools, ("calculate", "get_glossary"))],
         description="Answer a multi-step question (comparison, trend, variance, ratio, top-N with context): splits it into "
                     "sub-questions for the SQL agent and combines the results with calculations.",
         output_schema=ANALYST_SCHEMA,

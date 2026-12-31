@@ -69,6 +69,8 @@ class AgentResult(BaseModel):
 
 
 class Agent:
+    context_may_lead = True  # with QUESTION_LAST_ENABLED the context comes before the task
+
     def __init__(
         self,
         name: str,
@@ -116,7 +118,10 @@ class Agent:
         engine = select_engine(ctx.extras, self.name, self.llm)
         extra = await self.extra_context(task, ctx)
         context = "\n\n".join(c for c in (context, extra) if c) or None
-        user_text = task if not context else f"{task}\n\n<context>\n{context}\n</context>"
+        parts = [task, *([f"<context>\n{context}\n</context>"] if context else [])]
+        if self.context_may_lead and ctx.extras.get("question_last_enabled"):
+            parts.reverse()
+        user_text = "\n\n".join(parts)
         messages = [*(m.model_copy(deep=True) for m in (history or [])), Message.user(user_text)]
         started = utcnow()
         await ctx.tracer.emit(

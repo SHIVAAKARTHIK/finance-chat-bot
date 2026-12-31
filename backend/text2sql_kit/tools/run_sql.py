@@ -9,17 +9,24 @@ from ..access.rbac import UserAccess
 from ..config import get_settings
 from ..audit import log_decision
 from ..content import clean_rows
+from ..knowledge.loader import Knowledge
+from ..knowledge.models import TablePage
 from ..runtime.tools import (PII_REFUSED_KEY, GuardrailRefusal, PersonalDataRefusal, RunContext, Tool, ToolContext,
                              ToolError)
 from ..tracing.databricks import record_query
 from ..tracing.events import utcnow
 from .deps import DataDeps, access_of
 from .mcp_client import McpError, McpQueryError, McpTimeout
-from .sql_guard import GuardError, PiiRefusal, guard_sql
+from .sql_guard import GuardError, PiiRefusal, guard_sql, unknown_values
 
 MASK = "<masked>"
 RESULTS_KEY = "sql_results"  # RunContext.extras[RESULTS_KEY] = {result_id: SqlResult}
 FAILED_KEY = "sql_failed"  # RunContext.extras[FAILED_KEY] = [(sql, why it did not run)], for the audit trail only
+
+
+AREAS_KEY = "question_areas"  # RunContext.extras: the business areas the question is about (SQL_ROUTED_TABLES)
+AREA_REFUSED_KEY = "area_refused"  # RunContext.extras: tables already refused once for their area
+VALUE_REFUSED_KEY = "value_refused"  # RunContext.extras: filter values already refused once
 
 
 class SqlResult(BaseModel):
@@ -33,6 +40,7 @@ class SqlResult(BaseModel):
     sql: str = ""
     tables: list[str] = Field(default_factory=list)
     rows_to_model: int = 50
+    skipped_checks: list[str] = Field(default_factory=list)  # checks that are on but could not read the query
 
     def records(self) -> list[dict[str, Any]]:
         return [dict(zip(self.columns, r)) for r in self.rows]
@@ -62,15 +70,56 @@ def _duplicate_note(page) -> str:
     )
 
 
-async def execute_guarded(sql: str, deps: DataDeps, access: UserAccess | None) -> SqlResult:
+def check_problem_cap(run: RunContext, cap: int) -> None:
+    problems = len(run.extras.get(FAILED_KEY, [])) + sum(not r.row_count for r in run.extras.get(RESULTS_KEY, {}).values())
+    if cap and problems >= cap:
+        raise ToolError(f"No more queries for this question: {problems} were refused, failed or returned nothing. Report what "
+                        "was found and say plainly what is missing.")
+
+
+def check_areas(run: RunContext, pages: list[TablePage], areas: dict[str, str]) -> None:
+    """Refuse, once per table, a table of a business area the question is not about. Lookup tables serve every area."""
+    asked = run.extras.get(AREAS_KEY)
+    if not asked:
+        return
+    seen: set[str] = run.extras.setdefault(AREA_REFUSED_KEY, set())
+    other = [p for p in pages if p.meta.type != "dim" and p.meta.domain and p.meta.domain not in asked and p.id not in seen]
+    if other:
+        seen.update(p.id for p in other)
+        named = ", ".join(f"{p.meta.fqn} ({areas.get(p.meta.domain or '', p.meta.domain)})" for p in other)
+        raise ToolError(f"The question is about {', '.join(areas.get(a, a) for a in sorted(asked))}, but this query reads {named}. "
+                        "Use a table of the right area. If the question really needs this one, send the same query again.")
+
+
+def check_values(run: RunContext, sql: str, kb: Knowledge) -> None:
+    """Refuse, once per value, a filter on a value its column did not hold when the index was built. Data moves on, so the same
+    query sent again runs."""
+    seen: set[tuple[str, str, str]] = run.extras.setdefault(VALUE_REFUSED_KEY, set())
+    new = [u for u in unknown_values(sql, kb) if u[:3] not in seen]
+    if new:
+        seen.update(u[:3] for u in new)
+        named = " ".join(f"{column} of {table} has no value '{value}'." + (f" Stored: {', '.join(repr(c) for c in close)}." if close else "")
+                         for table, column, value, close in new)
+        raise ToolError(f"{named} Check the spelling, capitals and spaces with get_column_values. If the value is right (it may be "
+                        "new), send the same query again.")
+
+
+async def execute_guarded(sql: str, deps: DataDeps, access: UserAccess | None, run: RunContext | None = None) -> SqlResult:
     """Run one query through every guardrail. Raises ToolError with a fixable message on refusal or failure."""
     s = deps.settings
+    if run is not None:
+        check_problem_cap(run, s.sql_problem_cap)
     try:
-        guarded = guard_sql(sql, deps.kb, access, s.sql_row_limit)
+        guarded = guard_sql(sql, deps.kb, access, s.sql_row_limit, columns=s.sql_check_columns,
+                            source_rules=s.sql_source_rules and run is not None)  # not for the lookups of stored values
     except PiiRefusal as exc:
         raise PersonalDataRefusal(str(exc)) from exc
     except GuardError as exc:
         raise GuardrailRefusal(str(exc)) from exc
+    if run is not None and s.sql_routed_tables:
+        check_areas(run, guarded.tables, deps.kb.domains)
+    if run is not None and deps.kb.check_values:
+        check_values(run, sql, deps.kb)
     started = utcnow()
     try:
         try:
@@ -119,6 +168,7 @@ async def execute_guarded(sql: str, deps: DataDeps, access: UserAccess | None) -
         sql=guarded.sql,
         tables=[p.meta.fqn for p in guarded.tables],
         rows_to_model=s.sql_rows_to_model,
+        skipped_checks=guarded.skipped,
     )
 
 
@@ -163,7 +213,7 @@ def make_run_sql_tool(deps: DataDeps) -> Tool:
         if not sql:
             raise ToolError("Provide the SQL to run in the 'sql' argument.")
         try:
-            result = await execute_guarded(sql, deps, access_of(tctx))
+            result = await execute_guarded(sql, deps, access_of(tctx), tctx.run)
         except ToolError as exc:  # refused or rejected: not a result, but the audit trail keeps the query that was tried
             tctx.run.extras.setdefault(FAILED_KEY, []).append((sql, str(exc)))
             if isinstance(exc, PersonalDataRefusal):

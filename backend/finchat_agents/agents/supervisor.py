@@ -112,6 +112,16 @@ def parse_route(result: LLMResult, question: str) -> Route:
     )
 
 
+GAP_KINDS = ("no_rows", "value_not_found", "no_access", "not_available", "failed")
+
+
+class Gap(BaseModel):
+    """A part of the request that could not be answered from the data (TYPED_GAPS_ENABLED)."""
+
+    kind: Literal["no_rows", "value_not_found", "no_access", "not_available", "failed"] = "failed"
+    what: str
+
+
 class WorkflowStep(BaseModel):
     step: str
     status: Literal["done", "done_with_caveat", "not_done"] = "not_done"
@@ -128,6 +138,7 @@ class SupervisorDraft(BaseModel):
     caveats: list[str] = Field(default_factory=list)
     alternatives: list[str] = Field(default_factory=list)
     steps: list[WorkflowStep] = Field(default_factory=list)
+    gaps: list[Gap] = Field(default_factory=list)
     unfinished: str = ""  # why the analysis was stopped (a loop stop reason); set in code, never by the model
     write: bool = True  # False: `answer` is a fixed text and there is nothing to word
 
@@ -147,6 +158,9 @@ class SupervisorDraft(BaseModel):
                 status = s.get("status") if s.get("status") in ("done", "done_with_caveat", "not_done") else "not_done"
                 steps.append(WorkflowStep(step=str(s["step"]), status=status, detail=str(s.get("detail") or "")))
         clean["steps"] = steps
+        gaps = clean.pop("gaps", None)
+        clean["gaps"] = [Gap(kind=g["kind"] if g.get("kind") in GAP_KINDS else "failed", what=str(g["what"]).strip()[:200])
+                         for g in (gaps if isinstance(gaps, list) else []) if isinstance(g, dict) and str(g.get("what") or "").strip()]
         draft = cls(**clean)
         if partial and draft.status == "answered":
             draft.status = "partial"

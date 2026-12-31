@@ -1,44 +1,53 @@
-# Summary agent metrics (task 09). Used only by the scheduled summary agent, never by chat answers.
+# Summary agent metrics. Used only by the scheduled summary agent, never by chat answers. Silver tables only.
 #
-# period_sets: one SQL per set returning the periods with data, newest first per scope:
-#   columns: scope (optional: e.g. the entity; each scope gets its own current/previous period), label, sort_key,
-#   plus any columns the metric SQL needs as placeholders ({label}, {scope}, {FISCAL_YEAR} ...).
+# period_sets: one SQL per set returning the periods with data:
+#   columns: scope (optional: e.g. the entity; each scope gets its own current/previous period), label, sort_key, period_end (the last
+#   day: a period that has not ended is left out), plus any columns the metric SQL needs as placeholders ({label}, {scope} ...).
+#   Newest first, because a query returns at most 1,000 rows.
 # metrics: SQL template run once for the current and once for the previous period. It returns `value` (one row) or
-#   `grp, value` (one fact per group). Placeholders are filled with safely quoted literals from the period row.
-#   All SQL goes through run_sql (guardrails) with the service role.
-# thresholds: a fact becomes a card when |change_pct| >= min_change_pct and |change_abs| >= min_abs;
-#   it is flagged (investigator) when |change_pct| >= flag_change_pct.
+#   `grp, value` (one fact per group; the groups that changed share one card). Placeholders are filled with safely quoted
+#   literals from the period row. All SQL goes through run_sql (guardrails) with the service role.
+#   unit: what the figure is. better: lower | higher, when one direction is good news.
+#   drivers: who or what moved the figure. One query over both periods with grp, value, previous, largest change first;
+#   The values must add up to the metric's change, because the text gives their share of it. {prev_label} is the previous period's {label}, {grp} the group of the metric.
+# thresholds: a fact becomes a card when |change_pct| >= min_change_pct and |change_abs| >= min_abs; it is big when
+#   |change_pct| >= flag_change_pct. Order: how many times the change passes min_abs, together with the percentage. So min_abs decides
+#   how measures compare: set it to the change from which the finance team wants to know.
 defaults:
   min_change_pct: 10
   flag_change_pct: 25
   min_abs: 1
   top_n: 5
+  max_per_scope: 2
 
 period_sets:
   adra_entity_periods:
     sql: |
       SELECT DISTINCT trim(le.ENTITY_NAME) AS scope, trim(p.PERIOD_NAME) AS label,
-             TRY_CAST(p.PERIOD_END AS DATE) AS sort_key
+             TRY_CAST(p.PERIOD_END AS DATE) AS sort_key, TRY_CAST(p.PERIOD_END AS DATE) AS period_end
       FROM __CATALOG__.silver.adra_account_facts f
       JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
       JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
-  fynapse_periods:
+      ORDER BY sort_key DESC
+  slr_months:                        # CORE_DATE, because FISCAL_YEAR and PERIOD can be empty
     sql: |
-      SELECT FISCAL_YEAR, PERIOD, concat('FY', CAST(FISCAL_YEAR AS STRING), ' P', CAST(PERIOD AS STRING)) AS label,
-             MAX(CORE_DATE) AS sort_key
+      SELECT CAST(date_trunc('MONTH', CORE_DATE) AS DATE) AS month_start, date_format(CAST(date_trunc('MONTH', CORE_DATE) AS DATE), 'MMM yy') AS label,
+             CAST(date_trunc('MONTH', CORE_DATE) AS DATE) AS sort_key, last_day(CAST(date_trunc('MONTH', CORE_DATE) AS DATE)) AS period_end
       FROM __CATALOG__.silver.fact_fynapse_slr_journals
-      WHERE FISCAL_YEAR IS NOT NULL AND PERIOD IS NOT NULL
-      GROUP BY FISCAL_YEAR, PERIOD
-  fa_posting_months:
+      WHERE CORE_DATE IS NOT NULL
+      GROUP BY CAST(date_trunc('MONTH', CORE_DATE) AS DATE)
+      ORDER BY sort_key DESC
+  fa_entity_months:                  # per company: these amounts have no currency column, so companies are never added
     sql: |
-      SELECT CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) AS month_start,
-             date_format(date_trunc('MONTH', POSTING_DATE), 'MMM yy') AS label,
-             CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) AS sort_key
+      SELECT trim(ENTITY_ID) AS scope, CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) AS month_start,
+             date_format(CAST(date_trunc('MONTH', POSTING_DATE) AS DATE), 'MMM yy') AS label,
+             CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) AS sort_key, last_day(CAST(date_trunc('MONTH', POSTING_DATE) AS DATE)) AS period_end
       FROM __CATALOG__.silver.fact_asset_master_transactions
-      WHERE POSTING_DATE IS NOT NULL
-      GROUP BY CAST(date_trunc('MONTH', POSTING_DATE) AS DATE), date_format(date_trunc('MONTH', POSTING_DATE), 'MMM yy')
+      WHERE POSTING_DATE IS NOT NULL AND ENTITY_ID IS NOT NULL
+      GROUP BY trim(ENTITY_ID), CAST(date_trunc('MONTH', POSTING_DATE) AS DATE)
+      ORDER BY sort_key DESC
 
 metrics:
   # ------------------------------------------------------------------ recon (ADRA)
@@ -48,6 +57,8 @@ metrics:
     periods: adra_entity_periods
     tables: [silver.adra_account_facts, silver.adra_legal_entity_dimensions, silver.adra_period_dimensions]
     min_abs: 1
+    unit: items
+    better: lower
     sql: |
       SELECT SUM(CASE WHEN lower(trim(f.IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END) AS value
       FROM __CATALOG__.silver.adra_account_facts f
@@ -56,6 +67,23 @@ metrics:
       JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) = {label}
+    drivers:
+      - by: account type
+        sql: |
+          SELECT trim(a.ACCOUNT_TYPE) AS grp,
+                 SUM(CASE WHEN trim(p.PERIOD_NAME) = {label} THEN CASE WHEN lower(trim(f.IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END ELSE 0 END) AS value,
+                 SUM(CASE WHEN trim(p.PERIOD_NAME) = {prev_label} THEN CASE WHEN lower(trim(f.IS_FINALIZED)) = 'false' THEN 1 ELSE 0 END ELSE 0 END) AS previous
+          FROM __CATALOG__.silver.adra_account_facts f
+          JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
+            ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
+          JOIN __CATALOG__.silver.adra_period_dimensions p
+            ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+          LEFT JOIN __CATALOG__.silver.adra_account_dimensions a
+            ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
+          WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) IN ({label}, {prev_label})
+          GROUP BY trim(a.ACCOUNT_TYPE)
+          ORDER BY ABS(value - previous) DESC
+          LIMIT 20
 
   - id: recon_unidentified_abs
     domain: recon
@@ -63,6 +91,8 @@ metrics:
     periods: adra_entity_periods
     tables: [silver.adra_account_facts, silver.adra_legal_entity_dimensions, silver.adra_period_dimensions]
     min_abs: 1000
+    unit: amount in the company's own currency
+    better: lower
     sql: |
       SELECT SUM(TRY_CAST(f.UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2))) AS value
       FROM __CATALOG__.silver.adra_account_facts f
@@ -71,6 +101,23 @@ metrics:
       JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) = {label}
+    drivers:
+      - by: account
+        sql: |
+          SELECT concat_ws(' ', trim(a.ACCOUNT_NUMBER), trim(a.ACCOUNT_NAME)) AS grp,
+                 SUM(CASE WHEN trim(p.PERIOD_NAME) = {label} THEN COALESCE(TRY_CAST(f.UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2)), 0) ELSE 0 END) AS value,
+                 SUM(CASE WHEN trim(p.PERIOD_NAME) = {prev_label} THEN COALESCE(TRY_CAST(f.UNIDENTIFIED_BALANCE_ABS AS DECIMAL(38,2)), 0) ELSE 0 END) AS previous
+          FROM __CATALOG__.silver.adra_account_facts f
+          JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
+            ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
+          JOIN __CATALOG__.silver.adra_period_dimensions p
+            ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+          LEFT JOIN __CATALOG__.silver.adra_account_dimensions a
+            ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
+          WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) IN ({label}, {prev_label})
+          GROUP BY concat_ws(' ', trim(a.ACCOUNT_NUMBER), trim(a.ACCOUNT_NAME))
+          ORDER BY ABS(value - previous) DESC
+          LIMIT 20
 
   - id: recon_status_counts
     domain: recon
@@ -78,49 +125,116 @@ metrics:
     periods: adra_entity_periods
     tables: [silver.adra_account_facts, silver.adra_legal_entity_dimensions, silver.adra_period_dimensions]
     min_abs: 1
+    unit: items
     sql: |
-      SELECT trim(f.ACCOUNT_STATUS) AS grp, COUNT(*) AS value
+      SELECT COALESCE(trim(f.ACCOUNT_STATUS), 'no status') AS grp, COUNT(*) AS value
       FROM __CATALOG__.silver.adra_account_facts f
       JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
         ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
       JOIN __CATALOG__.silver.adra_period_dimensions p
         ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
       WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) = {label}
-      GROUP BY trim(f.ACCOUNT_STATUS)
+      GROUP BY COALESCE(trim(f.ACCOUNT_STATUS), 'no status')
+    drivers:
+      - by: account type
+        sql: |
+          SELECT trim(a.ACCOUNT_TYPE) AS grp,
+                 SUM(CASE WHEN trim(p.PERIOD_NAME) = {label} THEN 1 ELSE 0 END) AS value,
+                 SUM(CASE WHEN trim(p.PERIOD_NAME) = {prev_label} THEN 1 ELSE 0 END) AS previous
+          FROM __CATALOG__.silver.adra_account_facts f
+          JOIN __CATALOG__.silver.adra_legal_entity_dimensions le
+            ON f.LEGAL_ENTITY_KEY = le.LEGAL_ENTITY_KEY AND f.ENGAGEMENT_KEY = le.ENGAGEMENT_KEY
+          JOIN __CATALOG__.silver.adra_period_dimensions p
+            ON f.PERIOD_KEY = p.PERIOD_KEY AND f.ENGAGEMENT_KEY = p.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = p.LEGAL_ENTITY_KEY
+          LEFT JOIN __CATALOG__.silver.adra_account_dimensions a
+            ON f.ACCOUNT_KEY = a.ACCOUNT_KEY AND f.ENGAGEMENT_KEY = a.ENGAGEMENT_KEY AND f.LEGAL_ENTITY_KEY = a.LEGAL_ENTITY_KEY
+          WHERE trim(le.ENTITY_NAME) = {scope} AND trim(p.PERIOD_NAME) IN ({label}, {prev_label}) AND COALESCE(trim(f.ACCOUNT_STATUS), 'no status') = {grp}
+          GROUP BY trim(a.ACCOUNT_TYPE)
+          ORDER BY ABS(value - previous) DESC
+          LIMIT 20
 
-  # ------------------------------------------------------------------ subledger (Fynapse)
+  # ------------------------------------------------------------------ subledger (Fynapse). Net amounts are always near zero
+  # (debits equal credits), so amounts are gross. Contra lines are automatic mirror lines and are left out.
+  - id: subledger_gross_by_event
+    domain: subledger
+    name: Gross amount posted by business event
+    periods: slr_months
+    tables: [silver.fact_fynapse_slr_journals]
+    min_abs: 1000
+    unit: gross amount in reporting currency
+    sql: |
+      SELECT COALESCE(BUSINESS_EVENT, 'no event') AS grp, SUM(ABS(REPORTING_AMOUNT)) AS value
+      FROM __CATALOG__.silver.fact_fynapse_slr_journals
+      WHERE CAST(date_trunc('MONTH', CORE_DATE) AS DATE) = CAST({month_start} AS DATE) AND COALESCE(CONTRA_FLAG, '') <> 'Contra'
+      GROUP BY COALESCE(BUSINESS_EVENT, 'no event')
+    drivers:
+      - by: company
+        sql: |
+          SELECT PARENT_ENTITY AS grp,
+                 SUM(CASE WHEN CAST(date_trunc('MONTH', CORE_DATE) AS DATE) = CAST({month_start} AS DATE) THEN ABS(REPORTING_AMOUNT) ELSE 0 END) AS value,
+                 SUM(CASE WHEN CAST(date_trunc('MONTH', CORE_DATE) AS DATE) = CAST({prev_month_start} AS DATE) THEN ABS(REPORTING_AMOUNT) ELSE 0 END) AS previous
+          FROM __CATALOG__.silver.fact_fynapse_slr_journals
+          WHERE CAST(date_trunc('MONTH', CORE_DATE) AS DATE) IN (CAST({month_start} AS DATE), CAST({prev_month_start} AS DATE)) AND COALESCE(BUSINESS_EVENT, 'no event') = {grp} AND COALESCE(CONTRA_FLAG, '') <> 'Contra'
+          GROUP BY PARENT_ENTITY
+          ORDER BY ABS(value - previous) DESC
+          LIMIT 20
+      - by: source system
+        sql: |
+          SELECT COALESCE(SOURCE_SYSTEM, 'no source') AS grp,
+                 SUM(CASE WHEN CAST(date_trunc('MONTH', CORE_DATE) AS DATE) = CAST({month_start} AS DATE) THEN ABS(REPORTING_AMOUNT) ELSE 0 END) AS value,
+                 SUM(CASE WHEN CAST(date_trunc('MONTH', CORE_DATE) AS DATE) = CAST({prev_month_start} AS DATE) THEN ABS(REPORTING_AMOUNT) ELSE 0 END) AS previous
+          FROM __CATALOG__.silver.fact_fynapse_slr_journals
+          WHERE CAST(date_trunc('MONTH', CORE_DATE) AS DATE) IN (CAST({month_start} AS DATE), CAST({prev_month_start} AS DATE)) AND COALESCE(BUSINESS_EVENT, 'no event') = {grp} AND COALESCE(CONTRA_FLAG, '') <> 'Contra'
+          GROUP BY COALESCE(SOURCE_SYSTEM, 'no source')
+          ORDER BY ABS(value - previous) DESC
+          LIMIT 20
+
   - id: subledger_lines_by_source
     domain: subledger
     name: Journal lines by source system
-    periods: fynapse_periods
+    periods: slr_months
     tables: [silver.fact_fynapse_slr_journals]
     min_abs: 10
+    unit: journal lines
     sql: |
-      SELECT SOURCE_SYSTEM AS grp, COUNT(*) AS value
+      SELECT COALESCE(SOURCE_SYSTEM, 'no source') AS grp, COUNT(*) AS value
       FROM __CATALOG__.silver.fact_fynapse_slr_journals
-      WHERE FISCAL_YEAR = {FISCAL_YEAR} AND PERIOD = {PERIOD}
-      GROUP BY SOURCE_SYSTEM
+      WHERE CAST(date_trunc('MONTH', CORE_DATE) AS DATE) = CAST({month_start} AS DATE) AND COALESCE(CONTRA_FLAG, '') <> 'Contra'
+      GROUP BY COALESCE(SOURCE_SYSTEM, 'no source')
+    drivers:
+      - by: business event
+        sql: |
+          SELECT COALESCE(BUSINESS_EVENT, 'no event') AS grp,
+                 SUM(CASE WHEN CAST(date_trunc('MONTH', CORE_DATE) AS DATE) = CAST({month_start} AS DATE) THEN 1 ELSE 0 END) AS value,
+                 SUM(CASE WHEN CAST(date_trunc('MONTH', CORE_DATE) AS DATE) = CAST({prev_month_start} AS DATE) THEN 1 ELSE 0 END) AS previous
+          FROM __CATALOG__.silver.fact_fynapse_slr_journals
+          WHERE CAST(date_trunc('MONTH', CORE_DATE) AS DATE) IN (CAST({month_start} AS DATE), CAST({prev_month_start} AS DATE)) AND COALESCE(SOURCE_SYSTEM, 'no source') = {grp} AND COALESCE(CONTRA_FLAG, '') <> 'Contra'
+          GROUP BY COALESCE(BUSINESS_EVENT, 'no event')
+          ORDER BY ABS(value - previous) DESC
+          LIMIT 20
 
-  - id: subledger_net_amount
-    domain: subledger
-    name: Net reporting amount
-    periods: fynapse_periods
-    tables: [silver.fact_fynapse_slr_journals]
-    min_abs: 1000
-    sql: |
-      SELECT SUM(REPORTING_AMOUNT) AS value
-      FROM __CATALOG__.silver.fact_fynapse_slr_journals
-      WHERE FISCAL_YEAR = {FISCAL_YEAR} AND PERIOD = {PERIOD}
-
-  # ------------------------------------------------------------------ fixed assets (duplicate warning comes from run_sql)
-  - id: fa_transactions_by_type
+  # ------------------------------------------------------------------ fixed assets
+  - id: fa_amount_by_type
     domain: fa
-    name: Fixed-asset transactions by type
-    periods: fa_posting_months
+    name: Fixed-asset amounts posted by transaction type
+    periods: fa_entity_months
     tables: [silver.fact_asset_master_transactions]
-    min_abs: 5
+    min_abs: 1000
+    unit: amount in the company's own currency
     sql: |
-      SELECT TRANSACTION_TYPE AS grp, COUNT(*) AS value
+      SELECT COALESCE(TRANSACTION_TYPE, 'no type') AS grp, SUM(ABS(AMOUNT)) AS value
       FROM __CATALOG__.silver.fact_asset_master_transactions
-      WHERE CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) = CAST({month_start} AS DATE)
-      GROUP BY TRANSACTION_TYPE
+      WHERE trim(ENTITY_ID) = {scope} AND CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) = CAST({month_start} AS DATE)
+      GROUP BY COALESCE(TRANSACTION_TYPE, 'no type')
+    drivers:
+      - by: asset
+        sql: |
+          SELECT ASSET_ID AS grp,
+                 SUM(CASE WHEN CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) = CAST({month_start} AS DATE) THEN ABS(AMOUNT) ELSE 0 END) AS value,
+                 SUM(CASE WHEN CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) = CAST({prev_month_start} AS DATE) THEN ABS(AMOUNT) ELSE 0 END) AS previous
+          FROM __CATALOG__.silver.fact_asset_master_transactions
+          WHERE trim(ENTITY_ID) = {scope} AND COALESCE(TRANSACTION_TYPE, 'no type') = {grp}
+            AND CAST(date_trunc('MONTH', POSTING_DATE) AS DATE) IN (CAST({month_start} AS DATE), CAST({prev_month_start} AS DATE))
+          GROUP BY ASSET_ID
+          ORDER BY ABS(value - previous) DESC
+          LIMIT 20

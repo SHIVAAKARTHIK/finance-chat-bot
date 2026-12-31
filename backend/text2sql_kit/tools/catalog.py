@@ -6,14 +6,15 @@ import re
 from typing import Any
 
 from ..access.rbac import UserAccess
-from ..knowledge.loader import GOLD, SILVER
 from ..knowledge.models import TablePage
+from ..knowledge.prune import prune_columns
 from ..llm.types import ToolSpec
 from ..runtime.tools import PII_REFUSED_KEY, GuardrailRefusal, PersonalDataRefusal, Tool, ToolContext, ToolError
 from .deps import DataDeps, access_of
 from ..tracing.databricks import record_cache_hit
 from .run_sql import execute_guarded
 
+ASKED_KEY = "asked_question"  # RunContext.extras: the question, for the columns to show of a wide table
 COLUMN_VALUES_LIMIT = 100
 VALUES_PER_COLUMN = 12  # in a compact page; get_column_values gives the full list
 
@@ -64,8 +65,8 @@ def visible_table(deps: DataDeps, access: UserAccess, name: str) -> TablePage:
     if page.meta.superseded_by:
         targets = ", ".join(deps.kb.tables[t].meta.fqn for t in page.meta.superseded_by if t in deps.kb.tables)
         raise ToolError(f"{page.meta.fqn} is a copy; use the source of truth {targets} instead.")
-    if deps.kb.gold_off and page.meta.layer == GOLD:
-        raise ToolError(f"{page.meta.fqn} cannot be used: {GOLD} tables are switched off here; use {SILVER} tables.")
+    if problem := deps.kb.layer_problem(page):
+        raise ToolError(f"{page.meta.fqn} cannot be used: {problem}")
     if page.meta.status == "broken":
         raise ToolError(f"{page.meta.fqn} cannot be queried right now (marked broken: {page.meta.broken_error or 'unknown error'}).")
     return page
@@ -133,6 +134,7 @@ def make_catalog_tools(deps: DataDeps) -> list[Tool]:
     async def describe_table(args: dict[str, Any], tctx: ToolContext) -> dict[str, Any]:
         page = visible_table(deps, access_of(tctx), args.get("table", ""))
         m = page.meta
+        full = str(args.get("detail") or "").lower() == "full"
         return {
             "table": m.fqn,
             "domain": m.domain,
@@ -144,7 +146,7 @@ def make_catalog_tools(deps: DataDeps) -> list[Tool]:
             "period_columns": m.period_columns,
             "pii_columns": m.pii_columns,
             "known_issues": [i.model_dump() for i in m.known_issues],
-            "page": page.body if str(args.get("detail") or "").lower() == "full" else compact_page(page.body),
+            "page": page.body if full else prune_columns(kb, page, compact_page(page.body), str(tctx.run.extras.get(ASKED_KEY) or "")),
         }
 
     async def get_join_path(args: dict[str, Any], tctx: ToolContext) -> dict[str, Any]:
@@ -175,6 +177,16 @@ def make_catalog_tools(deps: DataDeps) -> list[Tool]:
             tctx.run.extras[PII_REFUSED_KEY] = True
             raise
 
+    async def find_value(args: dict[str, Any], tctx: ToolContext) -> dict[str, Any]:
+        text = str(args.get("text") or "").strip()
+        if not text:
+            raise ToolError("Give the words the user wrote, e.g. a status, a category or a name.")
+        hits = kb.values.find(text, kb.searchable(access_of(tctx).domains), limit=15)  # type: ignore[union-attr]
+        if not hits:
+            return {"found": [], "note": "Not among the indexed values. That does not prove it is missing: use get_column_values "
+                    "on the column you expect it in."}
+        return {"found": [{**h, "table": kb.tables[h["table"]].meta.fqn} for h in hits]}
+
     async def get_glossary(args: dict[str, Any], tctx: ToolContext) -> dict[str, Any]:
         term = str(args.get("term") or "").strip()
         if not term:
@@ -187,7 +199,14 @@ def make_catalog_tools(deps: DataDeps) -> list[Tool]:
             return {"entries": [], "note": f"No glossary entry for '{term}'. Use the table pages and rules instead."}
         return {"entries": [g.model_dump() for g in entries[:8]]}
 
+    more = [Tool(ToolSpec(
+        name="find_value",
+        description="Which tables and columns hold a value the user wrote (a status, category, code or name), with its stored "
+                    "spelling. Reads an index, no query is run.",
+        input_schema=_schema({"text": {"type": "string"}}, ["text"]),
+    ), find_value)] if kb.values is not None and kb.resolve_values else []
     return [
+        *more,
         Tool(ToolSpec(
             name="search_tables",
             description="Find catalog tables for a question (BM25 over names, purposes, synonyms and columns). "

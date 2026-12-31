@@ -1,5 +1,7 @@
 # From one repo to five
 
+How to create them, step by step: `create_repos.md`.
+
 Decided on 22 December 2026: the industry content is on branches of the chatbot repo (`industry/<name>`), so there is no separate pack repo.
 How the branches work: `ci/README.md`. The same day: the knowledge base gets its own repo, and all prompts stay in the chatbot repo.
 
@@ -65,6 +67,10 @@ run its own start-up and shutdown.
 
 Log in to the feed with a build secret, never with a token written in the Dockerfile or `requirements.txt`. Use `--index-url` with the private feed
 only, not `--extra-index-url`: with both, someone could publish a package of the same name on the public index and it would be installed.
+
+## An optional feature for one client
+
+No branch and no repo: the code goes to `main` with a switch that is off, and that client's settings switch it on (`ci/README.md`).
 
 ## Another industry
 

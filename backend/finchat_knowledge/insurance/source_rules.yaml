@@ -1,0 +1,12 @@
+# Rules about single tables, enforced in code with SQL_SOURCE_RULES=true (KNOWLEDGE_STANDARD.md). They repeat in a form code can check
+# what domains/*.md says; change both together.
+rules:
+- table: gold.fa_asset_register
+  kind: partial_coverage
+  mode: refuse
+  use_instead: [silver.dim_fixed_asset_books, silver.fact_asset_master_transactions]
+  reason: the view keeps a fixed list of companies.
+- table: silver.dim_fixed_asset_books
+  kind: default_filter
+  condition: STATUS = 'Open'
+  reason: current assets are the asset books that are open.

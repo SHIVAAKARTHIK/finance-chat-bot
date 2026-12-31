@@ -18,7 +18,7 @@ PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 
 def test_every_code_folder_is_in_the_package():
-    skip = {"tests", "docs", "reference"}
+    skip = {"tests", "docs"}
     found = {".".join(["finchat_agents", *p.parent.relative_to(ROOT).parts]) for p in ROOT.rglob("__init__.py")
              if not skip & set(p.relative_to(ROOT).parts)}
     assert found == set(PROJECT["tool"]["setuptools"]["packages"])
@@ -42,7 +42,7 @@ def test_the_package_holds_its_files_and_nothing_of_the_company(tmp_path):
 
     pytest.importorskip("setuptools")
     src = tmp_path / "finchat_agents"
-    shutil.copytree(ROOT, src, ignore=shutil.ignore_patterns("tests", "docs", "reference", "__pycache__", "eval_reports", "guardrails_local", ".*"))
+    shutil.copytree(ROOT, src, ignore=shutil.ignore_patterns("tests", "docs", "__pycache__", "eval_reports", "guardrails_local", ".*"))
     for name in (".env", "guardrails/guardrail.yaml", "guardrails/packs/core/10_rule.md", "guardrails_local/x.md", "eval_reports/details_1.csv",
                  "config/environments/prod.yaml", "outputs/a.xlsx", "traces/events.jsonl", "industries/health/questions.yaml"):
         (src / name).parent.mkdir(parents=True, exist_ok=True)

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "text2sql-kit"
 version = "0.1.0"
-description = "Text-to-SQL kit: agent engines, safe data tools and a standard knowledge base"
+description = "Text-to-SQL kit: three agent engines, safe data tools and a standard knowledge base"
 requires-python = ">=3.11"
 dependencies = [
     "anthropic[bedrock]>=2.12,<3",  # calls Claude (Bedrock or the Anthropic API) for every engine

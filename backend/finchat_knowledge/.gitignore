@@ -1,0 +1,7 @@
+__pycache__/
+.env
+# Files with stored values hold client data
+value_index/
+value_index*.json
+*.xlsx
+*.csv

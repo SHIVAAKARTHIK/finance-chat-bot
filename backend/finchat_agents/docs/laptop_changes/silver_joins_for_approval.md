@@ -1,6 +1,6 @@
 # Silver joins for approval
 
-Needed when `GOLD_REQUIRED=false`. **Nothing here is active yet.** The assistant only uses a join after it is in `joins.yaml` with
+Needed when `GOLD_REQUIRED=false`, which is what production will use (decided 23 December 2026). **Nothing here is active yet.** The assistant only uses a join after it is in `joins.yaml` with
 `status: approved`. A wrong join gives wrong totals without any error, so someone who knows the data must approve each one.
 
 | # | Area | From | To | Key | What it is for | How sure am I |

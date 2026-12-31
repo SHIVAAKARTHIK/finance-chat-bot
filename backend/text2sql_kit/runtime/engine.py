@@ -31,14 +31,15 @@ from ..llm.types import Message, ModelHandle, ToolCall, ToolSpec, Usage
 from ..tracing.events import utcnow
 from ..tracing.tracer import preview
 from ..tracing.databricks import called_by
-from .size_guard import trim_messages
+from . import envelope
+from .size_guard import limits_for, trim_messages
 from .tools import GuardrailRefusal, RunContext, Tool, ToolContext, ToolError
 
 log = logging.getLogger(__name__)
 
 TOOL_OUTPUT_CHARS = 20_000  # cap on what one tool result adds to the model context
 
-StopReason = Literal["final", "finish_tool", "max_steps", "max_seconds", "model_error", "empty", "too_large", "max_budget"]
+StopReason = Literal["final", "finish_tool", "max_steps", "max_seconds", "model_error", "empty", "too_large", "max_budget", "max_llm_calls"]
 
 REASON_TEXT = {
     "max_steps": "the step limit was reached",
@@ -47,6 +48,7 @@ REASON_TEXT = {
     "empty": "the model returned no answer",
     "too_large": "the request became too large to send to the model",
     "max_budget": "the cost limit was reached",
+    "max_llm_calls": "the limit of model calls was reached",
 }
 
 
@@ -160,7 +162,13 @@ async def execute_tool(call: ToolCall, step_no: int, *, tool_map: dict[str, Tool
             remaining = ctx.deadline - clock()
             with called_by(f"{agent}:{call.name}"):
                 raw = await asyncio.wait_for(tool.handler(call.input, tctx), timeout=max(remaining, 0.001))
-            output = serialize_output(raw)
+            output = serialize_output(raw, min(ctx.budget.max_data_chars, TOOL_OUTPUT_CHARS) if call.name in envelope.DATA_TOOLS else TOOL_OUTPUT_CHARS)
+            if ctx.extras.get(envelope.SWITCH) and call.name in envelope.DATA_TOOLS:
+                if envelope.reads_like_instruction(output):
+                    from ..audit import log_decision  # imported here: audit itself uses the runtime
+
+                    await log_decision(ctx, "data_check", "change", "instruction_in_data", f"a value from {call.name} reads like an instruction")
+                output = envelope.wrap(call.name, output)
         except ToolError as exc:
             is_error, output = True, str(exc)
             if isinstance(exc, GuardrailRefusal):
@@ -186,10 +194,11 @@ async def execute_tool(call: ToolCall, step_no: int, *, tool_map: dict[str, Tool
 
 
 async def trim_if_large(llm: ModelHandle, system: str, messages: list[Message], specs: list[ToolSpec], ctx: RunContext,
-                        agent: str, step: int) -> bool:
+                        agent: str, step: int, max_tokens: int = 0) -> bool:
     """Trim a large conversation in place before it is sent, and record what was removed."""
     started = utcnow()
-    trimmed = trim_messages(system, messages, specs, ctx.budget.trim_request_tokens)
+    limits = limits_for(ctx.budget, llm.model, agent, max_tokens)
+    trimmed = trim_messages(system, messages, specs, limits.trim, supersede=ctx.budget.supersede_same_query)
     if trimmed:
         await ctx.tracer.emit("tool_call", agent=agent, step=step, name="size_guard", started_at=started, ended_at=utcnow(),
                               payload={"input": llm.model, "output": trimmed.describe()})

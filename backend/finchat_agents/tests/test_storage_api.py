@@ -284,7 +284,8 @@ async def test_post_chat_returns_spec_envelope(kb):
         assert r.status_code == 200
         body = r.json()
         assert set(body) == {"conversation_id", "message_id", "status", "answer", "how_calculated", "tables", "files",
-                             "suggestions", "notices", "options", "answer_context"}
+                             "suggestions", "notices", "options", "answer_context", "trust_label", "data_as_of"}
+        assert body["trust_label"] == body["data_as_of"] == ""  # switched off
         assert body["status"] == "answered" and "97" in body["answer"] and "SELECT" not in json.dumps(body)
         assert (await client.post("/v3/chat", json={"message": "hi"})).status_code == 401
         assert (await client.post("/v3/chat", json={"message": "", "user_id": "obj-cfo"})).status_code == 422

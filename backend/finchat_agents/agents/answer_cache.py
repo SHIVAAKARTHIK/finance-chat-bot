@@ -34,7 +34,10 @@ def question_key(question: str) -> str:
 
 
 class AnswerCache:
-    def __init__(self, ttl_s: float, *, clock: Callable[[], float] = time.monotonic, max_items: int = 500):
+    def __init__(self, ttl_s: float, *, clock: Callable[[], float] = time.monotonic, max_items: int = 500,
+                 reask_s: float = 0.0):
+        self.reask_s = reask_s
+        self._given: dict[tuple[Any, str], float] = {}  # (question, conversation) -> when it last got its answer
         self.ttl_s = ttl_s
         self.clock = clock
         self.max_items = max_items
@@ -56,6 +59,19 @@ class AnswerCache:
             self._items.pop(key, None)
             return None
         return copy.deepcopy(hit[1])
+
+    def given(self, key: tuple, conversation: str) -> None:
+        if self.reask_s <= 0:
+            return
+        self._given.pop((key, conversation), None)
+        if len(self._given) >= self.max_items:
+            self._given.pop(next(iter(self._given)))
+        self._given[key, conversation] = self.clock()
+
+    def asked_again(self, key: tuple, conversation: str) -> bool:
+        """This conversation got the answer to this question only a moment ago."""
+        at = self._given.get((key, conversation))
+        return at is not None and self.clock() - at < self.reask_s
 
     def put(self, key: tuple, entry: dict[str, Any]) -> None:
         if len(self._items) >= self.max_items:

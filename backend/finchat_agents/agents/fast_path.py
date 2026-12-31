@@ -11,6 +11,8 @@ import re
 from pydantic import BaseModel, Field
 
 from text2sql_kit.access.rbac import UserAccess
+from text2sql_kit.knowledge.prune import prune_columns
+from text2sql_kit.knowledge.values import value_hints
 from text2sql_kit.llm.types import LLMError, LLMResult, Message, ModelHandle, ToolResultBlock, ToolSpec
 from text2sql_kit.runtime.llm_call import traced_complete
 from text2sql_kit.runtime.tools import GuardrailRefusal, RunContext, ToolError
@@ -105,6 +107,7 @@ def _context(deps: DataDeps, access: UserAccess, question: str, tables: list[str
     for tid in tables:
         body = kb.tables[tid].body
         body = re.split(r"\n## (Profile|Sample rows)\b", body)[0]
+        body = prune_columns(kb, kb.tables[tid], body, question)
         parts.append(f"### {kb.tables[tid].meta.fqn}\n{body}")
     joins = []
     for other in tables[1:]:
@@ -158,7 +161,7 @@ async def _run(sql: str, deps: DataDeps, access: UserAccess, ctx: RunContext, st
     started = utcnow()
     try:
         with called_by(f"{AGENT}:run_sql"):
-            result = await execute_guarded(sql, deps, access)
+            result = await execute_guarded(sql, deps, access, ctx)
     except ToolError as exc:
         ctx.extras.setdefault(FAILED_KEY, []).append((sql, str(exc)))  # the audit trail keeps the query that was tried
         if isinstance(exc, PersonalDataRefusal):
@@ -176,7 +179,8 @@ async def _run(sql: str, deps: DataDeps, access: UserAccess, ctx: RunContext, st
 
 
 async def run_fast_path(
-    question: str, *, deps: DataDeps, llm: ModelHandle, ctx: RunContext, extra_hints: list[str] | None = None
+    question: str, *, deps: DataDeps, llm: ModelHandle, ctx: RunContext, extra_hints: list[str] | None = None,
+    policy: str = "",
 ) -> tuple[FastPathSuccess | None, FastPathAttempt]:
     access: UserAccess = ctx.user
     attempt = FastPathAttempt()
@@ -192,8 +196,10 @@ async def run_fast_path(
         await ctx.tracer.emit("tool_call", agent=AGENT, step=0, name="tables_do_not_fit", payload={"input": question, "output": attempt.reason})
         return None, attempt
     hints = await _hints(deps, access, question, tables[0]) + list(extra_hints or [])
-    system = with_rules(load_prompt("fast_sql"), deps.kb)
-    messages = [Message.user(f"Question: {question}\n\n{_context(deps, access, question, tables, hints)}")]
+    hints += [f"Stored value: {h}" for h in value_hints(deps.kb, question, tables, access.domains)]
+    system = with_rules("\n\n".join(p for p in (load_prompt("fast_sql"), policy) if p), deps.kb)
+    parts = [f"Question: {question}", _context(deps, access, question, tables, hints)]
+    messages = [Message.user("\n\n".join(reversed(parts) if ctx.extras.get("question_last_enabled") else parts))]
 
     for step in (1, 2):
         try:

@@ -13,6 +13,6 @@ finchat_agents/eval_reports
 finchat_agents/tests
 text2sql_kit/tests
 finchat_agents/eval
-finchat_agents/reference
+finchat_pack_*/question_bank
 finchat_agents/docs
 **/.aws

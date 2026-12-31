@@ -13,10 +13,28 @@ main                      insurance/, health/: table pages, joins, rules, summar
 | I want to change | Branch from | Pull request into |
 |---|---|---|
 | Code, a common prompt, a test | `main` | `main` |
+| An optional feature, such as voice | `main` | `main`, switched off (see below) |
 | Wording or access of insurance | `industry/insurance` | `industry/insurance` |
 | Tables, rules, joins of insurance | `main` of `finchat-knowledge` | the same |
 
 Never fix code on an industry branch, and never merge an industry branch into `main`. The pipeline stops both.
+
+## Optional features: a switch, never a branch
+
+Some clients want a feature and others do not. All of them get the same code; the settings of each deployment switch it on or off.
+With a branch per feature, three features already give eight combinations, and every fix must be merged into each one.
+
+To add a feature:
+
+1. Put its code in one place of its own: one file (as `agents/deep_analysis.py`) or one folder.
+2. Add a switch to `config.py`, named after the feature, **`False` by default**: `deep_analysis: bool = False`.
+3. Ask for the switch in one or two places of the common code, not all over it.
+4. A heavy library: an optional install in `pyproject.toml`, imported only when the switch is on.
+5. Test both ways: on, the feature works; off, nothing changes.
+6. Add it to `.env.example` and to `config/environments/base.example.yaml`.
+
+A client that wants it sets it to `true` in the settings of its own deployment. A feature never goes on an industry branch, also when only one
+industry uses it today. A short-lived working branch for a pull request into `main` is fine; it is deleted after the merge.
 
 ## What runs by itself
 

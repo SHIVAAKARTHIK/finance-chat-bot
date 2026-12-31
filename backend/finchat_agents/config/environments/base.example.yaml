@@ -8,3 +8,59 @@ answer_model: claude
 guardrails_enabled: true
 warm_up_on_start: true
 allow_request_identity: false
+# Silver only, on every instance (decided 23 December 2026). true = gold tables are used first.
+gold_required: false
+# Optional features, one switch each. Off here; a client that wants one sets it to true in its own <env>.yaml.
+deep_analysis: false
+conversation_history_enabled: true
+turn_digest_enabled: false
+summary_provenance_enabled: false
+# Checks on queries and answers. Try them on dev first, a few at a time, and compare the answers.
+sql_check_columns: false
+sql_routed_tables: false
+sql_source_rules: false            # rules in source_rules.yaml of the knowledge base
+sql_problem_cap: 0
+number_placeholders_enabled: false
+cited_numbers_enforce_enabled: false
+typed_gaps_enabled: false
+gap_check_enabled: false
+disagreement_flags_enabled: false
+trust_label_enabled: false
+data_as_of_enabled: false
+# Finding the right tables, columns and values.
+sql_allowed_layers: ""             # test only, e.g. silver
+examples_by_relevance: false       # needs sql_examples_enabled
+prune_columns_enabled: false
+catalog_plan_in_code_enabled: false
+catalog_plan_handoff_enabled: false
+sql_check_values: false            # this and the next one need value_index_file
+resolve_values_enabled: false
+value_index_file: ""               # built by: python -m finchat_agents.tools.build_value_index
+# Conversation and safety.
+topic_followups_enabled: false
+conversation_idle_minutes: 0       # e.g. 30: a chat that was quiet longer starts fresh
+conversation_memory_enabled: false
+conversation_memory_minutes: 30
+question_last_enabled: false
+shared_policy_enabled: false
+untrusted_data_envelope_enabled: false
+chat_enabled: true                 # false = chat off, needs a restart
+chat_kill_switch_file: ""          # e.g. /home/chat.off: chat off for as long as this file exists
+# Speed, size and cost.
+agent_max_llm_calls: 0             # e.g. 40: model calls for one question, all agents together
+data_result_chars: 20000           # e.g. 8000: the most one query result adds to a request
+analyst_max_sql_tasks: 0           # e.g. 3
+analyst_parallel_tasks_enabled: true
+supersede_by_signature_enabled: false
+model_context_limit: 0             # what the models can take, in tokens; 0 = only the fixed limits
+model_context_limits: {}           # or one per model, e.g. {gpt-oss: 128000}
+response_token_reserve: 0
+context_warning_threshold: 0.8
+context_critical_threshold: 0.95
+agent_input_budgets: {}            # e.g. {sql_agent: 40000}
+answer_cache_reask_minutes: 0      # e.g. 10: asked again in the same chat = worked out again
+record_versions_enabled: false
+# The summary job, every day inside the app. Try it by hand first (--dry-run). One instance does the run.
+summary_schedule_enabled: false
+summary_schedule_time: "07:00"
+summary_schedule_timezone: Asia/Kolkata

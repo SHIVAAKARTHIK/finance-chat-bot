@@ -1,0 +1,51 @@
+# Tests every pull request; a version tag (v0.1.0) publishes the package to the private feed. Not tried on Azure DevOps yet.
+#
+# Set up once (Azure DevOps):
+#   1. Pipelines > New pipeline > this file.
+#   2. Project settings > Repositories > text2sql-kit > Policies: for `main` require a pull request, a reviewer, and this pipeline as
+#      Build validation (Required).
+#   3. Fill in the feed name below, and give "<project> Build Service" the role Feed Publisher (Contributor) on that feed.
+# Release: raise `version` in pyproject.toml, merge, then tag that commit with the same version. Never publish to the public PyPI.
+trigger:
+  branches: {include: [main]}
+  tags: {include: [v*]}
+
+pool: {vmImage: ubuntu-latest}
+
+variables:
+  feed: YOUR_PROJECT/YOUR_FEED
+
+steps:
+  - checkout: self
+    path: text2sql_kit   # the folder is the Python package, so its name matters
+
+  - task: UsePythonVersion@0
+    inputs: {versionSpec: "3.13"}
+
+  - bash: |
+      set -e
+      python -m pip install --quiet ".[test]" build twine
+      python -m pip uninstall --yes --quiet text2sql-kit   # test the files of this folder, not the installed copy
+      python -m pytest -q
+    displayName: Tests
+    workingDirectory: $(Pipeline.Workspace)/text2sql_kit
+
+  - bash: |
+      set -e
+      VERSION="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")"
+      if [ "$BUILD_SOURCEBRANCH" != "refs/tags/v$VERSION" ]; then
+        echo "the tag is ${BUILD_SOURCEBRANCH#refs/tags/}, but pyproject.toml says $VERSION"; exit 1
+      fi
+      python -m build
+    displayName: Build the package
+    condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+    workingDirectory: $(Pipeline.Workspace)/text2sql_kit
+
+  - task: TwineAuthenticate@1
+    condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+    inputs: {artifactFeed: $(feed)}
+
+  - bash: python -m twine upload -r "$(basename "$(feed)")" --config-file "$(PYPIRC_PATH)" dist/*
+    displayName: Publish to the private feed
+    condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+    workingDirectory: $(Pipeline.Workspace)/text2sql_kit

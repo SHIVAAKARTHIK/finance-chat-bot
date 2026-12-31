@@ -7,4 +7,3 @@ databricks_catalog: lakehouse_ins_prod
 azure_tenant_id: 00000000-0000-0000-0000-000000000000
 azure_client_id: 00000000-0000-0000-0000-000000000000
 # prod refuses to start if a Databricks setting or secret is missing.
-gold_required: true

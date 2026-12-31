@@ -58,7 +58,7 @@ class Text2SQL:
 
         self.settings = s = get_settings()
         self.sinks = list(sinks or [])
-        self.knowledge = Knowledge.load(s.knowledge_path, catalog=s.databricks_catalog, examples=s.sql_examples_enabled, gold=s.gold_required)
+        self.knowledge = Knowledge.from_settings(s)
         self.deps = deps = DataDeps(kb=self.knowledge, mcp=database or build_mcp_client(s), settings=s, cache=TTLCache(s.column_values_cache_seconds),
                         guardrails=_CleanResults() if clean_results else None)
         self.everyone = UserAccess(user_id="anyone", role=Role(name="all", domains=["*"]))  # personal data masked
@@ -75,6 +75,7 @@ class Text2SQL:
         from .number_check import add_number_check, allowed_numbers, unsupported_numbers
         from .runtime.tools import Budget, RunContext
         from .tools.calculate import CALC_KEY
+        from .tools.catalog import ASKED_KEY
         from .tools.run_sql import RESULTS_KEY
         from .tracing.databricks import traced_question
         from .tracing.tracer import Tracer
@@ -82,6 +83,7 @@ class Text2SQL:
         user = user or self.everyone
         ctx = RunContext(tracer=Tracer(self.sinks), budget=Budget.from_settings(self.settings), user=user,
                          extras=self.settings.engine_options())
+        ctx.extras[ASKED_KEY] = question
         add_number_check(ctx, AGENT, lambda: [question])
         with traced_question(ctx.tracer):
             result = await self.agent.run(question, ctx, context=context)

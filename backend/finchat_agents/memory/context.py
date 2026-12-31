@@ -2,23 +2,41 @@
 
 - Recent turns: the newest turns that fit `budget` tokens, newest kept first (at least one turn). Long answers are
   shortened first, so one big table does not push every other turn out.
+- Turn digest (TURN_DIGEST_ENABLED): every answer but the last one is cut to a few hundred characters.
 - Topic state: per business area (the domain of the tables an answer used, from the access file), which turns asked
   about it and the entities and periods those answers filtered on. Built in code from the stored message rows (domain
   and filters), so it costs no model call. The supervisor uses it to decide which earlier topic a follow-up belongs to.
 """
 from __future__ import annotations
 
+import datetime as dt
+
 from pydantic import BaseModel, Field
 
 from .summary import TurnRecord, estimate_tokens
 
 ANSWER_CHARS = 1200  # an answer is shortened to this before it is shown again (tables are in the stored result anyway)
+OLD_FIGURES_NOTE = ("Figures in the earlier conversation below may be out of date. Use them only to understand what the user refers "
+                    "to; get every figure for this answer from the data again.")
 MAX_VALUES = 5  # entities / periods listed per topic
 
 
 def shorten(text: str, chars: int = ANSWER_CHARS) -> str:
     text = (text or "").strip()
     return text if len(text) <= chars else text[:chars].rstrip() + " ..."
+
+
+def digest(turns: list[TurnRecord], chars: int) -> list[TurnRecord]:
+    """Copies of the turns with every answer but the newest cut to `chars`, at a space: half a number would be a wrong number."""
+    def cut(text: str) -> str:
+        text = (text or "").strip()
+        if len(text) <= chars:
+            return text
+        head = text[:chars + 1]
+        end = max(head.rfind(" "), head.rfind("\n"))
+        return head[:max(end, 0)].rstrip() + " ... [shortened]"
+
+    return [t.model_copy(update={"answer": cut(t.answer)}) for t in turns[:-1]] + turns[-1:]
 
 
 def turn_tokens(turn: TurnRecord) -> int:
@@ -36,6 +54,17 @@ def select_recent(turns: list[TurnRecord], budget: int) -> list[TurnRecord]:
         chosen.append(t)
         used += cost
     return list(reversed(chosen))
+
+
+def fresh_after(turns: list[TurnRecord], now: dt.datetime, idle_minutes: float) -> int:
+    """CONVERSATION_IDLE_MINUTES: the index of the last turn before the latest quiet time that was longer than this (0 = none).
+    Turns up to it are not used any more. Worked out from the stored times, so nothing has to be written."""
+    times = [(t.turn_index, t.asked_at) for t in sorted(turns, key=lambda t: t.turn_index) if t.asked_at is not None]
+    if idle_minutes <= 0 or not times:
+        return 0
+    quiet = dt.timedelta(minutes=idle_minutes)
+    later = [*(at for _, at in times[1:]), now]
+    return max((index for (index, at), after in zip(times, later) if after - at > quiet), default=0)
 
 
 class TopicState(BaseModel):

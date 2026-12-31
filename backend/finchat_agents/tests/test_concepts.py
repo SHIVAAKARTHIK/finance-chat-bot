@@ -98,7 +98,7 @@ def test_the_concept_text_gives_tables_conditions_calculations_and_joins(kb):
 async def test_agents_and_the_fast_path_receive_the_concepts(kb):
     agent = SqlAgent.__new__(SqlAgent)
     agent.kb = kb
-    ctx = type("Ctx", (), {"user": ALL})()
+    ctx = type("Ctx", (), {"user": ALL, "extras": {}})()
     text = await KnowledgeAgent.extra_context(agent, "Which reconciliations are outstanding?", ctx)
     assert "Business concepts of this task" in text and "lower(trim(ACCOUNT_STATUS)) <> 'approved'" in text
 

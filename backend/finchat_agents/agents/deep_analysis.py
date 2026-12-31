@@ -27,7 +27,7 @@ def build_deep_agent(llm: ModelHandle, tools: dict[str, Tool], more: list[Tool],
                     max_tokens=MAX_TOKENS, **kw)
 
 
-def add_number_check(ctx: RunContext, texts: list[str]) -> None:
+def add_number_check(ctx: RunContext, texts: list[str], *, agent: str = NAME, cited_only: bool = False) -> None:
     """Have the engine check this agent's result. `texts`: the question and what came with it (their numbers are fine)."""
 
-    _check(ctx, NAME, lambda: [*texts, *ctx.extras.get(KNOWLEDGE_KEY, [])])
+    _check(ctx, agent, lambda: [*texts, *ctx.extras.get(KNOWLEDGE_KEY, [])], cited_only=cited_only)

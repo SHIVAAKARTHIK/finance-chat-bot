@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from finchat_agents.eval.scorecard import BANK_DIR, BANKS, CaseResult, run_case, summarize, to_markdown
+from finchat_agents.eval.scorecard import CaseResult, find_banks, run_case, summarize, to_markdown
 from text2sql_kit.evaluation.scoring import EvalCase, Score, load_cases, score
 
 
@@ -13,7 +13,9 @@ def case(expect, q="What is the balance of account 141111 for 100-Northwind in F
 
 
 def test_load_cases_with_paraphrases():
-    paths = [BANK_DIR / f for b in ("adra", "fynapse") for f in BANKS[b]]
+    banks = find_banks()
+    assert set(banks) == {"adra", "fynapse"} and len(banks["adra"]) == 2
+    paths = banks["adra"] + banks["fynapse"]
     cases = load_cases(paths)
     main = [c for c in cases if not c.paraphrase_of]
     assert len(main) == 41 and len(cases) > len(main)

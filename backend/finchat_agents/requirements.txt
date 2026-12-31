@@ -15,6 +15,7 @@ pyyaml>=6.0,<7
 openpyxl>=3.1,<4
 fastapi>=0.115,<1
 uvicorn>=0.32,<1
+tzdata>=2025.1  # time zone names for the summary schedule; Windows and small images have none
 
 # tests (the production image may leave these out, but one file is simpler)
 pytest>=8.3,<10

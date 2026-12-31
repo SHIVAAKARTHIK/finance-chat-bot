@@ -83,4 +83,5 @@ def test_the_chatbot_gives_the_kit_its_settings_and_wording():
 
     assert kit.get_settings() is get_settings() and kit.get_profile() is get_pack()
     options = Settings(react_engine="own").engine_options()
-    assert options["react_engine"] == "own" and all(k == "react_engine" or k.startswith("claude_agent_sdk_") for k in options)
+    names = ("react_engine", "untrusted_data_envelope_enabled", "question_last_enabled")
+    assert options["react_engine"] == "own" and all(k in names or k.startswith("claude_agent_sdk_") for k in options)

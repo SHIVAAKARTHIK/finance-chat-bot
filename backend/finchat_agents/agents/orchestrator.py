@@ -36,7 +36,8 @@ from text2sql_kit.runtime.llm_call import traced_complete
 from text2sql_kit.runtime.size_guard import RequestTooLarge
 from text2sql_kit.runtime.tools import PII_REFUSED_KEY, Budget, RunContext
 from text2sql_kit.tools import DataDeps, build_data_tools
-from text2sql_kit.tools.run_sql import FAILED_KEY, RESULTS_KEY
+from text2sql_kit.tools.catalog import ASKED_KEY
+from text2sql_kit.tools.run_sql import AREAS_KEY, FAILED_KEY, RESULTS_KEY
 from text2sql_kit.tracing.databricks import traced_question
 from text2sql_kit.tracing.events import utcnow
 from text2sql_kit.tracing.sinks import TraceSink
@@ -44,16 +45,22 @@ from text2sql_kit.tracing.tracer import Tracer, preview
 from .answer import AnswerWriter, tables_for
 from .clarify import company_clarification
 from .deep_analysis import add_number_check, build_deep_agent
+from .followup import change_one_detail
 from .fast_path import FastPathAttempt, run_fast_path
 from ..memory.context import TopicState, topics_text
 from ..memory.filters import extract_filters
+from ..tools.freshness import Freshness
 from ..tools.actions import CONVERSATION_KEY, FILES_KEY, QUESTION_KEY, make_action_tools
 from .specialists import build_action_agent, build_analyst_agent
 from .specialists import KNOWLEDGE_KEY, build_catalog_agent, build_knowledge_agent, build_sql_agent, knowledge_tool
+from .policy import policy_text
 from .specialists import load_prompt
-from .supervisor import PLAN_KEY, SupervisorDraft, build_supervisor, parse_route
+from .table_plan import catalog_tool
+from ..versions import versions
+from .supervisor import PLAN_KEY, Route, SupervisorDraft, build_supervisor, parse_route
 from . import greeting
 from .answer_cache import AnswerCache
+from .answer_checks import ask_for_gaps, disagreements, gap_caveats, trust_label, verified_patterns
 from .tidy import standardise_envelope, tidy_envelope
 
 Mode = Literal["general", "fast", "react", "fast->react", "clarify", "declined", "failed"]
@@ -65,6 +72,7 @@ class Turn(BaseModel):
     question: str
     answer: str = ""
     topic: str = ""  # business area(s) of the data the answer used, e.g. "Fixed assets"
+    entities: list[str] = Field(default_factory=list)  # the companies the answer was limited to, as stored (not shown)
 
 
 class ConversationContext(BaseModel):
@@ -75,6 +83,7 @@ class ConversationContext(BaseModel):
     summary: str | None = None  # rolling summary of the earlier turns, one section per topic
     topics: list[TopicState] = Field(default_factory=list)  # most recent topic first
     earlier_questions: list[str] = Field(default_factory=list)  # older turns not yet in the summary (questions only)
+    old_figures_note: str = ""  # said before the history when earlier figures must not be repeated
     user_hint: str | None = None  # an instruction set in code for this question, e.g. "all companies were asked for"
 
     @property
@@ -85,6 +94,8 @@ class ConversationContext(BaseModel):
         parts = []
         if self.user_hint:
             parts.append(self.user_hint)
+        if self.old_figures_note and (self.summary or self.turns):
+            parts.append(self.old_figures_note)
         if self.summary:
             parts.append(f"Summary of the earlier conversation:\n{self.summary}")
         if self.earlier_questions:
@@ -150,6 +161,8 @@ class AnswerEnvelope(BaseModel):
     notices: list[str] = Field(default_factory=list)
     options: list[str] = Field(default_factory=list)  # clarification choices; the UI sends the chosen one as the next question
     answer_context: AnswerContext | None = None
+    trust_label: str = ""  # verified_pattern, checked or unverified; empty = no data was used, or switched off
+    data_as_of: str = ""  # ISO date of the oldest last write of the tables used
     debug: AnswerDebug = Field(default_factory=AnswerDebug, exclude=True)  # traces only, never in the API response
 
 
@@ -183,6 +196,7 @@ CLARIFY_TEXT = "Your question could refer to more than one topic in this convers
 UNFINISHED_TEXT = {
     "max_seconds": "I ran out of time before finishing this question.",
     "max_steps": "I reached the step limit before finishing this question.",
+    "max_llm_calls": "I reached the step limit before finishing this question.",
     "model_error": "The language model stopped responding, so I could not finish this question.",
     "too_large": "This question needs more information than I can process at once, so I could not finish it.",
     "empty": "I could not produce a complete answer to this question.",
@@ -242,6 +256,7 @@ def _refuse(env: AnswerEnvelope, verdict: Verdict) -> None:
 
 
 ANSWER_CACHE_KEY = "answer_cache_key"
+CITED_KEY = "cited_results"  # RunContext.extras: ids of the results the answer is based on
 DECLINED_PART_KEY = "declined_part"  # RunContext.extras: the part of a mixed message that is outside finance
 
 
@@ -264,16 +279,18 @@ def _restore(env: AnswerEnvelope, ctx: RunContext, hit: dict[str, Any]) -> None:
     env.answer, env.how_calculated, env.suggestions = hit["answer"], hit["how_calculated"], hit["suggestions"]
     env.tables, env.notices = hit["tables"], hit["notices"]
     env.debug.mode, env.debug.cache_hit = hit["mode"], True
+    env.trust_label, env.data_as_of = hit["trust_label"], hit["data_as_of"]  # as they were when the data was read
     ctx.extras[RESULTS_KEY] = hit["results"]
     if hit["knowledge"]:
         ctx.extras[KNOWLEDGE_KEY] = True
 
 
-def supervisor_input(message: str, conversation: ConversationContext | None) -> str:
+def supervisor_input(message: str, conversation: ConversationContext | None, *, question_last: bool = False) -> str:
     history = conversation.as_text() if conversation else ""
     if not history:
         return message
-    return f"{message}\n\n<conversation>\n{history}\n</conversation>"
+    parts = [message, f"<conversation>\n{history}\n</conversation>"]
+    return "\n\n".join(reversed(parts) if question_last else parts)
 
 
 def _ask(env: AnswerEnvelope, question: str, options: list[str]) -> None:
@@ -296,7 +313,7 @@ class Orchestrator:
         self.deps = deps
         self.kb: Knowledge = deps.kb
         self.settings: Settings = deps.settings
-        self.answer_cache = AnswerCache(self.settings.answer_cache_seconds)
+        self.answer_cache = AnswerCache(self.settings.answer_cache_seconds, reask_s=self.settings.answer_cache_reask_minutes * 60)
         self.sql_llm = sql_llm
         wait = self.settings.answer_timeout_seconds
         if wait > 0 and not is_claude(response_llm.model):  # a silent gpt-oss must not hold the answer back: Claude writes instead
@@ -308,15 +325,34 @@ class Orchestrator:
         self.catalog_agent = build_catalog_agent(sql_llm, self.tools, self.kb, max_steps=self.settings.catalog_max_steps)
         self.sql_agent = build_sql_agent(sql_llm, self.tools, self.kb)
         self.knowledge_agent = build_knowledge_agent(self.answer_llm, self.tools)
-        self.analyst_agent = build_analyst_agent(sql_llm, self.sql_agent.as_tool(), self.tools, kb=self.kb)
+        self.analyst_agent = build_analyst_agent(sql_llm, self.sql_agent.as_tool(), self.tools, kb=self.kb,
+                                                 max_tasks=self.settings.analyst_max_sql_tasks,
+                                                 parallel=self.settings.analyst_parallel_tasks_enabled)
         self.action_agent = build_action_agent(sql_llm, make_action_tools(self.settings.resolve_path(self.settings.output_dir)))
         self.supervisor = build_supervisor(sql_llm, [
-            self.catalog_agent.as_tool(), self.sql_agent.as_tool(), self.analyst_agent.as_tool(),
+            catalog_tool(self.catalog_agent, self.kb, in_code=self.settings.catalog_plan_in_code_enabled,
+                         handoff=self.settings.catalog_plan_handoff_enabled),
+            self.sql_agent.as_tool(), self.analyst_agent.as_tool(),
             knowledge_tool(self.knowledge_agent), self.action_agent.as_tool(),
         ])
         self.deep_agent = build_deep_agent(sql_llm, self.tools, [knowledge_tool(self.knowledge_agent), self.action_agent.as_tool()],
                                            self.kb, max_steps=self.settings.deep_analysis_max_steps)
-        self.writer = AnswerWriter(self.answer_llm)
+        s = self.settings
+        agents = {a.name for a in (self.supervisor, self.catalog_agent, self.sql_agent, self.knowledge_agent, self.analyst_agent,
+                                   self.action_agent, self.deep_agent)}
+        if unknown := sorted(set(s.agent_input_budgets) - agents):
+            raise ValueError(f"AGENT_INPUT_BUDGETS: no agent is called {', '.join(unknown)}. Agents: {', '.join(sorted(agents))}")
+        self.versions = versions(s) if s.record_versions_enabled else {}
+        self.writer = AnswerWriter(self.answer_llm, refs=s.number_placeholders_enabled, cited_only=s.cited_numbers_enforce_enabled)
+        if s.typed_gaps_enabled or s.gap_check_enabled:
+            for agent in (self.sql_agent, self.analyst_agent, self.supervisor, self.deep_agent):
+                ask_for_gaps(agent)
+        self.policy = policy_text(s) if s.shared_policy_enabled else ""
+        if self.policy:
+            for agent in (self.supervisor, self.catalog_agent, self.sql_agent, self.analyst_agent, self.deep_agent):
+                agent.system_prompt = f"{agent.system_prompt}\n\n{self.policy}"
+        self.patterns = verified_patterns(self.kb, s.sql_row_limit) if s.trust_label_enabled else set()
+        self.freshness = Freshness(deps.mcp, self.kb, s.data_as_of_cache_seconds) if s.data_as_of_enabled else None
         # company guardrails: rules added to the prompts, an input check and an output check
         self.guardrails = deps.guardrails
         self.guard_llm = guard_llm or sql_llm
@@ -344,10 +380,13 @@ class Orchestrator:
         tracer = Tracer([*self.sinks, *(extra_sinks or [])], message_id=msg_id)
         env = AnswerEnvelope(conversation_id=conv_id, message_id=msg_id)
         env.debug.run_id = tracer.run_id
-        ctx = RunContext(tracer=tracer, budget=Budget.from_settings(self.settings), user=user,
+        # the limit of model calls is for finding the answer (see _answer): writing it is always possible
+        ctx = RunContext(tracer=tracer, budget=Budget.from_settings(self.settings).model_copy(update={"max_llm_calls": 0}), user=user,
                          extras=self.settings.engine_options())
         ctx.extras[QUESTION_KEY] = message
         ctx.extras[CONVERSATION_KEY] = conv_id
+        if self.versions:
+            await tracer.emit("tool_call", agent="orchestrator", name="versions", payload={"output": self.versions})
         try:
             with traced_question(tracer):  # every Databricks call of this question is recorded
                 await self._answer(message, user, conversation_context, ctx, env)
@@ -361,6 +400,7 @@ class Orchestrator:
             await check_output(env, self.guardrails, self.scrubber, ctx)
         self._declined_part_note(env, ctx)  # after the output check, which refuses answers holding the refusal text
         standardise_envelope(env)  # one format for amounts and for long periods of time, whatever the model wrote
+        await self._label(env, ctx)
         self._remember(env, ctx)
         results = list(ctx.extras.get(RESULTS_KEY, {}).values())
         env.debug.sql = [r.sql for r in results]
@@ -400,6 +440,22 @@ class Orchestrator:
         })
         return env
 
+    async def _label(self, env: AnswerEnvelope, ctx: RunContext) -> None:
+        """How far the answer can be trusted, and how old its data is. An answer given again keeps its own."""
+        results = ctx.extras.get(RESULTS_KEY, {})
+        if not results or env.status not in ("answered", "partial") or env.debug.cache_hit:
+            return
+        cited = [results[i] for i in ctx.extras.get(CITED_KEY, []) if i in results] or list(results.values())
+        if self.settings.trust_label_enabled:
+            doubts = (env.status == "partial" or bool(env.debug.unsupported_numbers) or bool(env.debug.stop_reason)
+                      or bool(disagreements(cited, self.kb)))
+            env.trust_label = trust_label(cited, self.patterns, self.kb, self.settings.sql_row_limit, doubts=doubts)
+        if self.freshness is not None:
+            as_of = await self.freshness.as_of(sorted({t for r in cited for t in r.tables}))
+            if as_of is not None:
+                env.data_as_of = as_of.isoformat()
+                env.notices.append(f"Data as of {as_of.day} {as_of:%b %Y}.")
+
     def _declined_part_note(self, env: AnswerEnvelope, ctx: RunContext) -> None:
         """A mixed message: say which part was not answered, after the answer to the finance part."""
         part = ctx.extras.get(DECLINED_PART_KEY)
@@ -415,8 +471,10 @@ class Orchestrator:
         if (key is None or env.status != "answered" or env.files or env.debug.cache_hit or env.debug.unsupported_numbers
                 or env.options or env.debug.mode in ("clarify", "declined", "failed")):
             return
+        self.answer_cache.given(key, env.conversation_id)
         self.answer_cache.put(key, {
             "answer": env.answer, "how_calculated": env.how_calculated, "suggestions": list(env.suggestions),
+            "trust_label": env.trust_label, "data_as_of": env.data_as_of,
             "tables": env.tables, "notices": list(env.notices), "mode": env.debug.mode,
             "classification": env.debug.classification, "standalone_question": env.debug.standalone_question,
             "knowledge": bool(ctx.extras.get(KNOWLEDGE_KEY)), "results": dict(ctx.extras.get(RESULTS_KEY, {})),
@@ -437,7 +495,8 @@ class Orchestrator:
         # the analysis stops early enough to leave time for writing the answer from what was found
         total = ctx.budget.max_seconds
         work = ctx.child(total - min(self.settings.answer_reserve_seconds, total * 0.25))
-        task = supervisor_input(message, conversation)
+        work.budget = Budget.from_settings(self.settings)
+        task = supervisor_input(message, conversation, question_last=self.settings.question_last_enabled)
         sup = self.supervisor
         specs = [t.spec for t in sup.tools] + ([sup.finish_tool] if sup.finish_tool else [])
         routing = asyncio.create_task(traced_complete(
@@ -471,9 +530,17 @@ class Orchestrator:
             route.standalone_question = route.finance_part
             ctx.extras[DECLINED_PART_KEY] = route.declined_part
             await log_decision(ctx, "scope_check", "change", "out_of_scope_part", f"not answered: {route.declined_part}")
+        elif self.settings.topic_followups_enabled and not route.refusal:
+            await self._follow_up(message, user, conversation, route, ctx)
         env.debug.classification, env.debug.standalone_question = route.classification, route.standalone_question
         await ctx.tracer.emit("route", agent="supervisor", step=1, payload=route.model_dump())
-        question = route.standalone_question
+        question = ctx.extras[ASKED_KEY] = route.standalone_question
+        if self.settings.sql_routed_tables:
+            near = self.kb.candidate_tables(question, user.domains)
+            ctx.extras[AREAS_KEY] = {d for d in (*(self.kb.tables[t].meta.domain for t in near),
+                                                 *self.kb.areas_of(question, user.domains, near)) if d}
+        if self.settings.cited_numbers_enforce_enabled:
+            add_number_check(work, [question, message], agent=self.supervisor.name, cited_only=True)
 
         if self.guardrails is not None:  # the scope check that sees the conversation
             message_text = refusal_message(self.guardrails, route.refusal) if route.refusal else ""
@@ -507,9 +574,12 @@ class Orchestrator:
         if cache_key is not None:
             ctx.extras[ANSWER_CACHE_KEY] = cache_key
             if (hit := self.answer_cache.get(cache_key)) is not None:
-                _restore(env, ctx, hit)
-                await log_decision(ctx, "answer_cache", "allow", "same_question", "the same question was answered before: same answer")
-                return
+                if not self.answer_cache.asked_again(cache_key, env.conversation_id):
+                    _restore(env, ctx, hit)
+                    self.answer_cache.given(cache_key, env.conversation_id)
+                    await log_decision(ctx, "answer_cache", "allow", "same_question", "the same question was answered before: same answer")
+                    return
+                await log_decision(ctx, "answer_cache", "change", "asked_again", "asked again a moment later: worked out again")
 
         if route.classification == "general":
             env.debug.mode = "general"
@@ -529,7 +599,8 @@ class Orchestrator:
         draft: SupervisorDraft
         if route.classification == "simple_data":
             hints = [conversation.user_hint] if conversation and conversation.user_hint else []
-            success, attempt = await run_fast_path(question, deps=self.deps, llm=self.sql_llm, ctx=work, extra_hints=hints)
+            success, attempt = await run_fast_path(question, deps=self.deps, llm=self.sql_llm, ctx=work, extra_hints=hints,
+                                                   policy=self.policy)
             env.debug.fast_path = attempt
             if attempt.ask:  # the tables show the request can be read in more than one way
                 _ask(env, attempt.ask, attempt.options)
@@ -555,6 +626,22 @@ class Orchestrator:
 
         await self._finish(question, draft, ctx, env)
 
+    async def _follow_up(self, message: str, user: UserAccess, conversation: ConversationContext | None, route: Route,
+                         ctx: RunContext) -> None:
+        """A follow-up that only changes the period or the company: the full question comes from code. A longer analysis by the
+        supervisor goes on from its own first step, so it keeps its own wording."""
+        last = conversation.turns[-1] if conversation and conversation.turns else None
+        if last is None or not last.topic or route.classification == "workflow" or (
+                route.classification == "complex" and not self.settings.deep_analysis):
+            return
+        full = await change_one_detail(self.deps, user, message, last.question, last.entities)
+        if full is None:
+            return
+        route.standalone_question, route.clarify_question, route.options, route.company = full, "", [], "not_needed"
+        if route.classification == "general":  # the question it continues was about data
+            route.classification = "simple_data"
+        await ctx.tracer.emit("tool_call", agent="orchestrator", name="followup_in_code", payload={"input": message, "output": full})
+
     async def _deep(self, question: str, message: str, conversation: ConversationContext | None, work: RunContext,
                     *more: str) -> AgentResult:
         """The question, with the conversation as background, to the agent that has the data tools itself."""
@@ -562,10 +649,24 @@ class Orchestrator:
         if conversation:
             parts += [conversation.as_text(), conversation.user_hint or ""]
         context = "\n\n".join(p for p in parts if p)
-        add_number_check(work, [question, message])  # figures of earlier turns must be queried again, so they do not count
+        # figures of earlier turns must be queried again, so they do not count
+        add_number_check(work, [question, message], cited_only=self.settings.cited_numbers_enforce_enabled)
         return await self.deep_agent.run(question, work, context=context or None)
 
+    def _check_draft(self, draft: SupervisorDraft, ctx: RunContext) -> None:
+        """Before the answer is written: say what is missing, and which results contradict each other."""
+        ctx.extras[CITED_KEY] = list(draft.result_ids)
+        found: list[str] = []
+        if self.settings.gap_check_enabled and draft.gaps and draft.status in ("answered", "partial"):
+            draft.status = "partial"
+            found += gap_caveats(draft.gaps)
+        if self.settings.disagreement_flags_enabled:
+            store = ctx.extras.get(RESULTS_KEY, {})
+            found += disagreements([store[i] for i in draft.result_ids if i in store], self.kb)
+        draft.caveats = [*found, *draft.caveats]
+
     async def _finish(self, question: str, draft: SupervisorDraft, ctx: RunContext, env: AnswerEnvelope) -> None:
+        self._check_draft(draft, ctx)
         env.status = draft.status
         env.debug.stop_reason = draft.unfinished
         if not draft.write:  # stopped before anything was found: a fixed reply, with the status of any planned steps

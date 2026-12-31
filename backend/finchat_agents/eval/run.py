@@ -68,7 +68,7 @@ def build_orchestrator() -> tuple[Any, Any]:
     from text2sql_kit.tools import DataDeps, TTLCache, build_mcp_client
 
     s = Settings(answer_cache_seconds=0.0)
-    deps = DataDeps(kb=Knowledge.load(catalog=s.databricks_catalog, examples=s.sql_examples_enabled, gold=s.gold_required),
+    deps = DataDeps(kb=Knowledge.from_settings(s),
                     mcp=build_mcp_client(s), settings=s, cache=TTLCache(s.column_values_cache_seconds),
                     guardrails=load_from_settings(s))
     orch = Orchestrator(deps=deps, sql_llm=sql_model(s), response_llm=response_model(s))

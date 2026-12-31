@@ -164,6 +164,8 @@ def to_ui_body(env: AnswerEnvelope, *, query: str, user_id: str, session_id: str
         "trace_id": env.message_id,
         "source": ({"tables": labels, "row_count": row_count, "truncated": truncated,
                     "description": None, "period": None} if tables_used and show_source else None),
+        "trust_label": env.trust_label or None,
+        "data_as_of": env.data_as_of or None,
         "verification": "verified" if verified else "unverified",
         "explanation": {
             "kpi": None,  # v3 has no KPIs

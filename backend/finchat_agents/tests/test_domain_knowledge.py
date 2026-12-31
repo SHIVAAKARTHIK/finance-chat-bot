@@ -71,7 +71,7 @@ async def test_agents_get_the_rules_of_the_areas_in_the_task_only_for_allowed_ar
         agent = SqlAgent.__new__(SqlAgent)
         agent.kb = kb
         text = await KnowledgeAgent.extra_context(agent, "How many account reconciliations are not finalized?",
-                                                  type("Ctx", (), {"user": ALL})())
+                                                  type("Ctx", (), {"user": ALL, "extras": {}})())
         assert "RECON-RULE" in text and "FA-RULE" not in text
         fa_only = kb.notes_for(kb.domains_for("How many account reconciliations are not finalized?", ["fa"]))
         assert "RECON-RULE" not in fa_only

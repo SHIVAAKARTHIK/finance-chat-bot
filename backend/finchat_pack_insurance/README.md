@@ -6,6 +6,7 @@ The wording and access of this industry. YAML only. What the chatbot knows about
 |---|---|
 | `pack.yaml` | assistant name, table layers, what to ask for when a question names none (company), wording used in the prompts, scope rules, fixed replies |
 | `rbac.yaml` | business areas, and which role sees which |
+| `question_bank/` | older test questions with expected answers, for `python -m finchat_agents.eval.scorecard` |
 | `questions.yaml` | questions with known answers (git-ignored; start from `questions.example.yaml`) |
 
 Not here: code, secrets (Key Vault), Databricks host and catalog (App Service settings), `guardrail.yaml` (company file).

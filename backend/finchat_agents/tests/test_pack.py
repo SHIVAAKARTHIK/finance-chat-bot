@@ -86,11 +86,20 @@ def test_the_prompts_name_no_industry_themselves():
         assert not re.search(r"insur|KPMG|finance (?:question|user|data|and)", text, re.I), p.name
 
 
+def test_the_common_repository_holds_no_industry_content():
+    """These files are the same for every industry; an industry's own files are on its branch or in the knowledge repository."""
+    assert not [p for p in (PACKAGE_DIR / "reference").rglob("*") if p.is_file()]
+    texts = [PACKAGE_DIR / "guardrails" / "guardrail.yaml.example", *(PACKAGE_DIR / "eval").glob("*.yaml"),
+             *(PACKAGE_DIR / "config" / "environments").glob("*.example.yaml")]
+    for p in texts:
+        assert not re.search(r"insurance|premium|underwrit|KPMG", re.sub(r"finchat_\w+", "", p.read_text(encoding="utf-8")), re.I), p.name
+
+
 def test_the_code_names_no_industry_itself():
     """Adding or widening an industry is a change of pack.yaml, never of code. Texts only; comments may give examples."""
     found = []
     for p in PACKAGE_DIR.rglob("*.py"):
-        if p.relative_to(PACKAGE_DIR).parts[0] in ("tests", "eval", "docs", "reference", "ci", ".venv"):  # not part of the running app
+        if p.relative_to(PACKAGE_DIR).parts[0] in ("tests", "eval", "docs", "ci", ".venv"):  # not part of the running app
             continue
         tree = ast.parse(p.read_text(encoding="utf-8"))
         docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))

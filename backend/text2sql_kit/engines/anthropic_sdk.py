@@ -25,7 +25,7 @@ from text2sql_kit.llm.types import (LLMError, LLMResult, Message, ModelHandle, T
                                       Usage)
 from text2sql_kit.runtime.engine import Engine, LoopResult, ToolCallRecord, execute_tool, fallback_partial, trim_if_large
 from text2sql_kit.runtime.retry import retry_delay
-from text2sql_kit.runtime.size_guard import estimate_tokens
+from text2sql_kit.runtime.llm_call import check_size
 from text2sql_kit.runtime.tools import RunContext, Tool
 from text2sql_kit.tracing.events import utcnow
 from text2sql_kit.tracing.tracer import preview
@@ -92,14 +92,8 @@ async def run_loop_sdk(
 
     async def too_large() -> bool:
         """True (and recorded) when the next request would be above the hard limit."""
-        limit = ctx.budget.max_request_tokens
-        size = estimate_tokens(system, messages, specs)
-        if not 0 < limit < size:
-            return False
-        await ctx.tracer.emit("tool_call", agent=agent, step=step + 1, name="size_guard", status="error",
-                              payload={"input": llm.model, "output": f"not sent: request of about {size} tokens is above "
-                                                                     f"the limit of {limit}"})
-        return True
+        return await check_size(llm, ctx, agent=agent, step=step + 1, system=system, messages=messages, tools=specs,
+                                max_tokens=max_tokens) is not None
 
     async def partial(reason: str) -> LoopResult:
         await ctx.tracer.emit("budget_stop", agent=agent, step=step, payload={"reason": reason})
@@ -162,6 +156,8 @@ async def run_loop_sdk(
     async def _never(name: str, args: dict[str, Any]) -> str:  # the loop stops before the runner would call the finish tool
         return "ok"
 
+    if ctx.out_of_calls():
+        return await partial("max_llm_calls")
     if await too_large():
         return await partial("too_large")
     entries = [(t.spec, run_tool) for t in tools] + ([(finish_tool, _never)] if finish_tool is not None else [])
@@ -198,11 +194,13 @@ async def run_loop_sdk(
                 return finished(fin, result)
             # the runner's history does not hold this reply yet; trimming it must happen before the tools run
             history = messages[:-1]
-            if await trim_if_large(llm, system, history, specs, ctx, agent, step + 1):
+            if await trim_if_large(llm, system, history, specs, ctx, agent, step + 1, max_tokens):
                 messages[:-1] = history
                 runner.set_messages_params(lambda p: {**p, "messages": messages_to_anthropic(history)})
             await runner.generate_tool_call_response()  # runs the tools now; the runner reuses the results
             flush_tool_results(step, result.tool_calls)
+            if step < max_steps and ctx.out_of_calls():
+                return await partial("max_llm_calls")
             if step < max_steps and await too_large():
                 return await partial("too_large")
         return None

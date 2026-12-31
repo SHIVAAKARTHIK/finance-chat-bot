@@ -188,7 +188,7 @@ async def test_smoke_passes_on_green_and_fails_otherwise():
 def test_image_excludes_secrets_and_local_data():
     ignore = (PKG / "deploy" / "Dockerfile.v3.dockerignore").read_text(encoding="utf-8").splitlines()
     for entry in ("**/.env", "finchat_agents/traces", "finchat_agents/outputs", "finchat_agents/tests",
-                  "finchat_agents/eval", "finchat_agents/reference", ".venv"):
+                  "finchat_agents/eval", "finchat_pack_*/question_bank", ".venv"):
         assert entry in ignore
     dockerfile = (PKG / "deploy" / "Dockerfile.v3").read_text(encoding="utf-8")
     assert "ENV AWS_" not in dockerfile and "AZURE_CLIENT_SECRET" not in dockerfile and "COPY .env" not in dockerfile
@@ -198,10 +198,10 @@ def test_image_excludes_secrets_and_local_data():
 
 
 def test_runtime_never_imports_excluded_folders():
-    """eval/, tests/ and reference/ are not in the image, so runtime modules must not import them."""
+    """eval/ and tests/ are not in the image, so runtime modules must not import them."""
     for py in PKG.rglob("*.py"):
         rel = py.relative_to(PKG).parts
-        if rel[0] in {"tests", "eval", "reference", ".venv"}:
+        if rel[0] in {"tests", "eval", ".venv"}:
             continue
         text = py.read_text(encoding="utf-8")
         assert "finchat_agents.eval" not in text and "from ..eval" not in text and "from .tests" not in text, py

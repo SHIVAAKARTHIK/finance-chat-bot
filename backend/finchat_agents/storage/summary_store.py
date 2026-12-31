@@ -1,17 +1,18 @@
 """Summary agent storage: finance_chat_summary_runs and finance_chat_summary_cards (aiops).
 
-The tables are created by Karthik from reference/aiops/finance_chat_summary_cards.sql. This code checks that they
+The tables are created by Karthik from storage/summary_tables.sql. This code checks that they
 exist and stops with a clear message if not; it never creates them.
 """
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 from .aiops import ALLOWED_SCHEMA, APP_CATALOG, AiopsStore, SqlExecutor, Statement, build_merge, check_target
 
 RUNS = "finance_chat_summary_runs"
 CARDS = "finance_chat_summary_cards"
-DDL_HINT = "finchat_v3_starter/reference/aiops/finance_chat_summary_cards.sql"
+DDL_HINT = "finchat_agents/storage/summary_tables.sql"
 CARD_COLUMNS_FOR_UI = (
     "card_id, run_id, domain, card_type, rank, period_label, comparison_label, metric_name, current_value, "
     "previous_value, change_abs, change_pct, is_flagged, title, card_text, explanation, explanation_status, created_at"
@@ -35,6 +36,17 @@ def build_supersede(catalog: str, schema: str, domain: str, run_id: str) -> Stat
     sql = (f"UPDATE {target} SET status = 'superseded' WHERE status = 'active' AND domain = CAST(:domain AS STRING) "
            f"AND run_id <> CAST(:run_id AS STRING)")
     return sql, {"domain": domain, "run_id": run_id}
+
+
+def build_claim(catalog: str, schema: str, run_id: str, owner: str, now: dt.datetime) -> Statement:
+    """Add the run row of a scheduled run unless it exists. Insert only: a row that is there is never touched. The owner is kept
+    in error_message until the run writes its own row."""
+    target = check_target(catalog, schema, RUNS)
+    sql = (f"MERGE INTO {target} AS tgt USING (SELECT CAST(:run_id AS STRING) AS run_id) AS src ON tgt.run_id = src.run_id "
+           "WHEN NOT MATCHED THEN INSERT (run_id, trigger_type, status, cards_created, cards_flagged, llm_call_count, "
+           "input_tokens, output_tokens, error_message, started_at) VALUES (src.run_id, 'schedule', 'running', 0, 0, 0, 0, 0, "
+           "CAST(:owner AS STRING), CAST(:now AS TIMESTAMP))")
+    return sql, {"run_id": run_id, "owner": f"claimed by {owner}", "now": now}
 
 
 class SummaryStore:
@@ -64,6 +76,37 @@ class SummaryStore:
 
     async def upsert_run(self, row: dict[str, Any]) -> None:
         await self.base.upsert(RUNS, [row])
+
+    async def run_status(self, run_id: str, stale_before: dt.datetime) -> str | None:
+        """Status of a run, None when there is no such run, or "stale": still running although it started before that time."""
+        rows = await self._read_run(
+            f"SELECT status, started_at < CAST(:before AS TIMESTAMP) AS is_old FROM {self.base.fqn(RUNS)} "
+            f"WHERE run_id = CAST(:run_id AS STRING) LIMIT 1", {"run_id": run_id, "before": stale_before})
+        if not rows:
+            return None
+        return "stale" if rows[0]["status"] == "running" and rows[0]["is_old"] else rows[0]["status"]
+
+    async def claim_run(self, run_id: str, owner: str, now: dt.datetime) -> bool:
+        """True for the one caller that may do this run. Two instances at the same moment: Databricks refuses one of the two
+        writes, or the second finds the row of the first; reading the row back tells who has it."""
+        failure: Exception | None = None
+        try:
+            await self.executor.execute([build_claim(self.catalog, self.schema, run_id, owner, now)])
+        except Exception as exc:  # noqa: BLE001 - usually the refused write; the row decides
+            failure = exc
+        rows = await self._read_run(f"SELECT error_message FROM {self.base.fqn(RUNS)} WHERE run_id = CAST(:run_id AS STRING) LIMIT 1",
+                                    {"run_id": run_id})
+        if not rows and failure:
+            raise failure
+        return bool(rows) and rows[0]["error_message"] == f"claimed by {owner}"
+
+    async def _read_run(self, sql: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        try:
+            return await self.executor.query(sql, params)
+        except Exception as exc:
+            if _missing(exc):
+                await self.check_tables()  # raises SummaryTablesMissing, which says what to do
+            raise
 
     async def save_domain(self, domain: str, rows: list[dict[str, Any]], run_id: str) -> None:
         """A domain the run completed without errors: MERGE its new cards, then supersede all its older active cards,

@@ -79,8 +79,8 @@ async def run_loop(
     async def partial(reason: StopReason) -> LoopResult:
         await ctx.tracer.emit("budget_stop", agent=agent, step=step, payload={"reason": reason})
         text = ""
-        # After a step-limit stop, ask the model once (tools still listed, but not executed) to write the partial.
-        if reason in ("max_steps", "empty") and ctx.deadline - clock() > FINAL_SUMMARY_MIN_SECONDS:
+        # After a step-limit or call-limit stop, ask the model once (tools still listed, but not executed) to write the partial.
+        if reason in ("max_steps", "max_llm_calls", "empty") and ctx.deadline - clock() > FINAL_SUMMARY_MIN_SECONDS:
             note = (
                 f"STOP: {REASON_TEXT[reason]}. Do not call any more tools. Using only the tool results above, "
                 "write your best partial answer now. Say clearly what you found and what is still missing. "
@@ -119,12 +119,14 @@ async def run_loop(
             return await partial("max_steps")
         if ctx.deadline - clock() <= 0:
             return await partial("max_seconds")
+        if pending_initial is None and ctx.out_of_calls():
+            return await partial("max_llm_calls")
         step += 1
         if finish_tool and step == max_steps > 1 and messages and messages[-1].role == "user":
             note = TextBlock(text=LAST_STEP_NOTE.format(tool=finish_tool.name))
             messages[-1] = Message(role="user", content=[*messages[-1].content, note])
         if pending_initial is None:
-            await trim_if_large(llm, system, messages, specs, ctx, agent, step)
+            await trim_if_large(llm, system, messages, specs, ctx, agent, step, max_tokens)
         try:
             result = await call_model(messages, step)
         except (TimeoutError, asyncio.TimeoutError):
