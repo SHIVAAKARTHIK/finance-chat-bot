@@ -16,4 +16,5 @@ def _profile():
     return get_pack()
 
 
-use_settings(_settings, _profile)  # before any other part of the kit is imported
+if __name__ == "finchat_agents":  # pytest also loads this file under the name of the folder, when that is another one
+    use_settings(_settings, _profile)  # before any other part of the kit is imported

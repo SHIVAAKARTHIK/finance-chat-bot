@@ -22,7 +22,7 @@ PACK = Settings(_env_file=None, industry="insurance").pack_path  # next to the c
 def test_the_default_pack_is_insurance_and_complete():
     s = Settings(_env_file=None)
     assert s.pack_path == PACK and get_pack().name == "insurance"
-    assert s.knowledge_path == PACKAGE_DIR.parent / "finchat_knowledge" / "insurance" and s.rbac_path.is_file() and s.summary_metrics_path.is_file()
+    assert s.knowledge_path in [PACKAGE_DIR.parent / n / "insurance" for n in ("finchat_knowledge", "finchat-knowledge")] and s.rbac_path.is_file() and s.summary_metrics_path.is_file()
 
 
 def test_the_content_of_an_industry_branch_is_found_in_the_package(tmp_path, monkeypatch):
@@ -61,8 +61,17 @@ def test_where_the_knowledge_base_is_looked_for(tmp_path, monkeypatch):
     assert Settings(_env_file=None, pack_dir=str(tmp_path / "x")).knowledge_path == tmp_path / "x" / "knowledge_base"
 
 
+def test_the_knowledge_folder_can_have_the_name_of_its_repository(tmp_path, monkeypatch):
+    from finchat_agents import config
+
+    monkeypatch.setattr(config, "PACKAGE_DIR", tmp_path / "finchat-agent")
+    named_as_repo = tmp_path / "finchat-knowledge" / "health"
+    named_as_repo.mkdir(parents=True)
+    assert Settings(_env_file=None, industry="health").knowledge_path == named_as_repo
+
+
 def test_the_knowledge_repository_holds_no_code_prompts_or_access():
-    root = PACKAGE_DIR.parent / "finchat_knowledge"
+    root = Settings(_env_file=None).knowledge_path.parent
     files = [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
     assert files and {p.suffix for p in files} <= {".md", ".yaml", ".yml", ""}
     assert not {"rbac.yaml", "pack.yaml", "prompts"} & {part for p in files for part in p.relative_to(root).parts}

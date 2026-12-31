@@ -310,12 +310,13 @@ class Settings(KitSettings):
 
     @property
     def knowledge_path(self) -> Path:
-        """KNOWLEDGE_DIR, else finchat_knowledge/<industry> next to this package. A pack that holds its own knowledge_base/ also
-        works; with PACK_DIR it is the only place looked in, so one industry's wording never meets another's tables."""
+        """KNOWLEDGE_DIR, else finchat_knowledge/<industry> (or finchat-knowledge) next to this package. A pack that holds its own
+        knowledge_base/ also works; with PACK_DIR it is the only place looked in, so one industry's wording never meets another's tables."""
         if self.knowledge_dir:
             return self.resolve_path(self.knowledge_dir).resolve()
         own = self.pack_path / "knowledge_base"
-        shared = PACKAGE_DIR.parent / "finchat_knowledge" / self.industry
+        beside = [PACKAGE_DIR.parent / name / self.industry for name in ("finchat_knowledge", "finchat-knowledge")]
+        shared = next((path for path in beside if path.is_dir()), beside[0])
         if self.pack_dir:
             return own
         if not any(own.glob("tables/*.md")):  # an empty folder can stay behind after the files moved

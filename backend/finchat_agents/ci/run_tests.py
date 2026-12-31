@@ -1,10 +1,11 @@
 """The tests of one branch, for the pipelines: the content of its industry, then the tests of the code.
 
 The code's tests use the insurance content. Its wording is lent to them from industry/insurance on every other branch, for the time of
-the run. The knowledge base is another repository: check it out as finchat_knowledge, next to finchat_agents.
+the run. The knowledge base is another repository: check it out next to this one, as finchat_knowledge or finchat-knowledge.
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -22,12 +23,13 @@ def run(*cmd: str, industry: str) -> None:
 
 
 def main() -> None:
-    if ROOT.name != "finchat_agents":  # the folder is the Python package, so its name matters
-        raise SystemExit(f"check the repository out into a folder named finchat_agents (it is {ROOT.name})")
+    spec = None if ROOT.name == "finchat_agents" else importlib.util.find_spec("finchat_agents")
+    if ROOT.name != "finchat_agents" and not (spec and spec.origin and Path(spec.origin).resolve().parent == ROOT):
+        raise SystemExit(f"this folder is named {ROOT.name}: install it first (pip install -e), or name it finchat_agents")
     industry = os.environ.get("INDUSTRY") or LENT
     for name in {industry, LENT}:
-        if not (ROOT.parent / "finchat_knowledge" / name).is_dir():
-            raise SystemExit(f"no knowledge base for {name}: check the finchat-knowledge repository out next to finchat_agents, as finchat_knowledge")
+        if not any((ROOT.parent / folder / name).is_dir() for folder in ("finchat_knowledge", "finchat-knowledge")):
+            raise SystemExit(f"no knowledge base for {name}: check the finchat-knowledge repository out next to this one")
     own = ROOT / "industries" / industry
     if (own / "pack.yaml").is_file():
         run(sys.executable, "-m", "finchat_agents.knowledge.loader", industry=industry)  # wording, pages, joins and access file are valid
